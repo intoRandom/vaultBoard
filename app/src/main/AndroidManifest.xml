@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="true" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Secure Keyboard"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.SecureKeyboard">
+
+        <activity
+            android:name=".test.CryptoTestActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".test.QrTestActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".test.StorageTestActivity"
+            android:exported="false">
+        </activity>
+
+        <activity
+            android:name=".session.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".session.BiometricGateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Transparent"
+            android:excludeFromRecents="true" />
+
+        <service
+            android:name=".ime.SecureInputMethodService"
+            android:label="Secure Keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+    </application>
+
+</manifest>

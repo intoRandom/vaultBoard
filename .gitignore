@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+.cxx/
+
+# Keystore / firmas (nunca commitear)
+*.jks
+*.keystore
+*.p12
+
+# VS Code
+.vscode/
+
+# Kotlin/Java
+*.class
+*.log
+hs_err_pid*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE (por si alguien abre con Android Studio/IntelliJ)
+.idea/
+*.iml
+
+# Logs de debug locales
+/logs/
