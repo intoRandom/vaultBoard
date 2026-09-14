@@ -1,3 +1,5 @@
+// app/src/main/kotlin/com/securekeyboard/app/ime/KeyboardView.kt
+
 package com.securekeyboard.app.ime
 
 import androidx.compose.foundation.background
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.securekeyboard.app.panel.ClipboardPanelView
+import com.securekeyboard.app.ime.CryptoPanelHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -235,14 +238,16 @@ fun KeyboardView(
     onOpenMainApp: () -> Unit,
     onMoveCursor: (deltaChars: Int) -> Unit,
     mode: KeyboardMode,
-    /** Incremented by the caller on every onStartInputView — guarantees a
-     *  reset to LETTERS/shift-OFF each time the keyboard is shown again,
-     *  even if `mode` value itself didn't change since last time. */
     resetSignal: Int,
     panelDisplay: PanelDisplay,
     clipboardCurrentValue: String?,
     clipboardHistoryEntries: List<String>,
-    onClipboardEntrySelected: () -> Unit
+    onClipboardEntrySelected: () -> Unit,
+    cryptoLevel: com.securekeyboard.app.session.SecurityLevel?,
+    cryptoUiState: CryptoPanelUiState,
+    onCryptoPassphraseSubmit: (String) -> Unit,
+    onCryptoRetry: () -> Unit,
+    sessionVault: com.securekeyboard.app.session.SessionVault
 ) {
     var currentMode by remember { mutableStateOf(mode) }
     var shiftState by remember { mutableStateOf(ShiftState.OFF) }
@@ -337,6 +342,12 @@ fun KeyboardView(
                         onMoveCursor = onMoveCursor
                     )
                 }
+                PanelDisplay.CRYPTO -> CryptoPanelHost(
+                    level = cryptoLevel,
+                    uiState = cryptoUiState,
+                    onPassphraseSubmit = onCryptoPassphraseSubmit,
+                    onRetry = onCryptoRetry
+                )
             }
         }
     }

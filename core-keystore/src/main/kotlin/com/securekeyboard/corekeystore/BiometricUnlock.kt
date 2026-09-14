@@ -11,6 +11,7 @@ import kotlin.coroutines.suspendCoroutine
 
 sealed class BiometricUnlockResult {
     data class Success(val authenticatedCipher: Cipher) : BiometricUnlockResult()
+    object SimpleSuccess : BiometricUnlockResult()
     data class Failure(val message: String) : BiometricUnlockResult()
     object Cancelled : BiometricUnlockResult()
 }
@@ -81,6 +82,61 @@ object BiometricUnlock {
 
         try {
             prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipherToAuthenticate))
+        } catch (e: Exception) {
+            continuation.resumeWithException(e)
+        }
+    }
+
+    /**
+     * Lightweight confirmation with no CryptoObject — doesn't touch Keystore, doesn't produce an
+     * authenticated Cipher. Used for the "device owner" check on Low/Medium critical actions where
+     * the DB_KEY is already cached and nothing needs to be unwrapped; biometrics here is purely a
+     * presence check, not a decryption gate.
+     */
+    suspend fun authenticateSimple(
+        activity: FragmentActivity,
+        title: String,
+        subtitle: String? = null
+    ): BiometricUnlockResult = suspendCoroutine { continuation ->
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                continuation.resume(BiometricUnlockResult.SimpleSuccess)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                val result = if (errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                ) {
+                    BiometricUnlockResult.Cancelled
+                } else {
+                    BiometricUnlockResult.Failure(errString.toString())
+                }
+                continuation.resume(result)
+            }
+
+            override fun onAuthenticationFailed() {
+                // Stays open for retry.
+            }
+        }
+
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .apply { subtitle?.let { setSubtitle(it) } }
+            .setAllowedAuthenticators(
+                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+            .build()
+
+        val prompt = BiometricPrompt(
+            activity,
+            androidx.core.content.ContextCompat.getMainExecutor(activity),
+            callback
+        )
+
+        try {
+            prompt.authenticate(promptInfo)
         } catch (e: Exception) {
             continuation.resumeWithException(e)
         }

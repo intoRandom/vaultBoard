@@ -23,6 +23,10 @@ class DbKeyProvider(
         wrapper.ensureWrappingKeyExists()
     }
 
+    fun ensureFreshWrappingKey() {
+        wrapper.ensureFreshWrappingKey()
+    }
+
     /**
      * Called once during setup. Returns the raw key (for verification/testing) alongside the wrapped
      * material to persist.

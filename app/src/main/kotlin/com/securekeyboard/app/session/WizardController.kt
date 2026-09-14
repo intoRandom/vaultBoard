@@ -25,15 +25,13 @@ class WizardController(
             passphrase: String,
             level: SecurityLevel
     ): ByteArray? {
-        dbKeyProvider.ensureWrappingKeyExists()
-
         val (rawDbKey, dbKeyWrapped) = dbKeyProvider.generateAndWrap(dbKeyEncryptCipher)
         val dbEnvelope = envelopeCipher.wrap(dbKeyWrapped, passphrase)
 
         val database = SecureDatabase.open(context, rawDbKey)
 
         try {
-            identityKeyProvider.ensureWrappingKeyExists()
+            identityKeyProvider.ensureFreshWrappingKey()
             val identity = IdentityGenerator.generateIdentity()
 
             val identityWrapped = identityKeyProvider.wrap(identity.privateKey)

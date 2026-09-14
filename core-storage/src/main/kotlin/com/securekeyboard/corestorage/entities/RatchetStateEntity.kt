@@ -12,22 +12,22 @@ import androidx.room.PrimaryKey
  * field, doc section 3).
  */
 @Entity(
-        tableName = "ratchet_states",
-        foreignKeys =
-                [
-                        ForeignKey(
-                                entity = ContactEntity::class,
-                                parentColumns = ["id"],
-                                childColumns = ["contactId"],
-                                onDelete = ForeignKey.CASCADE
-                        )]
+    tableName = "ratchet_states",
+    foreignKeys =
+            [
+                    ForeignKey(
+                            entity = ContactEntity::class,
+                            parentColumns = ["id"],
+                            childColumns = ["contactId"],
+                            onDelete = ForeignKey.CASCADE
+                    )]
 )
 data class RatchetStateEntity(
-        @PrimaryKey val contactId: Long,
-        val chainKeySend: ByteArray,
-        val chainKeyReceive: ByteArray,
-        val counterSend: Long = 0,
-        val counterReceive: Long = 0
+    @PrimaryKey val contactId: Long,
+    val chainKeySend: ByteArray,
+    val chainKeyReceive: ByteArray,
+    val counterSend: Long = 0,
+    val counterReceive: Long = 0
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

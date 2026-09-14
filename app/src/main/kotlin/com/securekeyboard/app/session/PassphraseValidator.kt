@@ -9,13 +9,15 @@ object PassphraseValidator {
     fun validate(passphrase: String, confirmation: String): List<String> {
         val errors = mutableListOf<String>()
 
-        if (passphrase != confirmation) errors.add("Las contraseñas no coinciden")
-        if (passphrase.length < MIN_LENGTH) errors.add("Mínimo $MIN_LENGTH caracteres")
-        if (passphrase.none { it.isUpperCase() }) errors.add("Requiere al menos una mayúscula")
-        if (passphrase.none { it.isLowerCase() }) errors.add("Requiere al menos una minúscula")
-        if (passphrase.none { it.isDigit() }) errors.add("Requiere al menos un número")
+        if (passphrase != confirmation) errors.add("Passphrases don't match")
+        if (passphrase.length < MIN_LENGTH) errors.add("Minimum $MIN_LENGTH characters")
+        if (passphrase.none { it.isUpperCase() })
+                errors.add("Requires at least one uppercase letter")
+        if (passphrase.none { it.isLowerCase() })
+                errors.add("Requires at least one lowercase letter")
+        if (passphrase.none { it.isDigit() }) errors.add("Requires at least one digit")
         if (passphrase.none { !it.isLetterOrDigit() })
-                errors.add("Requiere al menos un carácter especial")
+                errors.add("Requires at least one special character")
 
         return errors
     }

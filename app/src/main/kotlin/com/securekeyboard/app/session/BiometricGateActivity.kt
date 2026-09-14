@@ -11,12 +11,12 @@ import kotlinx.coroutines.launch
 
 /**
  * Translucent trampoline (theme: Theme.Transparent, no layout) so the IME/host app underneath stays
- * visually intact — mirrors Gboard's settings-panel behavior. Runs one BiometricPrompt, reports the
- * outcome via BiometricGateChannel, and finishes itself immediately.
+ * visually intact. Runs one BiometricPrompt, reports the outcome via BiometricGateChannel, and
+ * finishes itself immediately.
  *
- * The cipher (if any) was placed in BiometricGateChannel by the caller before starting this
- * Activity; null cipher means a plain identity confirmation with no CryptoObject (used only for the
- * very first app-entry gate, before any Keystore operation is needed).
+ * Null cipher means a plain "device owner" confirmation (CriticalActionGate.authorizeLowOrMedium) —
+ * no CryptoObject, no Keystore operation, just presence check. Non-null cipher means an actual
+ * unwrap/unlock gate (entry flow or High-level critical action).
  */
 class BiometricGateActivity : FragmentActivity() {
 
@@ -32,20 +32,32 @@ class BiometricGateActivity : FragmentActivity() {
                                         BiometricUnlock.authenticate(
                                                 this@BiometricGateActivity,
                                                 cipher,
-                                                title = "Confirmar identidad"
+                                                title = "Confirm identity"
                                         )
                         ) {
                             is BiometricUnlockResult.Success ->
                                     BiometricUnlockOutcome.Success(result.authenticatedCipher)
+                            is BiometricUnlockResult.SimpleSuccess ->
+                                    BiometricUnlockOutcome.Failure("Unexpected result for cipher gate")
                             is BiometricUnlockResult.Failure ->
                                     BiometricUnlockOutcome.Failure(result.message)
                             is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
                         }
                     } else {
-                        // Plain confirmation path would need a no-CryptoObject BiometricPrompt
-                        // variant;
-                        // see open question below.
-                        BiometricUnlockOutcome.Failure("No cipher provided")
+                        when (val result =
+                                        BiometricUnlock.authenticateSimple(
+                                                this@BiometricGateActivity,
+                                                title = "Confirm it's you"
+                                        )
+                        ) {
+                            is BiometricUnlockResult.SimpleSuccess ->
+                                    BiometricUnlockOutcome.Success(null)
+                            is BiometricUnlockResult.Failure ->
+                                    BiometricUnlockOutcome.Failure(result.message)
+                            is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
+                            is BiometricUnlockResult.Success ->
+                                    BiometricUnlockOutcome.Failure("Unexpected cipher for simple gate")
+                        }
                     }
 
             BiometricGateChannel.resolve(outcome)

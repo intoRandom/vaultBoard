@@ -23,6 +23,10 @@ class IdentityKeyProvider(
         wrapper.ensureWrappingKeyExists()
     }
 
+    fun ensureFreshWrappingKey() {
+        wrapper.ensureFreshWrappingKey()
+    }
+
     fun wrap(plainPrivateKey: ByteArray): WrappedKeyMaterial {
         val cipher = wrapper.createEncryptCipher()
         return wrapper.finishWrap(cipher, plainPrivateKey)

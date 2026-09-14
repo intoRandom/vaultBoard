@@ -2,7 +2,8 @@
 
 package com.securekeyboard.app.session
 
-import com.securekeyboard.corestorage.AuthenticatedStorageAccess
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 enum class SecurityLevel {
     LOW,
@@ -13,25 +14,26 @@ enum class SecurityLevel {
 data class HostContext(val packageName: String, val timestamp: Long)
 
 /**
- * Unified session vault. Pure state/decision logic — no UI, no biometric prompting, no
- * orchestration of multi-step flows (that's AppUnlockController). This class only owns DB_KEY's
- * lifetime and the single-focus host rule.
+ * Unified session vault, shared by Main App and IME via SecureKeyboardApplication. Pure state/
+ * decision logic — no UI, no biometric prompting. Owns DB_KEY's lifetime, the identity private
+ * key's lifetime, the single-focus host rule, and delegates inactivity timing to SessionGuard.
  *
- * Callers never receive the raw DB_KEY directly — withDbKey() runs the caller's block with it and
- * enforces retention policy (Low/Medium: cache after first use; High: zeroize immediately after the
- * block returns) in exactly one place, regardless of how many call sites use it.
+ * level starts unresolved (null) — the vault is constructed once at process start, before entry
+ * flow has read level_app. isSessionActive is exposed as StateFlow so Main/IME UI can react to
+ * invalidation (timer, focus loss) by simply re-running the entry flow, no special-casing.
  */
-class SessionVault(
-        private var level: SecurityLevel,
-        private val storageAccess: AuthenticatedStorageAccess = AuthenticatedStorageAccess()
-) {
+class SessionVault(private val guard: SessionGuard) {
 
+    private var level: SecurityLevel? = null
     private var dbKey: ByteArray? = null
+    private var identityKey: ByteArray? = null
     private var activeHostContext: HostContext? = null
-    private var lastAuthTimestamp: Long? = null
 
-    val isSessionActive: Boolean
-        get() = dbKey != null
+    private val _isSessionActive = MutableStateFlow(false)
+    val isSessionActive: StateFlow<Boolean> = _isSessionActive
+
+    val currentLevel: SecurityLevel?
+        get() = level
 
     fun registerHost(packageName: String, timestamp: Long = System.currentTimeMillis()): Boolean {
         val previous = activeHostContext
@@ -41,50 +43,64 @@ class SessionVault(
         return displaced
     }
 
-    /**
-     * Called once by AppUnlockController right after a successful biometric+passphrase chain (setup
-     * or login). Applies retention policy immediately: Low/Medium cache, High discards.
-     */
+    fun setLevel(newLevel: SecurityLevel) {
+        level = newLevel
+    }
+
+    /** Called once right after a successful biometric+passphrase chain (setup or login). */
     fun adoptUnlockedDbKey(rawDbKey: ByteArray) {
         if (level == SecurityLevel.HIGH) {
             rawDbKey.fill(0)
             return
         }
         dbKey = rawDbKey
-        lastAuthTimestamp = System.currentTimeMillis()
+        _isSessionActive.value = true
+        guard.resetTimer()
     }
 
     /**
-     * Every DB/Keystore-consuming operation goes through here instead of touching dbKey directly.
-     * Low/Medium: reuses the cached key if present. High: caller must have already re-derived a
-     * fresh key for this single operation (via AuthenticatedStorageAccess) and passes it in;
-     * zeroized right after the block, regardless of the block's outcome.
+     * Identity private key follows its own rule (doc 4.1): passphrase-gated, never biometric-only.
+     */
+    fun adoptUnlockedIdentityKey(rawIdentityKey: ByteArray) {
+        identityKey = rawIdentityKey
+    }
+
+    /**
+     * For High, the caller owns the fresh key's lifecycle end-to-end (doc: derive once per flow,
+     * reuse across every DB touch in that flow, zeroize once when the whole flow ends) — this no
+     * longer zeroizes the passed-in array itself, since callers frequently reuse the same key across
+     * several sequential withDbKey calls within one authenticated screen/flow.
      */
     suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T {
         if (level == SecurityLevel.HIGH) {
             val key = freshKeyForHighLevel
                 ?: throw IllegalStateException("High level requires a freshly derived key per operation")
-            try {
-                return block(key)
-            } finally {
-                key.fill(0)
-            }
+            val result = block(key)
+            guard.resetTimer()
+            return result
         }
 
         val key = dbKey ?: throw IllegalStateException("Session not unlocked")
-        return block(key)
+        val result = block(key)
+        guard.resetTimer()
+        return result
     }
 
-    fun releaseAfterAction() {
-        // No-op for Low/Medium (key persists until invalidate()); High already zeroizes inside
-        // withDbKey(). Kept for callers that still expect an explicit end-of-action hook.
+    fun <T> withIdentityKey(block: (ByteArray) -> T): T {
+        val key = identityKey ?: throw IllegalStateException("Identity key not unlocked")
+        val result = block(key)
+        guard.resetTimer()
+        return result
     }
 
     fun invalidate() {
         dbKey?.fill(0)
         dbKey = null
+        identityKey?.fill(0)
+        identityKey = null
         activeHostContext = null
-        lastAuthTimestamp = null
+        guard.cancel()
+        _isSessionActive.value = false
     }
 
     fun changeLevel(newLevel: SecurityLevel) {

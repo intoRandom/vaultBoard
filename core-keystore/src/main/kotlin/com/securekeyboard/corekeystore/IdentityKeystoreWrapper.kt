@@ -60,6 +60,21 @@ class IdentityKeystoreWrapper(
         keyGenerator.generateKey()
     }
 
+    /**
+     * Same as ensureWrappingKeyExists() but destroys any pre-existing alias first. Only the wizard
+     * should call this — it's the sole place a wrapping key is meant to be created from scratch.
+     * Fixes the stale-alias-after-reinstall problem: app data/DB is wiped on reinstall but the
+     * Keystore alias can survive, causing later wrap/unwrap to fail against a key with no matching
+     * envelope. Since the wizard only runs when level_app is absent, any alias found here is
+     * necessarily leftover from a previous install.
+     */
+    fun ensureFreshWrappingKey() {
+        if (keyStore.containsAlias(keyAlias)) {
+            keyStore.deleteEntry(keyAlias)
+        }
+        ensureWrappingKeyExists()
+    }
+
     /** Creates an encrypt Cipher, ready to be wrapped in a BiometricPrompt.CryptoObject. */
     fun createEncryptCipher(): Cipher {
         val cipher = Cipher.getInstance(TRANSFORMATION)

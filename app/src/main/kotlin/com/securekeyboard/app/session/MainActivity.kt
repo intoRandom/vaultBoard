@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,8 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
-import com.securekeyboard.app.ui.theme.SecureKeyboardTheme
-import com.securekeyboard.app.session.OnboardingWizardScreen
+import com.securekeyboard.app.session.AboutScreen
+import com.securekeyboard.app.session.ContactsScreen
 
 private sealed class MainState {
     object Loading : MainState()
@@ -32,54 +34,86 @@ private sealed class MainState {
 class MainActivity : ComponentActivity() {
 
     private lateinit var sessionVault: SessionVault
-    private lateinit var unlockController: AppUnlockController
+    private lateinit var sessionGuard: SessionGuard
+    private lateinit var entryController: EntryController
     private lateinit var wizardController: WizardController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Level unknown yet at construction time; SessionVault requires one, so default to LOW
-        // and let changeLevel() correct it once evaluateEntry()/wizard resolve the real value.
-        sessionVault = SessionVault(level = SecurityLevel.LOW)
-        unlockController = AppUnlockController(applicationContext, sessionVault)
+        val app = application as SecureKeyboardApplication
+        sessionVault = app.sessionVault
+        sessionGuard = app.sessionGuard
+        entryController = EntryController(applicationContext, sessionVault)
         wizardController = WizardController(applicationContext)
 
         setContent {
-            SecureKeyboardTheme { MainScreen(unlockController, wizardController, sessionVault) }
+            com.securekeyboard.app.ui.theme.SecureKeyboardTheme {
+                MainScreen(entryController, wizardController, sessionVault, sessionGuard)
+            }
         }
     }
 }
 
 @Composable
 private fun MainScreen(
-        unlockController: AppUnlockController,
-        wizardController: WizardController,
-        sessionVault: SessionVault
+    entryController: EntryController,
+    wizardController: WizardController,
+    sessionVault: SessionVault,
+    sessionGuard: SessionGuard
 ) {
     var state by remember { mutableStateOf<MainState>(MainState.Loading) }
-	val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+    val isSessionActive by sessionVault.isSessionActive.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mainDataController = remember {
+        (context.applicationContext as SecureKeyboardApplication).mainDataController
+    }
 
-    LaunchedEffect(Unit) {
-        state =
-                when (val decision = unlockController.evaluateEntry()) {
-                    is AppEntryDecision.NeedsWizard -> MainState.Wizard
-                    is AppEntryDecision.NeedsPassphrase ->
-                            MainState.NeedsPassphraseThenBiometric(decision.level)
-                    is AppEntryDecision.ReadyForBiometricGate ->
-                            MainState.NeedsPassphraseThenBiometric(decision.level)
-                }
+    suspend fun resolveEntry() {
+        state = when (val decision = entryController.evaluateEntry()) {
+            is AppEntryDecision.NeedsWizard -> MainState.Wizard
+            is AppEntryDecision.NeedsPassphrase -> MainState.NeedsPassphraseThenBiometric(decision.level)
+            is AppEntryDecision.ReadyForBiometricGate -> MainState.NeedsPassphraseThenBiometric(decision.level)
+        }
+    }
+
+    // Initial resolution on launch.
+    LaunchedEffect(Unit) { resolveEntry() }
+
+    // Doc: on invalidation (timer or focus loss), simply restart the entry flow as if reopened —
+    // no special-casing, no attempt to preserve prior context.
+    LaunchedEffect(isSessionActive) {
+        if (!isSessionActive && state is MainState.Ready) {
+            resolveEntry()
+        }
+    }
+
+    // Foreground timer only while the placeholder (Ready) screen is showing.
+    DisposableEffect(state) {
+        if (state is MainState.Ready) {
+            sessionGuard.enterForegroundContext()
+        }
+        onDispose {}
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (val current = state) {
-            is MainState.Loading -> Text("Cargando...")
+            is MainState.Loading -> Text("Loading...")
             is MainState.Wizard ->
                 OnboardingWizardScreen(
                     onCompleted = { level, passphrase, cipher ->
                         scope.launch {
                             val rawDbKey = wizardController.completeSetup(cipher, passphrase, level)
-                            sessionVault.changeLevel(level)
-                            rawDbKey?.let { sessionVault.adoptUnlockedDbKey(it) }
+                            sessionVault.setLevel(level)
+                            if (level == SecurityLevel.HIGH) {
+                                // Never cached; use it once here to load initial data, then discard.
+                                entryController.syncLevelAndLoadMainData(mainDataController, rawDbKey)
+                                rawDbKey?.fill(0)
+                            } else {
+                                rawDbKey?.let { sessionVault.adoptUnlockedDbKey(it) }
+                                entryController.syncLevelAndLoadMainData(mainDataController, null)
+                            }
                             state = MainState.Ready
                         }
                     }
@@ -87,12 +121,30 @@ private fun MainScreen(
             is MainState.NeedsPassphraseThenBiometric ->
                     LoginScreen(
                             level = current.level,
-                            unlockController = unlockController,
+                            entryController = entryController,
+                            mainDataController = mainDataController,
                             sessionVault = sessionVault,
                             onUnlocked = { state = MainState.Ready }
                     )
-            is MainState.Ready -> Text("Bienvenido")
+            is MainState.Ready -> {
+                ContactsScreen(
+                        level = sessionVault.currentLevel ?: SecurityLevel.LOW,
+                        entryController = entryController,
+                        handshakeController = remember {
+                            com.securekeyboard.app.ui.qr.HandshakeCompletionController(context.applicationContext, sessionVault)
+                        },
+                        mainDataController = mainDataController,
+                        onCompleteHandshake = {},
+                        onDeleteContact = {}
+                )
+            }
             is MainState.Error -> Text(current.message)
         }
     }
+}
+
+@Composable
+private fun MainPlaceholderScreen() {
+    // Placeholder for the actual main screen (contacts/settings/about tabs — next steps).
+    Text("Unlocked")
 }
