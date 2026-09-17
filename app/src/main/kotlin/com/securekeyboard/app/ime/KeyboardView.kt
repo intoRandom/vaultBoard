@@ -245,7 +245,11 @@ fun KeyboardView(
     onClipboardEntrySelected: () -> Unit,
     cryptoLevel: com.securekeyboard.app.session.SecurityLevel?,
     cryptoUiState: CryptoPanelUiState,
+	showCrypto: Boolean,
+    cryptoPassphrase: String,
+    onCryptoPassphraseChange: (String) -> Unit,
     onCryptoPassphraseSubmit: (String) -> Unit,
+	onCloseCryptoPanel: () -> Unit,
     onCryptoRetry: () -> Unit,
     sessionVault: com.securekeyboard.app.session.SessionVault
 ) {
@@ -261,6 +265,32 @@ fun KeyboardView(
     val panelHeight = (screenHeightDp * PANEL_HEIGHT_PERCENT_OF_SCREEN).dp
         .coerceIn(PANEL_HEIGHT_MIN, PANEL_HEIGHT_MAX)
 
+    // Doc: while crypto panel is open, physical key/clipboard taps target the panel's own field,
+    // never the host — and are silently ignored if no editable field is active there.
+    val effectiveConnection = if (showCrypto) {
+        remember(cryptoPassphrase, cryptoUiState) {
+            object : KeyboardInputConnection {
+                override fun commitText(text: String) {
+                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase) {
+                        onCryptoPassphraseChange(cryptoPassphrase + text)
+                    }
+                }
+                override fun deleteBackward() {
+                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase && cryptoPassphrase.isNotEmpty()) {
+                        onCryptoPassphraseChange(cryptoPassphrase.dropLast(1))
+                    }
+                }
+                override fun sendEnter() {
+                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase) {
+                        onCryptoPassphraseSubmit(cryptoPassphrase)
+                    }
+                }
+            }
+        }
+    } else {
+        connection
+    }
+
     val density = LocalDensity.current
     val keyFontSizeSp = remember(panelHeight, density) {
         with(density) {
@@ -271,85 +301,103 @@ fun KeyboardView(
     }
     val keyIconSize = remember(panelHeight) { panelHeight / 10 }
 
+	val totalHeight = if (showCrypto) (screenHeightDp * 0.85f).dp else panelHeight
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(panelHeight)
+            .height(totalHeight)
             .background(MaterialTheme.colorScheme.surface)
-            .padding(4.dp)
     ) {
-        TopActionRow(
-            onOpenCryptoPanel = onOpenCryptoPanel,
-            onOpenClipboard = onOpenClipboard,
-            onOpenMainApp = onOpenMainApp
-        )
-
-        Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            when (panelDisplay) {
-                PanelDisplay.CLIPBOARD -> ClipboardPanelView(
-                    currentValue = clipboardCurrentValue,
-                    historyEntries = clipboardHistoryEntries,
-                    connection = connection,
-                    onEntrySelected = onClipboardEntrySelected
-                )
-                PanelDisplay.KEYBOARD -> {
-                    val layoutSpec = remember(currentMode) {
-                        when (currentMode) {
-                            KeyboardMode.LETTERS -> LayoutDefinitions.getLettersLayout(
-                                getShiftState = { shiftState },
-                                onKeyPressed = {
-                                    if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
-                                },
-                                onModeChange = { currentMode = it }
-                            )
-                            KeyboardMode.SYMBOLS_1 -> LayoutDefinitions.getSymbols1Layout { currentMode = it }
-                            KeyboardMode.SYMBOLS_2 -> LayoutDefinitions.getSymbols2Layout { currentMode = it }
-                            KeyboardMode.NUMBERS -> LayoutDefinitions.getNumbersLayout { currentMode = it }
-                        }
-                    }
-
-                    var lastShiftTapTime by remember { mutableStateOf(0L) }
-
-                    KeyboardLayoutRenderer(
-                        layoutSpec = layoutSpec,
-                        connection = connection,
-                        isShiftActive = shiftState != ShiftState.OFF,
-                        shiftState = shiftState,
-                        onShiftTap = {
-                            val now = System.currentTimeMillis()
-                            val isDoubleTap = (now - lastShiftTapTime) < DOUBLE_TAP_WINDOW_MS
-                            lastShiftTapTime = now
-                        
-                            shiftState = if (isDoubleTap) {
-                                ShiftState.LOCKED
-                            } else {
-                                when (shiftState) {
-                                    ShiftState.OFF -> ShiftState.ONCE
-                                    ShiftState.ONCE -> ShiftState.OFF
-                                    ShiftState.LOCKED -> ShiftState.OFF
-                                }
-                            }
-                        },
-                        onShiftLongPress = {
-                            shiftState = when (shiftState) {
-                                ShiftState.OFF -> ShiftState.LOCKED
-                                ShiftState.ONCE -> ShiftState.LOCKED
-                                ShiftState.LOCKED -> ShiftState.OFF
-                            }
-                        },
-                        fontSize = keyFontSizeSp,
-                        iconSize = keyIconSize,
-                        onMoveCursor = onMoveCursor
-                    )
-                }
-                PanelDisplay.CRYPTO -> CryptoPanelHost(
+        if (showCrypto) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                CryptoPanelHost(
                     level = cryptoLevel,
                     uiState = cryptoUiState,
+                    passphrase = cryptoPassphrase,
                     onPassphraseSubmit = onCryptoPassphraseSubmit,
-                    onRetry = onCryptoRetry
+                    onRetry = onCryptoRetry,
+					onClose = onCloseCryptoPanel
                 )
             }
         }
+
+		Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(panelHeight)
+                .padding(4.dp)
+        ) {
+            TopActionRow(
+                onOpenCryptoPanel = onOpenCryptoPanel,
+                onOpenClipboard = onOpenClipboard,
+                onOpenMainApp = onOpenMainApp
+            )
+
+            Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when (panelDisplay) {
+                    PanelDisplay.CLIPBOARD -> ClipboardPanelView(
+                        currentValue = clipboardCurrentValue,
+                        historyEntries = clipboardHistoryEntries,
+                        connection = effectiveConnection,
+                        onEntrySelected = onClipboardEntrySelected
+                    )
+                    PanelDisplay.KEYBOARD -> {
+						val layoutSpec = remember(currentMode) {
+							when (currentMode) {
+								KeyboardMode.LETTERS -> LayoutDefinitions.getLettersLayout(
+									getShiftState = { shiftState },
+									onKeyPressed = {
+										if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+									},
+									onModeChange = { currentMode = it }
+								)
+								KeyboardMode.SYMBOLS_1 -> LayoutDefinitions.getSymbols1Layout { currentMode = it }
+								KeyboardMode.SYMBOLS_2 -> LayoutDefinitions.getSymbols2Layout { currentMode = it }
+								KeyboardMode.NUMBERS -> LayoutDefinitions.getNumbersLayout { currentMode = it }
+							}
+						}
+	
+						var lastShiftTapTime by remember { mutableStateOf(0L) }
+	
+						KeyboardLayoutRenderer(
+							layoutSpec = layoutSpec,
+							connection = effectiveConnection,
+							isShiftActive = shiftState != ShiftState.OFF,
+							shiftState = shiftState,
+							onShiftTap = {
+								val now = System.currentTimeMillis()
+								val isDoubleTap = (now - lastShiftTapTime) < DOUBLE_TAP_WINDOW_MS
+								lastShiftTapTime = now
+							
+								shiftState = if (isDoubleTap) {
+									ShiftState.LOCKED
+								} else {
+									when (shiftState) {
+										ShiftState.OFF -> ShiftState.ONCE
+										ShiftState.ONCE -> ShiftState.OFF
+										ShiftState.LOCKED -> ShiftState.OFF
+									}
+								}
+							},
+							onShiftLongPress = {
+								shiftState = when (shiftState) {
+									ShiftState.OFF -> ShiftState.LOCKED
+									ShiftState.ONCE -> ShiftState.LOCKED
+									ShiftState.LOCKED -> ShiftState.OFF
+								}
+							},
+							fontSize = keyFontSizeSp,
+							iconSize = keyIconSize,
+							onMoveCursor = onMoveCursor
+						)
+					}
+                    PanelDisplay.CRYPTO -> {} // unreachable now — crypto is handled above, not via panelDisplay
+                }
+            }
+        }
+
+        
     }
 }
 

@@ -24,11 +24,11 @@ import androidx.compose.ui.text.input.VisualTransformation
  * logic.
  */
 @Composable
-fun PassphraseField(
-        value: String,
-        onValueChange: (String) -> Unit,
-        label: String = "Passphrase",
-        modifier: Modifier = Modifier
+fun PassphraseField( 
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String = "Passphrase",
+    modifier: Modifier = Modifier
 ) {
     var visible by remember { mutableStateOf(false) }
     TextField(

@@ -55,6 +55,7 @@ class SessionVault(private val guard: SessionGuard) {
         }
         dbKey = rawDbKey
         _isSessionActive.value = true
+		android.util.Log.d("SecureKeyboard", "adoptUnlockedDbKey: session set active, level=$level")
         guard.resetTimer()
     }
 
@@ -94,6 +95,7 @@ class SessionVault(private val guard: SessionGuard) {
     }
 
     fun invalidate() {
+		android.util.Log.d("SecureKeyboard", "invalidate() called", Exception("stacktrace"))
         dbKey?.fill(0)
         dbKey = null
         identityKey?.fill(0)

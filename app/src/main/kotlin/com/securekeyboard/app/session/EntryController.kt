@@ -90,8 +90,7 @@ class EntryController(
                 }
 
                 mainDataController.setData(
-                        contacts = database.contactDao().getAllSummaries(),
-                        pendingHandshake = database.pendingHandshakeDao().get()
+                        contacts = database.contactDao().getAllSummaries()
                 )
             } finally {
                 database.close()

@@ -36,20 +36,44 @@ fun ContactsScreen(
         entryController: EntryController,
         handshakeController: com.securekeyboard.app.ui.qr.HandshakeCompletionController,
         mainDataController: MainDataController,
-        onCompleteHandshake: () -> Unit,
-        onDeleteContact: (ContactSummary) -> Unit
 ) {
     val mainData by mainDataController.data.collectAsState()
-    var showAddContact by remember { mutableStateOf(false) }
+    var showCreateQr by remember { mutableStateOf(false) }
+    var showScanQr by remember { mutableStateOf(false) }
+    var contactToDelete by remember { mutableStateOf<ContactSummary?>(null) }
 
-    if (showAddContact) {
-        com.securekeyboard.app.ui.qr.AddContactScreen(
+    if (showCreateQr) {
+        com.securekeyboard.app.ui.qr.CreateQrScreen(
                 level = level,
                 entryController = entryController,
                 handshakeController = handshakeController,
                 mainDataController = mainDataController,
-                onCancel = { showAddContact = false },
-                onFinished = { showAddContact = false }
+                onCancel = { showCreateQr = false },
+                onFinished = { showCreateQr = false }
+        )
+        return
+    }
+
+    if (showScanQr) {
+        com.securekeyboard.app.ui.qr.ScanQrScreen(
+                level = level,
+                entryController = entryController,
+                handshakeController = handshakeController,
+                mainDataController = mainDataController,
+                onCancel = { showScanQr = false },
+                onFinished = { showScanQr = false }
+        )
+        return
+    }
+
+    contactToDelete?.let { contact ->
+        DeleteContactScreen(
+                contact = contact,
+                level = level,
+                entryController = entryController,
+                mainDataController = mainDataController,
+                onCancel = { contactToDelete = null },
+                onFinished = { contactToDelete = null }
         )
         return
     }
@@ -64,13 +88,10 @@ fun ContactsScreen(
                                             "Add a new contact by sharing an invitation, or finish one already in progress."
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Button(onClick = { showAddContact = true }) { Text("New contact") }
-                                        if (mainData.pendingHandshake != null) {
-                                            Button(onClick = onCompleteHandshake) {
-                                                Text("Complete handshake")
-                                            }
-                                        }
+                                        Button(onClick = { showCreateQr = true }) { Text("New contact") }
+                                        Button(onClick = { showScanQr = true }) { Text("Scan QR") }
                                     }
+
                                 }
                             },
                             {
@@ -91,7 +112,7 @@ fun ContactsScreen(
                                         mainData.contacts.forEach { contact ->
                                             ContactRow(
                                                     contact = contact,
-                                                    onDelete = { onDeleteContact(contact) }
+                                                    onDelete = { contactToDelete = contact }
                                             )
                                         }
                                     }

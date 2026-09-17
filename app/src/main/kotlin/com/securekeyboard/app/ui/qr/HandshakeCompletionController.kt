@@ -12,7 +12,6 @@ import com.securekeyboard.corestorage.PassphraseEnvelope
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
 import com.securekeyboard.corestorage.SecureDatabase
 import com.securekeyboard.corestorage.entities.ContactEntity
-import com.securekeyboard.corestorage.entities.PendingHandshakeEntity
 import com.securekeyboard.corestorage.entities.RatchetStateEntity
 
 /**
@@ -28,50 +27,6 @@ class HandshakeCompletionController(
         private val identityKeyProvider: IdentityKeyProvider = IdentityKeyProvider(),
         private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()
 ) {
-
-    /** Step 1 of the initiator flow: persist the pending INIT so it survives app restarts. */
-    /**
-     * Step 1 of the initiator flow: persist the pending INIT so it survives app restarts. Returns
-     * the refreshed MainAppData from the same DB session (doc: reuse the auth already spent here,
-     * never trigger a second one just to reload).
-     */
-    suspend fun recordPendingInit(
-            version: Int,
-            ratchetMode: Int,
-            freshDbKeyForHigh: ByteArray? = null
-    ): com.securekeyboard.app.session.MainAppData {
-        return sessionVault.withDbKey(freshDbKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
-            try {
-                database.pendingHandshakeDao()
-                        .insert(
-                                PendingHandshakeEntity(
-                                        version = version,
-                                        ratchetMode = ratchetMode,
-                                        createdAt = System.currentTimeMillis()
-                                )
-                        )
-                com.securekeyboard.app.session.MainAppData(
-                        contacts = database.contactDao().getAllSummaries(),
-                        pendingHandshake = database.pendingHandshakeDao().get()
-                )
-            } finally {
-                database.close()
-            }
-        }
-    }
-
-    suspend fun readPendingInit(freshDbKeyForHigh: ByteArray? = null): PendingHandshakeEntity? {
-        return sessionVault.withDbKey(freshDbKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
-            try {
-                database.pendingHandshakeDao().get()
-            } finally {
-                database.close()
-            }
-        }
-    }
-
     suspend fun completeHandshake(
             contactName: String,
             localPublicKey: ByteArray,
@@ -127,23 +82,9 @@ class HandshakeCompletionController(
                     rawPrivateKey.fill(0)
                 }
 
-                database.pendingHandshakeDao().clear()
-
                 com.securekeyboard.app.session.MainAppData(
-                        contacts = database.contactDao().getAllSummaries(),
-                        pendingHandshake = database.pendingHandshakeDao().get()
+                        contacts = database.contactDao().getAllSummaries()
                 )
-            } finally {
-                database.close()
-            }
-        }
-    }
-
-    suspend fun clearPending(freshDbKeyForHigh: ByteArray? = null) {
-        sessionVault.withDbKey(freshDbKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
-            try {
-                database.pendingHandshakeDao().clear()
             } finally {
                 database.close()
             }

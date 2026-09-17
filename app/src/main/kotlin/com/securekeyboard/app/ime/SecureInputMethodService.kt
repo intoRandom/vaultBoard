@@ -44,6 +44,9 @@ class SecureInputMethodService : InputMethodService() {
     private var clipboardCurrentValueState by mutableStateOf<String?>(null)
     private lateinit var clipboardWatcher: SystemClipboardWatcher
     private var panelDisplayState by mutableStateOf(PanelDisplay.KEYBOARD)
+	private var showCryptoState by mutableStateOf(false)
+    private var cryptoPassphraseState by mutableStateOf("")
+	private var authInFlightState by mutableStateOf(false)
     private var resetSignalState by mutableStateOf(0)
     private val serviceScope = CoroutineScope(Dispatchers.Main)
 
@@ -124,7 +127,11 @@ class SecureInputMethodService : InputMethodService() {
                         onClipboardEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD },
                         cryptoLevel = cryptoLevelState,
                         cryptoUiState = cryptoUiState,
+                        showCrypto = showCryptoState,
+                        cryptoPassphrase = cryptoPassphraseState,
+                        onCryptoPassphraseChange = { cryptoPassphraseState = it },
                         onCryptoPassphraseSubmit = { passphrase -> startCryptoAuth(passphrase) },
+						onCloseCryptoPanel = { showCryptoState = false },
                         onCryptoRetry = { cryptoUiState = CryptoPanelUiState.EnterPassphrase },
                         sessionVault = sessionVault
                 )
@@ -138,11 +145,18 @@ class SecureInputMethodService : InputMethodService() {
      * Otherwise resolve the level and show the panel already knowing whether a session is live.
      */
     private fun onCryptoTapped() {
+		if (showCryptoState) {
+            showCryptoState = false
+            return
+        }
         if (sessionVault.isSessionActive.value) {
-            panelDisplayState = PanelDisplay.CRYPTO
+			android.util.Log.d("SecureKeyboard", "reopen: isSessionActive=true, showing panel")
+			cryptoUiState = CryptoPanelUiState.Unlocked
+            showCryptoState = true
             sessionGuard.enterForegroundContext()
             return
         }
+		android.util.Log.d("SecureKeyboard", "reopen: isSessionActive=false, re-authenticating")
 
         serviceScope.launch {
             when (val decision = entryController.evaluateEntry()) {
@@ -150,13 +164,13 @@ class SecureInputMethodService : InputMethodService() {
                 is AppEntryDecision.NeedsPassphrase -> {
                     cryptoLevelState = decision.level
                     cryptoUiState = CryptoPanelUiState.EnterPassphrase
-                    panelDisplayState = PanelDisplay.CRYPTO
+                    showCryptoState = true
                     sessionGuard.enterForegroundContext()
                 }
                 is AppEntryDecision.ReadyForBiometricGate -> {
                     cryptoLevelState = decision.level
                     cryptoUiState = CryptoPanelUiState.EnterPassphrase
-                    panelDisplayState = PanelDisplay.CRYPTO
+                    showCryptoState = true
                     sessionGuard.enterForegroundContext()
                 }
             }
@@ -171,6 +185,8 @@ class SecureInputMethodService : InputMethodService() {
     private fun startCryptoAuth(passphrase: String) {
         val level = cryptoLevelState ?: return
         cryptoUiState = CryptoPanelUiState.Authenticating
+		cryptoPassphraseState = ""
+		authInFlightState = true
 
         serviceScope.launch {
             try {
@@ -197,6 +213,7 @@ class SecureInputMethodService : InputMethodService() {
                                 freshKey?.fill(0)
                             }
                             cryptoUiState = CryptoPanelUiState.Unlocked
+							showCryptoState = true
                         }
                     }
                     is BiometricUnlockOutcome.Failure ->
@@ -204,12 +221,13 @@ class SecureInputMethodService : InputMethodService() {
                     is BiometricUnlockOutcome.Cancelled ->
                             cryptoUiState = CryptoPanelUiState.EnterPassphrase
                 }
-
-                requestShowSelf(0)
+				authInFlightState = false
             } catch (e: javax.crypto.AEADBadTagException) {
                 cryptoUiState = CryptoPanelUiState.Error("Incorrect passphrase")
+				authInFlightState = false
             } catch (e: Exception) {
                 cryptoUiState = CryptoPanelUiState.Error(e.message ?: "Unknown error")
+				authInFlightState = false
             }
         }
     }
@@ -232,17 +250,38 @@ class SecureInputMethodService : InputMethodService() {
                 cryptoUiState = CryptoPanelUiState.EnterPassphrase
                 cryptoLevelState = null
                 panelDisplayState = PanelDisplay.KEYBOARD
+				showCryptoState = false
+                cryptoPassphraseState = ""
             }
         }
+    }
+
+    /**
+    * Doc: back gesture should close only the crypto panel if it's open, never hide the whole
+    * keyboard in that case. If the panel is already closed, fall through to default behavior
+    * (hide the keyboard).
+    */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && showCryptoState) {
+            showCryptoState = false
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         owners.onStop()
+		//panelDisplayState = PanelDisplay.KEYBOARD
+        //showCryptoState = false
 
-        // Doc: panel closed but same host still active -> switch to the 5-minute background timer,
-        // only if a session is actually live. Session/UI state is untouched here — the crypto
-        // panel's login progress must survive this teardown (e.g. biometric prompt round-trip).
+		// Doc: don't reset defaults while a crypto auth round-trip (biometric prompt) is in
+        // flight — that transient hide/show of the keyboard is not the user closing it.
+        if (!authInFlightState) {
+            panelDisplayState = PanelDisplay.KEYBOARD
+            showCryptoState = false
+        }
+
         if (sessionVault.isSessionActive.value) {
             sessionGuard.enterImeBackgroundContext()
         }

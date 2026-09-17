@@ -8,12 +8,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.securekeyboard.app.ui.components.MenuScreen
 import com.securekeyboard.app.session.SecurityLevel
 
 /**
@@ -25,39 +22,48 @@ import com.securekeyboard.app.session.SecurityLevel
 fun CryptoPanelHost(
         level: SecurityLevel?,
         uiState: CryptoPanelUiState,
+		passphrase: String,
         onPassphraseSubmit: (String) -> Unit,
-        onRetry: () -> Unit
+        onRetry: () -> Unit,
+		onClose: () -> Unit
 ) {
     val currentLevel = level ?: return
 
-    when (uiState) {
-        is CryptoPanelUiState.EnterPassphrase -> {
-            var passphrase by remember { mutableStateOf("") }
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text("Secure Keyboard")
-                if (currentLevel != SecurityLevel.LOW) {
-                    TextField(
-                        value = passphrase,
-                        onValueChange = { passphrase = it },
-                        label = { Text("Passphrase") }
-                    )
+    MenuScreen(
+        title = "Secure Keyboard",
+        onBack = onClose,
+        blocks = listOf(
+            {
+                when (uiState) {
+                    is CryptoPanelUiState.EnterPassphrase -> {
+                        Column {
+                            if (currentLevel != SecurityLevel.LOW) {
+                                TextField(
+                                    value = passphrase,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Passphrase") }
+                                )
+                            }
+                            Button(onClick = { onPassphraseSubmit(passphrase) }) { Text("Unlock") }
+                        }
+                    }
+                    is CryptoPanelUiState.Authenticating -> {
+                        Text("Verifying...")
+                    }
+                    is CryptoPanelUiState.Unlocked -> {
+                        CryptoPanelPlaceholder()
+                    }
+                    is CryptoPanelUiState.Error -> {
+                        Column {
+                            Text(uiState.message)
+                            Button(onClick = onRetry) { Text("Retry") }
+                        }
+                    }
                 }
-                Button(onClick = { onPassphraseSubmit(passphrase) }) { Text("Unlock") }
             }
-        }
-        is CryptoPanelUiState.Authenticating -> {
-            Text("Verifying...")
-        }
-        is CryptoPanelUiState.Unlocked -> {
-            CryptoPanelPlaceholder()
-        }
-        is CryptoPanelUiState.Error -> {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(uiState.message)
-                Button(onClick = onRetry) { Text("Retry") }
-            }
-        }
-    }
+		)
+    )
 }
 
 @Composable

@@ -3,7 +3,6 @@
 package com.securekeyboard.app.session
 
 object PassphraseValidator {
-
     private const val MIN_LENGTH = 12
 
     fun validate(passphrase: String, confirmation: String): List<String> {
@@ -21,4 +20,4 @@ object PassphraseValidator {
 
         return errors
     }
-}
+} 

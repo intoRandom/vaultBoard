@@ -3,32 +3,35 @@
 package com.securekeyboard.app.session
 
 import android.app.Application
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
-
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 /**
  * Single process-scoped owner of SessionVault — the only shared instance Main App and IME use.
- *
- * ProcessLifecycleOwner observes the whole process going background/foreground, not individual
- * Activity transitions — this is what lets BiometricGateActivity launch on top of MainActivity
- * without falsely triggering invalidation (doc: minimizing the app, i.e. the whole process leaving
- * foreground, is what should end the session — not internal navigation).
  */
 class SecureKeyboardApplication : Application() {
 
     val sessionGuard: SessionGuard by lazy { SessionGuard(this) }
     val sessionVault: SessionVault by lazy { SessionVault(sessionGuard) }
     val mainDataController: MainDataController by lazy { MainDataController(this, sessionVault) }
+
+    /**
+     * Screen-off is the one invalidation trigger that isn't already covered by SessionGuard's
+     * timers (doc 4.7/4.8) or SessionVault's host-change rule — real device lock, independent of
+     * which frontend (Main App Activity or IME Service) happens to be active. Registered here,
+     * once, instead of relying on ProcessLifecycleOwner, which only reflects Activity visibility —
+     * meaningless for the IME (a Service) and unreliable around BiometricGateActivity's own
+     * transient show/finish cycle (false positives there caused session loss right after auth).
+     */
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            sessionVault.invalidate()
+        }
+    }
     
     override fun onCreate() {
         super.onCreate()
-        ProcessLifecycleOwner.get().lifecycle.addObserver(
-            object : DefaultLifecycleObserver {
-                override fun onStop(owner: LifecycleOwner) {
-                    sessionVault.invalidate()
-                }
-            }
-        )
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 }

@@ -3,7 +3,6 @@
 package com.securekeyboard.app.session
 
 import com.securekeyboard.corestorage.dao.ContactSummary
-import com.securekeyboard.corestorage.entities.PendingHandshakeEntity
 
 /**
  * Snapshot loaded once right after unlock (doc: "informacion general") and refreshed explicitly
@@ -11,5 +10,4 @@ import com.securekeyboard.corestorage.entities.PendingHandshakeEntity
  */
 data class MainAppData(
         val contacts: List<ContactSummary> = emptyList(),
-        val pendingHandshake: PendingHandshakeEntity? = null
 )

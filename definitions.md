@@ -6,16 +6,26 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 
 **Enfoque del proyecto**: privacidad del contenido, no anonimato del transporte. Se asume que el medio de mensajería ya revela quién habla con quién frente a un observador externo; el objetivo es que el contenido sea indescifrable para cualquiera excepto el destinatario.
 
+**Regla de diseño fundamental**: los dos frontends de la app — Main App (Activity) e IME (Service, teclado + panel cripto) — nunca conviven activos a la vez. Cada uno se registra como "host" ante `SessionVault`; cualquier cambio de host (incluyendo alternar entre Main App e IME) invalida la sesión activa del lado contrario.
+
 ## 2. Features principales
 
 - Teclado Android nativo, 100% Compose, agnóstico de la app host.
 - Cifrado de mensajes: texto plano cifrado antes de insertarse; detección y descifrado automático del lado receptor.
 - Identidad criptográfica: par de claves X25519 por usuario, protegida con doble capa (Keystore + passphrase).
-- Intercambio de identidad vía QR (handshake iniciador/respondedor).
-- Contactos: identidad asociada a clave pública + fingerprint verificable.
-- Modo pánico: destrucción de claves propias y de contactos (placeholder, sin implementar).
+- Intercambio de identidad vía QR (handshake iniciador/secundador), unificado en dos pantallas genéricas (Crear QR / Escanear QR — ver sección 5).
+- Contactos: identidad asociada a clave pública + fingerprint verificable. CRUD completo (crear vía handshake, listar, eliminar) con acciones críticas gateadas.
+- Borrado de contacto implementado: `DeleteContactScreen`, gateada con `SecurityAuthBlock(CRITICAL_ACTION)`, sigue el mismo patrón que el flujo de QR.
+- Modo pánico: placeholder de UI en Settings (botón deshabilitado), sin lógica implementada.
 - Clipboard propio con historial (memoria + 4 entradas), sin listener persistente del sistema.
+- Sistema de sesión unificado (`SessionVault`) compartido entre Main App y Teclado (IME), con timers de inactividad, invalidación por cambio de host (cualquier dirección, incluye Main App), e invalidación por bloqueo real de pantalla (`ACTION_SCREEN_OFF`).
 - Wizard de configuración inicial: verifica biometría, permite elegir nivel de seguridad (Low/Medium/High), crea identidad y base de datos.
+  Cambio de nivel de seguridad / passphrase unificado en un solo flujo (`SecurityUpdateController`), con UI en `ChangeSecurityScreen` (usa `MenuScreen`/`SecurityAuthBlock`).
+- Sistema de componentes UI reutilizables (`MenuScreen`, `SecurityAuthBlock`, `PassphraseField`, `BottomNavBar`) que estandarizan layout, autenticación y navegación en toda la app, incluido el panel cripto del IME.
+- Barra de navegación inferior en Main App (Contacts / Settings / About). Cambiar de tab desmonta la pantalla anterior, disparando su limpieza de estado transitorio automáticamente (mismo mecanismo `onDispose` de `MenuScreen`).
+- Panel cripto del IME con layout de dos zonas: panel arriba (ocupa todo el espacio disponible sobre el teclado cuando está abierto), teclado/clipboard fijo abajo. Permite completar la passphrase del panel usando el propio teclado, sin que ninguna pulsación llegue al input real de la app host. El panel usa `MenuScreen` + `SecurityAuthBlock`, igual que el resto de la app.
+- Permiso de cámara solicitado en runtime (`CameraPermissionGate`) antes de escanear QR.
+- Feedback de descarga de QR: `Toast` de éxito/error al guardar en Downloads.
 
 ## 3. Arquitectura criptográfica
 
@@ -32,6 +42,7 @@ AEAD (AES-GCM)
 - Las claves privadas nunca se comparten ni se exportan.
 - El ratchet provee forward secrecy hacia atrás. No cubre mensajes futuros (no hay DH ratchet completo) — limitación aceptada para el MVP.
 - `ratchetMode` por contacto determina el comportamiento. Hoy solo existe `RATCHET_MODE_SYMMETRIC` (implementado). "Sin ratchet" y "ratchet completo" son future features con campo ya reservado.
+- El `ratchetMode` de una conversación queda fijado por el QR `Init` del iniciador; el secundador lo hereda implícitamente al completar su lado del handshake (el wire format de `Response` no lo retransmite — no hace falta, ambos lados usan la misma lógica de todos modos mientras solo exista el modo symmetric).
 
 ### Routing tag (identificación de contacto)
 
@@ -39,6 +50,10 @@ AEAD (AES-GCM)
 - **Sin ratchet (futuro)**: `tag = HMAC(publicKey, "routing")[:8]` — estático.
 
 Misma función (`RoutingTag.derive(key)`) en ambos casos; solo cambia qué key recibe el caller según `ratchetMode`.
+
+### Fingerprint de contacto
+
+Distinto de `RoutingTag` (que deriva de una chain key para enrutamiento por mensaje). `Fingerprint.of(publicKey)` (en `core-crypto`) deriva SHA-256 de la public key del contacto, truncado a 16 bytes, codificado en hex — identificador estático usado para lookup/display (`ContactEntity.fingerprint`), no para enrutamiento.
 
 ### Formato de mensaje SK1
 
@@ -63,15 +78,17 @@ El proyecto protege **dos claves distintas**, cada una con la misma construcció
 | **DB_KEY** (simétrica, abre SQLCipher) | Wrapping key con `setUserAuthenticationRequired(true)` — exige biometría   | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
 | **Identity private key** (X25519)      | Wrapping key **sin** auth requerida — vive dentro de la DB ya desbloqueada | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
 
-Regla de diseño: **la biometría solo protege el DB_KEY** (es el único gate biométrico real de la app). La identity private key, una vez dentro de la DB (que ya exigió biometría para abrirse), solo requiere passphrase — nunca un segundo prompt biométrico. Esto evita doble-prompt y mantiene consistencia: "estás dentro de la app" (biometría) es distinto de "puedes usar tu identidad para firmar/derivar" (passphrase).
+Regla de diseño: **la biometría solo protege el DB_KEY** (es el único gate biométrico real de la app). La identity private key, una vez dentro de la DB (que ya exigió biometría para abrirse), solo requiere passphrase — nunca un segundo prompt biométrico.
 
 En LOW, la passphrase es `""` — mismo código, sin caso especial. En MEDIUM/HIGH es real.
 
-**Garantía de diseño**: un atacante con acceso completo a Keystore (ej. bypass biométrico) pero sin la passphrase no puede generar un envelope válido ni leer la DB real — la cadena `PassphraseEnvelope → WrappedKeyMaterial → secreto final` exige resolver primero la capa de passphrase (independiente de Keystore), y solo entonces la capa de Keystore aporta algo. Ningún atajo invierte ese orden.
+**Uso de la identity private key**: siempre requiere passphrase para desenvolverse, sin excepción de nivel (Low usa `""` internamente sin pedirla al usuario). El uso de la public key nunca requiere ningún gate — se guarda en claro (`IdentityEntity.publicKey`), es la parte que se comparte por diseño (QR).
+
+**Garantía de diseño**: un atacante con acceso completo a Keystore (ej. bypass biométrico) pero sin la passphrase no puede generar un envelope válido ni leer la DB real — la cadena `PassphraseEnvelope → WrappedKeyMaterial → secreto final` exige resolver primero la capa de passphrase (independiente de Keystore), y solo entonces la capa de Keystore aporta algo.
 
 ### 4.2 Niveles de seguridad (Low/Medium/High)
 
-Nivel **global de la app**, no configurable por contacto. Main App y Teclado (IME) comparten un único proceso, un único vault de sesión (`SessionVault`) y un único modelo de niveles — no hay sistemas paralelos que sincronizar.
+Nivel **global de la app**, no configurable por contacto. Main App y Teclado (IME) comparten un único proceso, un único vault de sesión (`SessionVault`) y un único modelo de niveles.
 
 | Nivel      | Passphrase de usuario | Frecuencia de re-confirmación                                                                                                        |
 | ---------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -79,252 +96,316 @@ Nivel **global de la app**, no configurable por contacto. Main App y Teclado (IM
 | **Medium** | Sí                    | Biometría de entrada una vez; passphrase se re-pide solo para operaciones que usan la identity private key (ej. firmar handshake QR) |
 | **High**   | Sí                    | Passphrase en cada acción crítica; DB_KEY nunca persiste entre operaciones                                                           |
 
-Reglas de acceso por tipo de operación:
+**Regla unificada de gating para acciones críticas (cualquier acción que toque DB), idéntica en Main App e IME**:
 
-- **Leer/escribir DB** (contactos, mensajes, ratchet state): requiere `DB_KEY`. LOW/MEDIUM lo reutilizan de `SessionVault` (cacheado en memoria durante la sesión); HIGH lo deriva y descarta por operación.
-- **Usar identity private key** (firmar pubkey de contacto en el handshake): requiere passphrase, no biometría (la biometría ya se satisfizo para llegar a la DB). En MEDIUM esto significa pedir passphrase de nuevo para esta operación específica aunque el DB_KEY ya esté cacheado — es la única excepción documentada al patrón "solo biometría" de MEDIUM.
+- **Primer acceso** (sesión no activa): Low → biometría. Medium/High → biometría + passphrase.
+- **Acciones críticas con sesión ya activa**: Low/Medium → biometría (confirma dueño del dispositivo; DB_KEY ya cacheado, nada se re-deriva). High → passphrase (DB_KEY nunca cacheado, se deriva fresco por operación).
+- **Acciones que tocan la identity private key** (ej. completar handshake): siempre requieren passphrase, en los 3 niveles (Low usa `""` sin pedirla). Es la excepción documentada al patrón "solo biometría" de Medium — la identity key nunca se autentica solo con biometría, sin importar el nivel.
 
 ### 4.3 `level_app` vs `level_db`
 
 Dos valores separados, con propósitos distintos:
 
-- **`level_app`**: persistente, fuera de la DB (`SecurityLevelStore`, DataStore). Es lo único que la app puede saber antes de desbloquear la DB — decide qué UI de login mostrar (solo biometría si Low, passphrase+biometría si Medium/High).
+- **`level_app`**: persistente, fuera de la DB (`SecurityLevelStore`, DataStore). Decide qué UI de login mostrar.
 - **`level_db`**: fuente de verdad real, columna en `app_settings` dentro de la DB ya desbloqueada.
 
-Tras cada desbloqueo exitoso, `AppUnlockController.syncLevelWithDb()` compara ambos: si difieren, `level_app` se sobreescribe silenciosamente con el valor de `level_db` (self-healing). Esto cierra cualquier ventana de degradación por manipulación externa de `level_app`.
+Tras cada desbloqueo exitoso, se compara ambos y `level_app` se sobreescribe silenciosamente con `level_db` si difieren (self-healing). Esta sincronización corre en el mismo paso que la carga de datos generales (ver 4.6).
 
 ### 4.4 Flujo de entrada (cada apertura de app/IME)
 
 1. Leer `level_app`.
 2. **No existe** → Wizard (sección 6).
-3. **Existe** → resolver **passphrase primero, biometría después** (nunca al revés — evita depender de un IV que aún no se puede obtener sin la passphrase):
-   a. `AppUnlockController.resolveInnerWrapped(passphrase)` — desenvuelve el `PassphraseEnvelope` persistido del DB_KEY (passphrase `""` en Low) → recupera `WrappedKeyMaterial` (ciphertext + IV) en memoria.
+3. **Existe** → resolver passphrase primero, biometría después (nunca al revés):
+   a. Desenvolver el `PassphraseEnvelope` persistido del DB_KEY (passphrase `""` en Low) → recupera `WrappedKeyMaterial` (ciphertext + IV) en memoria.
    b. Con el IV ya disponible, se arma el `Cipher` de decrypt de Keystore.
-   c. Un solo gate biométrico (`BiometricGateActivity`) autentica ese Cipher.
-   d. `AppUnlockController.completeUnlock(...)` → `DbKeyProvider.unwrap(...)` → DB_KEY raw → `SessionVault.adoptUnlockedDbKey(...)` (retiene si Low/Medium, descarta si High).
-   e. `syncLevelWithDb()`.
+   c. Un solo gate biométrico autentica ese Cipher.
+   d. Se deriva DB_KEY raw. En Low/Medium se cachea en `SessionVault`; en High se usa una sola vez y se descarta.
+   e. Sincronización `level_app`/`level_db` + carga de datos generales, en la misma transacción de DB (ver 4.6).
 
-### 4.5 `SessionVault` — retención de DB_KEY
+### 4.5 `SessionVault` — vault único compartido
 
-`SessionVault` es lógica pura de estado/decisión (sin UI, sin biometría) y es el **único punto que retiene o descarta el DB_KEY**. Ningún consumidor (IME, panel cripto) toca el `ByteArray` crudo fuera de su API:
+`SessionVault` es el **único punto que retiene o descarta el DB_KEY y la identity key**, instanciado una sola vez a nivel `Application` (`SecureKeyboardApplication`) y compartido entre Main App e IME — no hay instancias separadas por Activity/Service.
+
+`registerHost(packageName)` se invoca desde ambos frontends: el IME en `onStartInputView` (con el package de la app host real) y Main App en `onResume` (con su propio package). Cualquier cambio de valor invalida la sesión, sin importar cuál lado lo dispara — trata a Main App como un host más, no como un caso especial.
 
 ```kotlin
-suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T
+class SessionVault(private val guard: SessionGuard) {
+    private var level: SecurityLevel? = null   // null hasta que se resuelve el entry flow
+    private var dbKey: ByteArray? = null
+    private var identityKey: ByteArray? = null
+    val isSessionActive: StateFlow<Boolean>     // observable — UI reacciona a invalidación
+
+    suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T
+}
 ```
 
-- **Low/Medium**: reutiliza la key cacheada en el vault.
-- **High**: exige que el caller ya haya derivado una key fresca (vía `AuthenticatedStorageAccess`, por operación) y la zeroiza automáticamente al salir del bloque, sin importar el resultado.
+- **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
+- **High**: el caller deriva la key una vez por _flujo completo_ (no por operación individual) y la reusa en múltiples llamadas a `withDbKey` dentro de ese mismo flujo — `withDbKey` **no zeroiza** el array recibido (corrección aplicada tras bug real: zeroizar en cada llamada rompía flujos con múltiples pasos DB, como crear pending + leer public key + generar QR). El caller es responsable de zeroizar la key una sola vez, al final del flujo completo, vía su propio `flowState.clear()`.
+- `isSessionActive` es un `StateFlow<Boolean>` — Main App e IME lo observan y, ante invalidación (timer, pérdida de foco), simplemente reinician el flujo de entrada desde cero (sin pantallas especiales de "sesión expirada", sin intentar preservar contexto).
 
-Esto centraliza la política de retención en un solo lugar: cada operación (ej. `CryptoPanelController.onEncryptAndSend`) solo decide _si_ necesita derivar una key fresca para High (`freshKeyForHighOrNull`), pero nunca gestiona su ciclo de vida manualmente.
+**Regla general de minimización**: cada consumidor carga en RAM solo lo que necesita puntualmente. El IME busca contacto por routing tag y trae un solo `ContactEntity`. Main App carga solo la proyección liviana `ContactSummary` (`id`, `name`, `ratchetMode`) para listar — nunca `publicKey`/`fingerprint` completos salvo que la operación puntual los necesite.
 
-**Regla general de minimización**: cada consumidor carga en RAM solo lo que necesita puntualmente. El IME nunca carga el dataset completo de contactos — busca por routing tag y trae un solo `ContactEntity` para usar su key y descartarla. Main App (cuando exista esa pantalla) carga solo una proyección liviana (nombre + ratchetMode) para listar, no las claves.
+**Regla de limpieza de estado transitorio por pantalla**: cada pantalla que maneja material sensible transitorio (keys derivadas, datos cargados de un contacto específico a punto de eliminarse, etc.) encapsula ese estado en una clase local con un método `clear()` propio, invocado automáticamente por `MenuScreen` vía `onDispose` — garantizado sin importar cómo se abandone la pantalla (back, gesto, navegación a otra vista).
 
-### 4.6 Host activo y regla de foco único
+### 4.6 Datos generales — carga integrada al flujo de autenticación
 
-Al desbloquear (nace la sesión), `SessionVault.registerHost()` registra un único `activeHostContext` (packageName + timestamp). Si cambia el host activo o compiten Main App/Teclado por foco, quien pierde el foco invalida su sesión — pendiente de enganchar en los triggers reales (minimizar, salir, bloquear pantalla, ventana flotante, pérdida de foco); **no implementado aún**, queda para la siguiente sesión de desarrollo junto con el resto del sistema de cierre/bloqueo automático.
+`MainAppData` (contactos vía `ContactSummary`, en el futuro cualquier otro dato general) se carga **en el mismo flujo/transacción de DB que la autenticación**, nunca como un paso posterior desacoplado — porque en High no queda ningún DB_KEY disponible tras el login para hacer una segunda lectura independiente.
 
-## 5. Intercambio QR — protocolo iniciador/respondedor (implementado)
+- `EntryController.syncLevelAndLoadMainData(mainDataController, freshKeyForHigh)`: corre en wizard, login (Main App), y al autenticar el panel crypto (IME) — un solo `withDbKey`, sincroniza `level_app`/`level_db` y puebla `MainAppData` en la misma apertura de DB.
+- Cualquier mutación (crear contacto, borrar contacto, completar handshake) **actualiza y relee `MainAppData` en la misma transacción que ejecuta la mutación**, reusando el `freshDbKey` ya derivado para esa acción — nunca dispara un refresh separado que requeriría re-autenticar en High.
+- `MainDataController.setData(...)` es el único punto de escritura del `StateFlow` expuesto — recibe datos ya leídos por quien tuvo la DB abierta, nunca abre su propia conexión salvo en sus propios métodos de mutación (`deleteContact`).
 
-No puede haber dos iniciadores simultáneos. El primer QR generado fija las condiciones; el segundo dispositivo las resuelve/acepta.
+### 4.7 `SessionGuard` — timers de inactividad
+
+Mecanismo único, compartido, basado en `AlarmManager.setAndAllowWhileIdle` (no exacto — la doc acepta +/- segundos de margen, evitando el permiso `SCHEDULE_EXACT_ALARM`).
+
+- **Foreground (2 min)**: mientras Main App está en pantalla de sesión activa, o el panel crypto del IME está abierto.
+- **IME background (5 min)**: IME ya autenticado, panel cerrado, mismo host activo.
+- `SessionGuard.resetTimer()` se llama automáticamente dentro de cada `withDbKey` exitoso — el timer se re-arma con cualquiera sea el modo activo (`enterForegroundContext()`/`enterImeBackgroundContext()`), sin que `SessionVault` necesite saber en qué contexto corre.
+- `SessionTimeoutReceiver` (BroadcastReceiver) recibe la alarma vencida y llama `sessionVault.invalidate()`.
+
+### 4.8 Invalidación de sesión — triggers y comportamiento
+
+| Trigger                                                    | Mecanismo                                                                                                                                                |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Timer de inactividad vencido                               | `AlarmManager` → `SessionTimeoutReceiver` → `invalidate()`                                                                                               |
+| Cambio de host (cualquier dirección, incluye Main App↔IME) | `SessionVault.registerHost(packageName)` — invalida si el valor registrado cambia; llamado por el IME en `onStartInputView` y por Main App en `onResume` |
+| Bloqueo real de pantalla                                   | `BroadcastReceiver` registrado en `SecureKeyboardApplication.onCreate` para `Intent.ACTION_SCREEN_OFF` → `sessionVault.invalidate()`                     |
+
+**Comportamiento tras invalidación**: simple, sin pantallas intermedias. `isSessionActive` cae a `false`, la UI (Main App o panel crypto del IME) observa el cambio y reinicia el flujo de entrada desde cero, como si se abriera de nuevo — no hay intento de preservar el paso en que estaba el usuario.
+
+## 5. Intercambio QR — flujo unificado iniciador/secundador
+
+Rediseñado en esta sesión: **dos pantallas genéricas** en vez de pantallas separadas por rol. El estado "soy iniciador o secundador" no vive en memoria local ni en persistencia — está codificado en el propio tipo de payload QR (`QrPayload.Init` vs `QrPayload.Response`), evitando inconsistencias al gestionar varios registros de contacto en paralelo o al interrumpir y retomar un flujo.
+
+**`PendingHandshakeEntity`/DAO fueron eliminados por completo del código** (tabla, DAO, y toda referencia en `core-storage`/`HandshakeCompletionController`). El "flujo 3" (retomar tras interrupción) depende enteramente de que el usuario conserve/reciba el QR por otro medio — no hay recordatorio ni estado visible de "invitación en curso" en la UI (backlog, sección 13).
+
+El escaneo por cámara solicita el permiso `CAMERA` en runtime antes de mostrar la vista previa (`CameraPermissionGate`, envuelve `QrScanScreen` dentro de `ScanQrScreen`).
+
+### 5.1 `CreateQrScreen` — siempre genera un QR iniciador
+
+1. Gate de acción crítica (`SecurityAuthBlock`, modo `CRITICAL_ACTION`).
+2. Lee la public key propia, genera `QrPayload.Init(version, publicKey, ratchetMode=0)`, muestra el bitmap.
+3. Botones: **Download** (a `Downloads/`, `MediaStore` en API 29+, `Environment.getExternalStoragePublicDirectory` + `WRITE_EXTERNAL_STORAGE` en API 26-28; muestra un `Toast` de éxito o error al terminar), **Share** (intent nativo `ACTION_SEND` vía `FileProvider`), **Scan QR** (navega a `ScanQrScreen` — permite continuar el flujo completo, iniciador→secundador, desde el mismo lugar).
+4. Al pulsar Download/Share: se limpia el `freshDbKey` transitorio, se navega fuera, y _después_ se dispara la operación de archivo/intent — garantiza que no queda material sensible en memoria mientras dura esa operación de IO.
+
+### 5.2 `ScanQrScreen` — escanea cualquier tipo de QR
+
+1. Gate de acción crítica (mismo patrón).
+2. Formulario: nombre de contacto (mínimo 5 caracteres, valida no-duplicado contra `MainAppData.contacts` en cliente), passphrase adicional si Medium (High reusa el passphrase ya capturado en el gate; Low no pide nada).
+3. Botones **Open camera** / **Choose from gallery** — la validación de nombre/passphrase corre al pulsar uno de estos botones, no en cada tecleo; solo entonces se activa cámara o file picker. "Open camera" pasa primero por `CameraPermissionGate`, que solicita el permiso `CAMERA` si no fue concedido aún, con opción de reintentar o cancelar.
+4. Al leer un payload válido:
+   - Si es **`Response`**: completa el contacto directo (deriva shared secret con la public key recibida, guarda `ContactEntity`+`RatchetStateEntity`, sincroniza `MainAppData`) y termina el flujo.
+   - Si es **`Init`**: completa el contacto igual que arriba, y además genera y muestra el propio `QrPayload.Response` (mismo `version` del `Init` recibido) para devolvérselo al iniciador — pantalla `RespondingAsSecondary`.
+
+### 5.3 Flujos cubiertos
+
+- **Flujo 1** (soy iniciador completo, todo en una sesión): Generar QR → Scan QR (desde la misma pantalla) → leo `Response` → completo.
+- **Flujo 2** (escaneo un `Init` ajeno sin haber generado nada): Scan QR directo → leo `Init` → completo y genero mi `Response`.
+- **Flujo 3** (retomar tras interrupción, ej. después de usar Share): Scan QR desde Contacts, sin contexto de sesión previo — funciona igual porque el payload es autocontenido, sin depender de estado persistido.
+
+### 5.4 `HandshakeCompletionController`
+
+Único orquestador de la mitad DB-touching del handshake — nunca toca biometría/Activities directamente.
+
+```kotlin
+suspend fun readLocalPublicKey(freshDbKeyForHigh: ByteArray? = null): ByteArray
+suspend fun completeHandshake(
+    contactName: String, localPublicKey: ByteArray, remotePublicKey: ByteArray,
+    passphrase: String, freshDbKeyForHigh: ByteArray? = null
+): MainAppData
+```
+
+`completeHandshake` desenvuelve la identity private key (passphrase-gated, transitoria, zeroizada en `finally`), deriva shared secret vía `KeyAgreement`, deriva chains iniciales vía `RatchetInit`, persiste `ContactEntity`+`RatchetStateEntity`, y devuelve `MainAppData` ya releída en la misma transacción.
+
+(métodos de pending handshake eliminados junto con `PendingHandshakeEntity`)
+
+## 6. Wizard de configuración inicial (implementado)
+
+Vive únicamente en Main App. Si el IME detecta ausencia de `level_app` al pulsar el botón crypto, lanza Main App y minimiza el host que invocó el teclado.
 
 **Flujo:**
 
-1. **A (iniciador)** genera QR tipo `INIT`: `{ type=0, version, pubkey, ratchet_mode }`.
-2. **B (respondedor)** escanea, valida compatibilidad, genera QR tipo `RESPONSE`: `{ type=1, version, pubkey }`.
-3. **A** escanea el QR de B, valida `type == RESPONSE` y `version`.
-4. Ambos derivan el mismo `shared_secret` vía ECDH (X25519).
+1. `BiometricAvailability.isAvailable()` — si no hay biometría configurada, placeholder inutilizable (sin acceso a panel cripto ni Main App bajo ninguna circunstancia).
+2. Selección de nivel (Low/Medium/High, radio inline con descripción).
+3. `SecurityAuthBlock` (modo `SETUP_NEW`) — muestra passphrase nueva + confirmación si nivel != Low, corre validación (`PassphraseValidator`), y el gate biométrico de creación (cipher de encriptación) en un solo bloque sin pasos separados.
+4. Al confirmar, en este orden:
+   a. `DbKeyProvider.ensureFreshWrappingKey()` — **se ejecuta en la pantalla, antes de crear el cipher de encriptación** (fix de bug crítico: hacerlo después, dentro de `WizardController`, invalidaba el cipher ya autenticado por biometría contra una key que Keystore acababa de reemplazar — causaba bad-decrypt en cualquier acceso posterior).
+   b. Generar DB_KEY, envolver con Keystore (biometric prompt), envolver de nuevo con passphrase.
+   c. Abrir la DB (SQLCipher) con el DB_KEY raw recién generado.
+   d. Generar identidad X25519. `IdentityKeyProvider.ensureFreshWrappingKey()` antes de envolver.
+   e. Envolver private key con Keystore (sin gate biométrico), envolver de nuevo con passphrase.
+   f. Insertar `IdentityEntity` y `AppSettingsEntity`.
+   g. Limpiar de RAM: private key en claro, estructuras intermedias.
+   h. Persistir `level_app` y el `PassphraseEnvelope` del DB_KEY.
+   i. Poblar `SessionVault` con el DB_KEY (retenido si Low/Medium, descartado si High) y cargar `MainAppData`.
 
-**Gating por nivel durante el handshake** (creación de contacto se divide en compartir pubkey + firmar pubkey de contacto):
+## 7. Fix de Keystore ante reinstalación (implementado)
 
-| Nivel  | Compartir pubkey propia (lee DB)  | Firmar pubkey del contacto (usa identity private key)    |
-| ------ | --------------------------------- | -------------------------------------------------------- |
-| Low    | Solo biometría (ya activa)        | Solo biometría (passphrase `""`)                         |
-| Medium | Solo biometría (DB_KEY cacheado)  | **Passphrase** (excepción al patrón de Medium — ver 4.2) |
-| High   | Passphrase (DB_KEY por operación) | Passphrase                                               |
+**Problema original**: `ensureWrappingKeyExists()` (`if (containsAlias) return`) nunca limpiaba un alias preexistente — tras reinstalar la app (DataStore/DB se borran, pero el alias de Keystore puede sobrevivir), el wizard fallaba al intentar usar una key de Keystore que no correspondía a ningún envelope válido.
 
-**Handshake asíncrono (`PendingHandshake`, diseñado, no implementado)**: registro con `id, role, version, peerPubKey (nullable), createdAt`, uno activo a la vez.
+**Fix**: `IdentityKeystoreWrapper.ensureFreshWrappingKey()` — destruye el alias si existe, genera limpio. Expuesto también en `DbKeyProvider`/`IdentityKeyProvider`. Se invoca **únicamente en el wizard** (`SETUP_NEW`), nunca en login — el wizard solo corre cuando `level_app` está ausente, así que cualquier alias remanente es necesariamente basura de una instalación anterior.
 
-**Validado en dos dispositivos físicos reales**: mismo hash de `shared_secret` en ambos extremos.
+**Bug secundario relacionado, ya corregido**: la llamada a `ensureFreshWrappingKey()` debe ocurrir **antes** de construir el cipher de encriptación que la biometría autentica — hacerlo después (como estaba originalmente dentro de `WizardController.completeSetup`) invalidaba el cipher ya autenticado, produciendo un ciphertext envuelto con una key inexistente.
 
-## 6. Wizard de configuración inicial (implementado, CP7)
+## 8. Sistema de UI compartido
 
-Vive únicamente en Main App — no hay wizard duplicado en el IME. Si el IME detecta ausencia de `level_app` al pulsar el botón crypto, lanza Main App (que a su vez lanza el wizard) y minimiza el host que invocó el teclado (no tiene sentido volver a una app de mensajería sin contactos configurados).
+### 8.1 `MenuScreen` — shell único para pantallas y subpantallas
 
-**Flujo:**
+Reemplaza el layout ad-hoc 50/50 usado originalmente en wizard/login por un esquema de espaciado fijo, usado en **todas** las pantallas (wizard, login, About, Settings, Contacts, subpantallas de QR).
 
-1. `BiometricAvailability.isAvailable()` — si no hay biometría configurada en el dispositivo, se muestra un placeholder y la app queda inutilizable (sin acceso a panel cripto ni Main App bajo ninguna circunstancia; no hay degradación).
-2. Bienvenida + selección de nivel (radio Low/Medium/High con descripción breve de cada uno). Botón continuar solo habilitado con selección.
-3. Si Medium/High: 2 inputs password con validación (`PassphraseValidator`): mínimo 12 caracteres, 4/4 grupos obligatorios (mayúscula, minúscula, número, especial), coincidencia entre ambos campos.
-4. Al confirmar (`WizardController.completeSetup`), en este orden exacto:
-   a. Generar DB_KEY, envolver con Keystore (single biometric prompt vía `BiometricGateActivity`), envolver de nuevo con passphrase (`PassphraseEnvelopeCipher`).
-   b. Abrir la DB (SQLCipher) con el DB_KEY raw recién generado.
-   c. Generar identidad X25519 (`IdentityGenerator`).
-   d. Envolver private key con Keystore (`IdentityKeyProvider`, sin gate biométrico — ver 4.1), envolver de nuevo con passphrase.
-   e. Insertar en DB: `IdentityEntity` (pubkey en claro + private key doblemente envuelta) y `AppSettingsEntity` (level_db).
-   f. Limpiar de RAM: private key en claro (zeroize), estructuras intermedias.
-   g. Persistir `level_app` y el `PassphraseEnvelope` del DB_KEY en `SecurityLevelStore` (fuera de la DB — necesario para poder empezar a desenvolver el DB_KEY en el próximo arranque).
-   h. Poblar `SessionVault` con el DB_KEY (retenido si Low/Medium, descartado si High).
-5. Pantalla vacía con mensaje de éxito (placeholder — pendiente de diseño real en la siguiente sesión).
+```kotlin
+@Composable
+fun MenuScreen(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onDispose: (() -> Unit)? = null,
+    blocks: List<@Composable () -> Unit>
+)
+```
 
-## 7. Seguridad — mecanismos y remediaciones
+- `title` grande y centrado si `onBack == null` (pantalla raíz); pequeño junto a flecha atrás si `onBack != null` (subpantalla).
+- `onBack` usa `androidx.activity.compose.BackHandler`, que requiere un `LocalOnBackPressedDispatcherOwner` presente en el árbol de composición (lanza excepción si no existe ninguno). Dentro del IME, `ComposeIMEOwners` provee un `OnBackPressedDispatcherOwner` dummy para satisfacer este requisito — ese dispatcher nunca recibe eventos reales del sistema; el cierre de pantallas ahí depende del botón visual de flecha atrás y de la intercepción de gesto atrás a nivel `InputMethodService.onKeyDown`.
+- `onDispose` se ejecuta vía `DisposableEffect`/`onDispose` — garantizado sin importar la causa de salida (back, gesto, cambio de tab en una futura navbar). Es el mecanismo universal de limpieza de estado transitorio sensible (keys derivadas, datos cargados puntualmente).
+- `blocks`: lista de composables independientes, separados por espaciado fijo (16dp entre bloques, 32dp de padding vertical general) — sin el split 50/50 previo, que no escalaba a pantallas con contenido variable.
+- Scrollable (`verticalScroll`), se adapta al espacio del contenedor padre (relevante quinado se agregue una bottom nav bar).
 
-| Área                           | Mecanismo                                                      | Remediación / detalle                                                                                                            |
-| ------------------------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| DB_KEY                         | Keystore (biometría) + `PassphraseEnvelopeCipher` (passphrase) | Doble capa; sin passphrase correcta, AEAD falla antes de llegar a Keystore                                                       |
-| Identity private key           | Keystore (sin auth) + `PassphraseEnvelopeCipher` (passphrase)  | Misma doble capa que DB_KEY; protegida sin depender de un segundo prompt biométrico                                              |
-| Storage de contactos/identidad | SQLCipher (AES)                                                | Gateado por DB_KEY; validado con `adb pull`/`run-as` sin texto en claro en hexdump                                               |
-| Clipboard                      | Solo ciphertext lo toca                                        | El plaintext de respuesta se compone dentro del panel, nunca pasa por el clipboard del sistema                                   |
-| Pantalla                       | `FLAG_SECURE`                                                  | Validado sobre el overlay del IME                                                                                                |
-| Backups                        | `allowBackup=false`                                            | Sin export de claves de Keystore a backups en la nube                                                                            |
-| Modo pánico                    | Wipe de claves propias + contactos                             | Placeholder, sin implementar                                                                                                     |
-| Root/instrumentación runtime   | Verificación mínima (no bloqueante)                            | Pendiente — se implementará en checks básicos (binarios `su`, build tags) sin librería externa; no bloqueante para el MVP actual |
-| Passphrase brute-force         | KDF lenta (Argon2id)                                           | Sin oráculo de verificación; ataque offline requiere recomputar la KDF por intento                                               |
-| Accesibilidad (panel cripto)   | Sin soporte a `AccessibilityService` de terceros               | Pendiente, requisito duro antes de construir `CryptoPanelView`                                                                   |
+### 8.2 `SecurityAuthBlock` — bloque de autenticación unificado
 
-### Amenaza central que motiva el diseño
+Reemplaza la lógica de passphrase/biometría duplicada que existía por separado en wizard, login y cambio de seguridad. Un componente, cuatro modos:
 
-Un atacante con acceso físico al dispositivo **desbloqueado** no debe poder: ver contactos/claves sin passphrase (si configurada), descifrar mensajes bajo Medium/High sin passphrase, ni recuperar la identity private key solo con acceso a Keystore comprometido (ver 4.1).
+```kotlin
+enum class AuthBlockMode { SETUP_NEW, LOGIN, CHANGE_SECURITY, CRITICAL_ACTION }
+```
 
-## 8. Estructura del proyecto (módulos Gradle)
+| Modo              | Bloque "current"       | Bloque "new"          | Tipo de biometría                                 |
+| ----------------- | ---------------------- | --------------------- | ------------------------------------------------- |
+| `SETUP_NEW`       | No                     | Si nivel != Low       | Cipher (crea, encrypt)                            |
+| `LOGIN`           | Si nivel != Low        | No                    | Cipher (unwrap, decrypt)                          |
+| `CHANGE_SECURITY` | Si nivel actual != Low | Si nivel nuevo != Low | Cipher (unwrap)                                   |
+| `CRITICAL_ACTION` | Solo si nivel == High  | No                    | Cipher si High; simple (sin cipher) si Low/Medium |
+
+Todos los bloques aplicables se muestran **simultáneamente** (sin pasos secuenciales tipo wizard) — un solo botón "Continue" ejecuta, en orden: validar "new" (client-side) → resolver "current" (desenvolver envelope) → biometría correspondiente → `onReady(...)` con el resultado ya autorizado.
+
+**Caso especial `CRITICAL_ACTION` + Low/Medium**: sin ningún bloque visible que mostrar (no hay passphrase que pedir), el gate se dispara automáticamente al entrar (`LaunchedEffect`), sin esperar tap en "Continue" — evita un paso vacío sin sentido. Si falla, aparece un botón "Retry" explícito en vez de reintentar en loop silencioso.
+
+Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)` — el caller decide qué hacer con cada campo según su propio flujo (ej. `CRITICAL_ACTION` usa `freshDbKey` directo; `SETUP_NEW`/`CHANGE_SECURITY` usan `authenticatedCipher`+`currentInnerWrapped` para que su propio controller haga el unwrap).
+
+### 8.3 `PassphraseField`
+
+Input reusable con máscara (`PasswordVisualTransformation`) y toggle de visibilidad (ícono ojo). Usado en todos los puntos donde se pide passphrase.
+
+### 8.4 Tema — fix de contraste en modo oscuro
+
+`SecureKeyboardTheme` envuelve el contenido en un `Surface(color = MaterialTheme.colorScheme.background)` — sin esto, `Text()` sin color explícito resolvía a negro puro en cualquier tema (nada derivaba `LocalContentColor` sin un `Surface`/`Scaffold` en el árbol). **Sin** `Modifier.fillMaxSize()` en ese `Surface` — necesario para que el IME no reclame toda la altura disponible (el sistema espera que el contenido determine su propio tamaño).
+
+## 9. Flujo de cambio de nivel de seguridad / passphrase
+
+Unificado en un solo controlador y una sola pantalla — "cambiar passphrase" es simplemente el caso donde el nivel nuevo es igual al actual.
+
+**`SecurityUpdateController`**: resuelve el envelope actual (si aplica), re-envuelve DB_KEY e identity key con la nueva passphrase, actualiza `level_app`/`level_db`, y **siempre invalida la sesión** al final — nunca muta la sesión viva en curso, fuerza volver a entrar con el esquema nuevo ya aplicado.
+
+**`ChangeSecurityScreen`**: usa `MenuScreen` + `SecurityAuthBlock(mode = CHANGE_SECURITY)`. Flujo: selección de nivel (radio buttons) → autenticación vía `SecurityAuthBlock` (resuelve passphrase actual/nueva + biometría) → aplicación vía `SecurityUpdateController.applyNewSecurity`.
+
+## 10. Seguridad — mecanismos y remediaciones
+
+| Área                                 | Mecanismo                                                              | Remediación / detalle                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| DB_KEY                               | Keystore (biometría) + `PassphraseEnvelopeCipher` (passphrase)         | Doble capa; sin passphrase correcta, AEAD falla antes de llegar a Keystore                                                                                                  |
+| Identity private key                 | Keystore (sin auth) + `PassphraseEnvelopeCipher` (passphrase)          | Misma doble capa que DB_KEY; protegida sin depender de un segundo prompt biométrico                                                                                         |
+| Storage de contactos/identidad       | SQLCipher (AES)                                                        | Gateado por DB_KEY                                                                                                                                                          |
+| Sesión compartida                    | `SessionVault` único, timers `AlarmManager`, `ProcessLifecycleOwner`   | Invalidación proactiva sin servicios corriendo en background; ver sección 4.7/4.8                                                                                           |
+| Keystore tras reinstalación          | `ensureFreshWrappingKey()`                                             | Limpia alias huérfano antes de generar, solo en wizard; ver sección 7                                                                                                       |
+| Material transitorio en RAM          | `flowState.clear()` por pantalla, disparado por `MenuScreen.onDispose` | Cualquier `ByteArray` sensible (freshDbKey, passphrase tipeada, identity key desenvuelta) se zeroiza al salir de la pantalla que lo generó, sin importar la causa de salida |
+| Clipboard                            | Solo ciphertext lo toca                                                | El plaintext de respuesta se compone dentro del panel, nunca pasa por el clipboard del sistema                                                                              |
+| Pantalla                             | `FLAG_SECURE`                                                          | Validado sobre el overlay del IME                                                                                                                                           |
+| Backups                              | `allowBackup=false`                                                    | Sin export de claves de Keystore a backups en la nube                                                                                                                       |
+| Modo pánico                          | UI placeholder (botón deshabilitado)                                   | Sin lógica implementada                                                                                                                                                     |
+| Root/instrumentación runtime         | Verificación mínima (no bloqueante)                                    | Pendiente                                                                                                                                                                   |
+| Passphrase brute-force               | KDF lenta (Argon2id)                                                   | Sin oráculo de verificación                                                                                                                                                 |
+| Accesibilidad (panel cripto)         | Sin soporte a `AccessibilityService` de terceros                       | Pendiente, requisito duro antes de construir `CryptoPanelView` final                                                                                                        |
+| Bloqueo real de pantalla             | BroadcastReceiver de ACTION_SCREEN_OFF                                 | Invalida sesión independientemente del frontend activo (Main App o IME)                                                                                                     |
+| Aislamiento de BiometricGateActivity | taskAffinity="" + launchMode="singleInstance" + excludeFromRecents     | Evita que el otro frontend (Main App) reaparezca detrás del prompt biométrico                                                                                               |
+| Permiso de cámara                    | Solicitado en runtime vía CameraPermissionGate                         | Requerido antes de mostrar la vista previa de escaneo QR                                                                                                                    |     |
+
+## 11. Estructura del proyecto (módulos Gradle) — actualizada
 
 ```
 secure-keyboard/
 ├── app/
-│   ├── ime/           # Teclado completo: layout Compose, IME service, modos,
-│   │                    shift 3-estados, clipboard watcher, PanelDisplay
-│   ├── panel/         # Panel cripto: CryptoPanelState, ClipboardInspector, CryptoPanelController,
-│   │                    ClipboardAccess/TextInserter (interfaces), ClipboardHistory,
-│   │                    SystemClipboardWatcher, ClipboardPanelView
-│   ├── session/       # SessionVault, AppEntryController, AppUnlockController, WizardController,
-│   │                    SecurityLevelStore, SecurityLevel (enum), BiometricAvailability,
-│   │                    BiometricGateActivity, BiometricGateChannel, PassphraseValidator,
-│   │                    OnboardingWizardScreen, LoginScreen, MainActivity
-│   ├── ui/qr/         # Generación/lectura QR, handshake iniciador/respondedor
-│   ├── ui/theme/      # Tema Compose con color dinámico del sistema
-│   └── test/          # Activities de validación manual (no forman parte de la UI final)
-├── core-crypto/       # X25519 (IdentityGenerator), ratchet, HKDF, AEAD, RoutingTag — Kotlin puro
-├── core-keystore/     # IdentityKeystoreWrapper (configurable con/sin auth requerida), BiometricUnlock
+│   ├── ime/           # Teclado: layout Compose, IME service, modos, clipboard,
+│   │                    CryptoPanelHost (panel crypto embebido — ocupa el espacio superior
+│   │                    completo cuando está abierto, sobre teclado/clipboard fijo abajo;
+│   │                    usa MenuScreen + SecurityAuthBlock), ComposeIMEOwners (Lifecycle/
+│   │                    ViewModelStore/SavedStateRegistry/OnBackPressedDispatcher owners
+│   │                    manuales para Compose dentro de un Service)
+│   ├── panel/         # ClipboardAccess/History/Inspector, CryptoPanelController, TextInserter
+│   ├── session/       # SecureKeyboardApplication (dueño único de SessionVault/SessionGuard/
+│   │                    MainDataController; registra BroadcastReceiver de ACTION_SCREEN_OFF),
+│   │                    SessionVault, SessionGuard, SessionTimeoutReceiver, EntryController,
+│   │                    CriticalActionGate, MainAppData, MainDataController (+deleteContact),
+│   │                    SecurityUpdateController, WizardController, PassphraseValidator,
+│   │                    OnboardingWizardScreen, LoginScreen, ChangeSecurityScreen (MenuScreen/
+│   │                    SecurityAuthBlock), AboutScreen, SettingsScreen (navegación a
+│   │                    ChangeSecurityScreen), ContactsScreen (+ navegación a
+│   │                    DeleteContactScreen), DeleteContactScreen, MainActivity (+ bottom nav
+│   │                    bar, registra host en onResume),
+│   │                    BiometricGateActivity, BiometricGateChannel, BiometricAvailability,
+│   │                    SecurityLevelStore, SecurityLevel (enum)
+│   ├── ui/components/ # MenuScreen, SecurityAuthBlock (+ AuthBlockMode, AuthBlockResult),
+│   │                    PassphraseField, BottomNavBar (+ MainTab enum) — componentes
+│   │                    compartidos entre Main App e IME
+│   ├── ui/qr/ # CreateQrScreen (+ toast de descarga), ScanQrScreen (+
+│   │                    CameraPermissionGate), CameraPermissionGate,
+│   │                    HandshakeCompletionController, QrCodeGenerator, QrCodeReader,
+│   │                    QrImagePicker, QrScanScreen
+│   ├── ui/theme/      # SecureKeyboardTheme (system color + Surface fix, sección 8.4)
+│   └── test/ # StorageTestActivity, CryptoTestActivity
+├── core-crypto/       # X25519, ratchet, HKDF, AEAD, RoutingTag, Fingerprint (nuevo)
+├── core-keystore/     # IdentityKeystoreWrapper (+ ensureFreshWrappingKey),
+│   │                    BiometricUnlock (+ authenticateSimple, sin CryptoObject)
 ├── core-storage/      # Room+SQLCipher, DbKeyProvider, IdentityKeyProvider, PassphraseEnvelopeCipher,
-│   │                    PassphraseKdf, WrappedKeyMaterialCodec, AuthenticatedStorageAccess,
-│   │                    entidades (ContactEntity, IdentityEntity, AppSettingsEntity, RatchetStateEntity)
-│   │                    y DAOs correspondientes
-├── core-format/       # QrPayload, Sk1Header/Sk1Message/Base64Codec — Kotlin puro
-└── core-panic/        # Lógica de wipe — placeholder, sin implementar
+│   │                    entidades + DAOs (ContactDao +getAllSummaries/+deleteById)
+├── core-format/       # QrPayload, Sk1Header/Sk1Message/Base64Codec
+└── core-panic/        # Placeholder, sin implementar
+
 ```
 
-**Nota sobre dependencias de Android**: los módulos `core-*` se mantienen libres de dependencias de Android salvo excepción documentada (`core-keystore`, `core-storage`).
+**AndroidManifest.xml** — cambios de esta sesión:
 
-## 9. Plataforma y stack
+- `<uses-permission android:name="android.permission.CAMERA" />` + `<uses-feature android:name="android.hardware.camera" android:required="true" />`
+- `BiometricGateActivity`: `android:taskAffinity=""` y `android:launchMode="singleInstance"` — aísla su task del de Main App, evitando que ambos frontends terminen visibles a la vez tras el prompt biométrico.
 
-- **Lenguaje**: Kotlin 100%, sin Java.
-- **UI**: Jetpack Compose en todo el proyecto, incluido el teclado.
-- **Min SDK**: 26 (Android 8.0).
-- **Cripto**: X25519, HKDF, AES-GCM, Argon2id (BouncyCastle).
-- **Persistencia**: Room sobre SQLCipher (`net.zetetic:sqlcipher-android`); `androidx.datastore:datastore-preferences` para `level_app` y el envelope del DB_KEY (fuera de la DB, necesarios antes de poder abrirla).
-- **QR**: ZXing core (generar) + ML Kit Barcode Scanning on-device (leer). Cámara: CameraX.
-- **Biometría**: `androidx.biometric`, orquestada exclusivamente vía `BiometricUnlock` (core-keystore) y `BiometricGateActivity` (app/session) — nunca invocada directo desde IME o pantallas de feature.
-- **Íconos**: `androidx.compose.material:material-icons-extended`.
-- **Compose dentro de un `InputMethodService`**: wiring manual de `LifecycleOwner`/`ViewModelStoreOwner`/`SavedStateRegistryOwner` (`ComposeIMEOwners`), atado tanto al `ComposeView` como al decor view de la ventana del servicio.
-- **Sin React Native** — núcleo 100% nativo.
+## 12. Estado actual del proyecto
 
-## 10. Pauta de dependencias de terceros
+### Funcional y completo
 
-- Preferir siempre APIs oficiales de Android SDK/AndroidX antes que librerías de terceros.
-- Cuando sea estrictamente necesaria una librería de terceros: código abierto, licencia permisiva, historial real de auditoría pública.
-- No reinventar primitivas criptográficas propias.
-- Evitar librerías de conveniencia para lo no crítico.
+- Sistema de sesión compartido (`SessionVault`/`SessionGuard`/`SecureKeyboardApplication`), con timers de inactividad, invalidación por cambio de host (Main App e IME por igual) y por bloqueo real de pantalla.
+- Fix de Keystore ante reinstalación (`ensureFreshWrappingKey()`).
+- Sistema de UI compartido: `MenuScreen`, `SecurityAuthBlock` (4 modos), `PassphraseField`, `BottomNavBar`. Usado consistentemente en Wizard, Login, Contacts, Settings, ChangeSecurityScreen, DeleteContactScreen, y el panel cripto del IME.
+- Main App: `AboutScreen`, `SettingsScreen` (con navegación a `ChangeSecurityScreen`), `ContactsScreen` (lista, alta vía QR, borrado con confirmación gateada), navegación por `BottomNavBar` (Contacts/Settings/About).
+- Flujo de contactos/QR completo: `CreateQrScreen`+`ScanQrScreen`, unificados por tipo de payload, cubre los 3 flujos de la sección 5.3, probado en los 3 niveles de seguridad. Permiso de cámara solicitado en runtime. Descarga de QR con feedback de éxito/error.
+- Carga de `MainAppData` integrada al flujo de autenticación (wizard, login, auth del panel cripto).
+- Panel cripto del IME: layout de dos zonas (panel arriba ocupando el espacio disponible, teclado/clipboard fijo abajo), toggle de apertura/cierre independiente del ciclo de sesión, entrada de teclas/clipboard redirigida exclusivamente al panel cuando está abierto (nunca al input real del host), gesto atrás cierra solo el panel (no el teclado), reset a paneles por defecto al ocultar el teclado, re-chequeo de sesión activa cada vez que se reabre el panel.
 
-**Excepciones activas**: BouncyCastle (MIT), ZXing core (Apache 2.0), ML Kit Barcode Scanning (oficial Google), `net.zetetic:sqlcipher-android` (SQLCipher Community Edition), `androidx.compose.material:material-icons-extended`, `androidx.datastore:datastore-preferences` (oficial AndroidX).
+### Pendiente
 
-## 11. Directrices generales de desarrollo
+1. **Contenido real del panel cripto desbloqueado**: hoy `CryptoPanelPlaceholder` es un texto estático. Falta la funcionalidad central — detectar contactos por routing tag, cifrar/insertar texto SK1 en el host, detectar y descifrar mensajes SK1 entrantes.
+2. **Estrategia de migración Room real**: el proyecto usa reinstalación limpia en dev ante cambios de schema; falta definir migraciones (`Migration`) reales o un `fallbackToDestructiveMigration()` explícito para producción.
+3. **Traducción restante**: strings en español remanentes fuera de los archivos ya traducidos.
+4. **Accesibilidad del panel cripto**: restricción de `AccessibilityService` de terceros — requisito duro antes de dar el panel por completo.
+5. **Runtime permission `WRITE_EXTERNAL_STORAGE`** para Download en API 26-28 — declarado en manifest, nunca solicitado en runtime (no bloqueante: `MediaStore` ya cubre API 29+ sin permisos).
+6. **Revisión de edge cases de invalidación de sesión**: ventana flotante, comportamiento exacto al cambiar entre dos apps de mensajería con el teclado abierto en ambas.
+7. **Panic mode (`core-panic`)** — placeholder puro, sin lógica.
+8. **Confirmación visual/UX de `DeleteContactScreen`** — funcional, sin pulido de diseño final.
 
-- Priorizar simplicidad: menor cantidad de puntos de falla por sobre features adicionales.
-- **Evitar lógica duplicada agresivamente**: cuando dos componentes tienen variación mínima, se unifican en uno solo con parámetros (ej. `PassphraseEnvelopeCipher` reemplazó a `DbEnvelope`/`IdentityEnvelope`; `PassphraseKdf` y `WrappedKeyMaterialCodec` son helpers compartidos únicos).
-- No asumir ni suponer comportamientos no acordados explícitamente — ante ambigüedad, se resuelve primero, se codea después.
-- Los módulos `core-*` libres de dependencias de Android salvo excepción documentada.
-- Ninguna operación sobre datos Critical/High debe cachear claves o resultados en memoria más allá de la operación puntual.
-- **Separación de responsabilidades por capa**:
-  - **Orquestadores** (`AppUnlockController`, `WizardController`): secuencian el flujo, nunca retienen ni gestionan el ciclo de vida de secretos.
-  - **Consumidores** (`CryptoPanelController`, futuras pantallas): son dueños del secreto que consumen — lo obtienen, usan y liberan dentro de su propio scope (`SessionVault.withDbKey`).
-  - **`SessionVault`**: única política de retención de DB_KEY, sin lógica de negocio ni UI.
-- Main App y Teclado comparten un único proceso, un único vault de sesión y un único modelo de niveles de seguridad.
-- Minimizar superficie de ataque activamente (ej. clipboard sin listener persistente 24/7).
+## 13. Pendientes generales del proyecto (backlog, no bloqueantes)
 
-**Pendientes abiertos, no bloqueantes:**
-
-- Sistema de cierre/bloqueo automático de sesión (triggers de invalidación: minimizar, salir, bloquear dispositivo, ventana flotante, pérdida de foco) — `SessionVault.invalidate()` existe pero no está enganchado a estos triggers reales aún.
-- Mejoras de UI/UX del wizard y pantalla post-wizard (hoy son placeholders funcionales, sin diseño final).
-- Gate biométrico + `CryptoPanelView` para el caso "ya existe `level_app`" al pulsar crypto en el IME (hoy solo está resuelto el caso "app nueva → lanzar wizard").
-- Botón Main App en el teclado ya funcional (`startActivity`); falta contenido real más allá de la pantalla de bienvenida placeholder.
-- Restricción de accesibilidad en el input del panel cripto.
-- Verificación de root (mínima, no bloqueante).
-- Minimización fina de memoria en niveles Medium/High.
-- Modo pánico (`core-panic`).
-- Modos de ratchet "sin ratchet" y "ratchet completo".
-- Fork de AOSP LatinIME — evaluar solo si el producto lo justifica.
-
-## 12. Entorno de desarrollo
-
-Sin Android Studio: JDK 17, Android command-line tools, Gradle wrapper (Kotlin DSL), AGP 8.5.2, Kotlin 1.9.24, KSP 1.9.24-1.0.20. Editor: VS Code + extensión Kotlin (LSP). Deploy/debug: `adb` + `logcat`.
-
-**Regla de logging**: nunca loguear texto plano, claves, ni operaciones criptográficas.
-
-## 13. Estado actual — CP7 (Wizard, sesión y seguridad de entrada)
-
-### Completado
-
-**Modelo de seguridad de doble capa** (sección 4.1): tanto DB_KEY como identity private key protegidos por Keystore + `PassphraseEnvelopeCipher`, con la distinción de que solo DB_KEY exige biometría a nivel de Keystore.
-
-**`core-storage`**:
-
-- `PassphraseEnvelopeCipher` (unifica el antiguo `DbEnvelope`/`IdentityEnvelope`), `PassphraseKdf`, `WrappedKeyMaterialCodec` — sin lógica duplicada entre capas de passphrase.
-- `IdentityKeyProvider` (análogo a `DbKeyProvider`, alias propio, sin auth requerida).
-- `IdentityEntity`, `AppSettingsEntity` (con sus DAOs) — registradas en `SecureDatabase`.
-- `AuthenticatedStorageAccess` actualizado al nuevo `PassphraseEnvelopeCipher`.
-
-**`core-keystore`**:
-
-- `IdentityKeystoreWrapper` ahora acepta `requireUserAuthentication: Boolean` — permite wrapping keys con o sin gate biométrico según el caso de uso.
-
-**`app/session`** (nuevo, completo para el alcance de esta sesión):
-
-- `SecurityLevel` (enum), `SecurityLevelStore` (persistencia de `level_app` + envelope del DB_KEY, DataStore).
-- `BiometricAvailability`, `BiometricGateChannel`, `BiometricGateActivity` (trampolín translúcido, single biometric prompt reutilizable por IME y Main).
-- `SessionVault` (refactorizado): `withDbKey`/`adoptUnlockedDbKey` como única política de retención, sin lógica de orquestación.
-- `AppEntryController`: decisión pura (`NeedsWizard`/`NeedsPassphrase`/`ReadyForBiometricGate`).
-- `AppUnlockController`: orquesta el flujo completo de login (passphrase → biometría → DB_KEY → sync level_app/level_db), sin tocar bytes sensibles directamente.
-- `WizardController`: orquesta la creación completa de DB_KEY + identidad + persistencia, siguiendo el orden acordado (DB_KEY y DB primero, luego identidad usando la DB ya abierta).
-- `PassphraseValidator`: 12 caracteres mínimo, 4/4 grupos obligatorios.
-- `OnboardingWizardScreen`, `LoginScreen`, `MainActivity`: UI Compose funcional end-to-end (placeholders visuales, lógica completa).
-
-**`app/ime`**:
-
-- `SecureInputMethodService` engancha el botón crypto a `AppEntryController.evaluateEntry()`: si no hay `level_app`, lanza `MainActivity` (`FLAG_ACTIVITY_NEW_TASK`, minimiza el host automáticamente). El botón Main App lanza `MainActivity` directo.
-- Caso "ya existe `level_app`" (gate biométrico + swap a `CryptoPanelView`) queda como callback vacío, pendiente para la siguiente sesión.
-
-**`app/panel`**:
-
-- `CryptoPanelController` actualizado al nuevo `SessionVault.withDbKey` — recibe `level: SecurityLevel` y deriva una key fresca solo para High (`freshKeyForHighOrNull`), reutilizando la cacheada en Low/Medium.
-
-**Validado en dispositivo**: flujo completo wizard → generación de DB_KEY/identidad/DB → pantalla de bienvenida, sin crashes tras corregir wrapping keys obsoletas (requiere reinstalación limpia al cambiar `requireUserAuthentication` de una key ya existente en Keystore).
-
-### Pendiente (orden sugerido para la siguiente sesión)
-
-1. Sistema de cierre/bloqueo: enganchar `SessionVault.invalidate()` a los triggers reales (minimizar, salir, bloquear dispositivo, ventana flotante, pérdida de foco, `registerHost`).
-2. Gate biométrico + swap a `CryptoPanelView` para el caso "ya existe `level_app`" en el IME.
-3. Mejoras de UI/UX del wizard y pantallas de sesión (hoy son placeholders funcionales).
-4. `CryptoPanelView` (Compose) — las 3 variantes de estado (Init/NONE, Init/UNKNOWN_SENDER, Reply).
-5. Pantalla de contactos en Main App (proyección liviana nombre + ratchetMode).
-6. Auto-envío tras insertar en el panel cripto (`IME_ACTION_SEND`, best-effort).
-7. Validación de checkpoint en dos dispositivos físicos con el flujo de sesión completo.
-
-## 14. Pendientes generales del proyecto (backlog, no bloqueantes)
-
-- Handshake asíncrono (`PendingHandshake`, sección 5).
+- Handshake asíncrono robusto — con `PendingHandshakeEntity` eliminado, el "flujo 3" (retomar tras interrupción) depende enteramente de que el usuario conserve/reciba el QR por otro medio; no hay recordatorio ni estado visible de "invitación en curso" en la UI.
 - Modos de ratchet "sin ratchet" y "ratchet completo" (Double Ratchet real).
 - Modo pánico (`core-panic`).
 - Rotación del par de identidad raíz.
 - Minimización fina de memoria en niveles Medium/High.
-- Restricción de accesibilidad en el input del panel cripto — requisito duro para `CryptoPanelView`.
+- Restricción de accesibilidad en el input del panel cripto — requisito duro para `CryptoPanelView` final.
 - Verificación de root (mínima, no bloqueante).
 - Fork de AOSP LatinIME — evaluar solo si el producto lo justifica.

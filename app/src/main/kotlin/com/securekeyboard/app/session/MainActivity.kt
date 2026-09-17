@@ -22,6 +22,11 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 import com.securekeyboard.app.session.AboutScreen
 import com.securekeyboard.app.session.ContactsScreen
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Scaffold
+import com.securekeyboard.app.ui.components.BottomNavBar
+import com.securekeyboard.app.ui.components.MainTab
+import androidx.compose.foundation.layout.padding
 
 private sealed class MainState {
     object Loading : MainState()
@@ -52,6 +57,13 @@ class MainActivity : ComponentActivity() {
                 MainScreen(entryController, wizardController, sessionVault, sessionGuard)
             }
         }
+    }
+
+	override fun onResume() {
+        super.onResume()
+        // Doc: the two frontends (Main App / IME) never coexist — any switch invalidates
+        // whichever session was active on the other side.
+        sessionVault.registerHost(applicationContext.packageName)
     }
 }
 
@@ -127,16 +139,28 @@ private fun MainScreen(
                             onUnlocked = { state = MainState.Ready }
                     )
             is MainState.Ready -> {
-                ContactsScreen(
-                        level = sessionVault.currentLevel ?: SecurityLevel.LOW,
-                        entryController = entryController,
-                        handshakeController = remember {
-                            com.securekeyboard.app.ui.qr.HandshakeCompletionController(context.applicationContext, sessionVault)
-                        },
-                        mainDataController = mainDataController,
-                        onCompleteHandshake = {},
-                        onDeleteContact = {}
-                )
+                var selectedTab by remember { mutableStateOf(MainTab.CONTACTS) }
+                Scaffold(
+                    bottomBar = { BottomNavBar(selectedTab, onTabSelected = { selectedTab = it }) }
+                ) { padding ->
+                    Box(modifier = Modifier.padding(padding)) {
+                        when (selectedTab) {
+                            MainTab.CONTACTS -> ContactsScreen(
+                                level = sessionVault.currentLevel ?: SecurityLevel.LOW,
+                                entryController = entryController,
+                                handshakeController = remember {
+                                    com.securekeyboard.app.ui.qr.HandshakeCompletionController(context.applicationContext, sessionVault)
+                                },
+                                mainDataController = mainDataController,
+                            )
+                            MainTab.SETTINGS -> SettingsScreen(
+                                entryController = entryController,
+                                sessionVault = sessionVault
+                            )
+                            MainTab.ABOUT -> AboutScreen()
+                        }
+                    }
+                }
             }
             is MainState.Error -> Text(current.message)
         }

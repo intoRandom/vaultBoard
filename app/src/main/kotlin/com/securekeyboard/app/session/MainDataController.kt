@@ -23,8 +23,8 @@ class MainDataController(
     /** Called by whoever already has the DB open in the current authenticated flow (EntryController
      * on login, this controller's own mutation methods) — never opens its own DB connection, so it
      * never needs its own key derivation. */
-    fun setData(contacts: List<com.securekeyboard.corestorage.dao.ContactSummary>, pendingHandshake: com.securekeyboard.corestorage.entities.PendingHandshakeEntity?) {
-        _data.value = MainAppData(contacts = contacts, pendingHandshake = pendingHandshake)
+    fun setData(contacts: List<com.securekeyboard.corestorage.dao.ContactSummary>) {
+        _data.value = MainAppData(contacts = contacts)
     }
 
     /**
@@ -38,7 +38,6 @@ class MainDataController(
                 database.contactDao().deleteById(contactId)
                 setData(
                         contacts = database.contactDao().getAllSummaries(),
-                        pendingHandshake = database.pendingHandshakeDao().get()
                 )
             } finally {
                 database.close()

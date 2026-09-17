@@ -38,6 +38,8 @@
             android:name=".session.BiometricGateActivity"
             android:exported="false"
             android:theme="@style/Theme.Transparent"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
             android:excludeFromRecents="true" />
 
         <service

@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/securekeyboard/app/ui/qr/AddContactScreen.kt
+// app/src/main/kotlin/com/securekeyboard/app/ui/qr/CreateQrScreen.kt
 
 package com.securekeyboard.app.ui.qr
 
@@ -15,10 +15,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -35,31 +35,31 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
-/** Holds every transient, sensitive value loaded during this flow — cleared by MenuScreen's
- * onDispose regardless of how the screen is exited (back, navbar, gesture). */
-private class AddContactFlowState {
+/** Every transient/sensitive value this flow holds — cleared on dispose regardless of exit path. */
+private class CreateQrFlowState {
     var freshDbKey: ByteArray? = null
-    var localPublicKey: ByteArray? = null
     var qrBitmap: Bitmap? = null
 
     fun clear() {
         freshDbKey?.fill(0)
         freshDbKey = null
-        localPublicKey?.fill(0)
-        localPublicKey = null
         qrBitmap = null
     }
 }
 
-private sealed class AddContactStep {
-    object Authorizing : AddContactStep()
-    object Configuring : AddContactStep()
-    object ShowingQr : AddContactStep()
-    data class Error(val message: String) : AddContactStep()
+private sealed class CreateQrStep {
+    object Authorizing : CreateQrStep()
+    object ShowingQr : CreateQrStep()
+    data class Error(val message: String) : CreateQrStep()
 }
 
+/**
+ * Always produces an INIT QR (doc: "Generar QR produce un qr iniciador"). No PendingHandshake
+ * persistence — the QR itself is the only state; if the flow is interrupted (e.g. after Share),
+ * it's resumable later purely via Scan QR (doc "flujo 3").
+ */
 @Composable
-fun AddContactScreen(
+fun CreateQrScreen(
     level: SecurityLevel,
     entryController: EntryController,
     handshakeController: HandshakeCompletionController,
@@ -68,9 +68,22 @@ fun AddContactScreen(
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScopeCompat()
-    val flowState = remember { AddContactFlowState() }
-    var step by remember { mutableStateOf<AddContactStep>(AddContactStep.Authorizing) }
+    val scope = rememberCoroutineScope()
+    val flowState = remember { CreateQrFlowState() }
+    var step by remember { mutableStateOf<CreateQrStep>(CreateQrStep.Authorizing) }
+    var showScanQr by remember { mutableStateOf(false) }
+
+    if (showScanQr) {
+        ScanQrScreen(
+            level = level,
+            entryController = entryController,
+            handshakeController = handshakeController,
+            mainDataController = mainDataController,
+            onCancel = { showScanQr = false },
+            onFinished = onFinished
+        )
+        return
+    }
 
     MenuScreen(
         title = "Add contact",
@@ -79,41 +92,17 @@ fun AddContactScreen(
         blocks = listOf(
             {
                 when (val current = step) {
-                    is AddContactStep.Authorizing -> {
+                    is CreateQrStep.Authorizing -> {
                         SecurityAuthBlock(
                             mode = AuthBlockMode.CRITICAL_ACTION,
                             currentLevel = level,
                             entryController = entryController,
                             onReady = { result ->
                                 flowState.freshDbKey = result.freshDbKey
-                                step = AddContactStep.Configuring
-                            },
-                            onError = { message -> step = AddContactStep.Error(message) },
-                            onCancelled = onCancel
-                        )
-                    }
-
-                    is AddContactStep.Configuring -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(
-                                "Generate an invitation code to share with your contact. They'll " +
-                                    "scan it to start the exchange."
-                            )
-                            Text(
-                                "Protection: Symmetric ratchet",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(onClick = {
                                 scope.launch {
                                     try {
-                                        val mainData = handshakeController.recordPendingInit(
-                                            version = QrPayload.CURRENT_VERSION.toInt(),
-                                            ratchetMode = 0,
-                                            freshDbKeyForHigh = flowState.freshDbKey
-                                        )
                                         val publicKey =
                                             handshakeController.readLocalPublicKey(flowState.freshDbKey)
-                                        flowState.localPublicKey = publicKey
                                         flowState.qrBitmap =
                                             QrCodeGenerator.generateBitmap(
                                                 QrPayload.Init(
@@ -122,17 +111,18 @@ fun AddContactScreen(
                                                     ratchetMode = 0
                                                 )
                                             )
-                                        mainDataController.setData(mainData.contacts, mainData.pendingHandshake)
-                                        step = AddContactStep.ShowingQr
+                                        step = CreateQrStep.ShowingQr
                                     } catch (e: Exception) {
-                                        step = AddContactStep.Error(e.message ?: "Unknown error")
+                                        step = CreateQrStep.Error(e.message ?: "Unknown error")
                                     }
                                 }
-                            }) { Text("Generate QR") }
-                        }
+                            },
+                            onError = { message -> step = CreateQrStep.Error(message) },
+                            onCancelled = onCancel
+                        )
                     }
 
-                    is AddContactStep.ShowingQr -> {
+                    is CreateQrStep.ShowingQr -> {
                         val bitmap = flowState.qrBitmap
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (bitmap != null) {
@@ -145,9 +135,18 @@ fun AddContactScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Button(onClick = {
                                     val toSave = flowState.qrBitmap
-                                    flowState.clear()
-                                    onFinished()
-                                    if (toSave != null) saveQrToDownloads(context, toSave)
+                                    if (toSave != null) {
+										val ok = saveQrToDownloads(context, toSave)
+										val toast = android.widget.Toast.makeText(
+											context,
+											if (ok) "Saved to Downloads" else "Couldn't save image",
+											android.widget.Toast.LENGTH_SHORT
+										)
+										toast.setGravity(android.view.Gravity.TOP, 0, 100)
+										toast.show()
+									}
+									flowState.clear()
+									onFinished()
                                 }) { Text("Download") }
                                 Button(onClick = {
                                     val toShare = flowState.qrBitmap
@@ -156,10 +155,16 @@ fun AddContactScreen(
                                     if (toShare != null) shareQrImage(context, toShare)
                                 }) { Text("Share") }
                             }
+
+                            Text("Already have their reply? Scan it to finish adding them.")
+                            Button(onClick = {
+                                flowState.clear()
+                                showScanQr = true
+                            }) { Text("Scan QR") }
                         }
                     }
 
-                    is AddContactStep.Error -> {
+                    is CreateQrStep.Error -> {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text(current.message, color = MaterialTheme.colorScheme.error)
                             Button(onClick = onCancel) { Text("Cancel") }
@@ -171,24 +176,26 @@ fun AddContactScreen(
     )
 }
 
-@Composable
-private fun rememberCoroutineScopeCompat() = androidx.compose.runtime.rememberCoroutineScope()
-
-private fun saveQrToDownloads(context: android.content.Context, bitmap: Bitmap) {
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "secure_keyboard_invite_${System.currentTimeMillis()}.png")
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+private fun saveQrToDownloads(context: android.content.Context, bitmap: Bitmap): Boolean {
+    return try {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "secure_keyboard_invite_${System.currentTimeMillis()}.png")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+            resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        } else {
+            @Suppress("DEPRECATION")
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val file = File(downloadsDir, "secure_keyboard_invite_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-    } else {
-        @Suppress("DEPRECATION")
-        val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val file = File(downloadsDir, "secure_keyboard_invite_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        true
+    } catch (e: Exception) {
+        false
     }
 }
 
