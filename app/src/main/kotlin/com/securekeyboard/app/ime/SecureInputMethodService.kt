@@ -28,12 +28,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.securekeyboard.app.session.MainDataController
+import com.securekeyboard.app.ui.components.AuthBlockResult
+import com.securekeyboard.corestorage.entities.ContactEntity
 
 /** Drives CryptoPanelHost's display — owned by the Service, survives ComposeView recreation. */
 sealed class CryptoPanelUiState {
-    object EnterPassphrase : CryptoPanelUiState()
-    object Authenticating : CryptoPanelUiState()
-    object Unlocked : CryptoPanelUiState()
+    object Idle : CryptoPanelUiState()
+    object Loading : CryptoPanelUiState()
+    data class Unlocked(val panelState: com.securekeyboard.app.panel.CryptoPanelState) : CryptoPanelUiState()
     data class Error(val message: String) : CryptoPanelUiState()
 }
 
@@ -54,10 +56,14 @@ class SecureInputMethodService : InputMethodService() {
     private lateinit var sessionGuard: SessionGuard
     private lateinit var entryController: EntryController
     private lateinit var mainDataController: MainDataController
+    private lateinit var cryptoPanelController: com.securekeyboard.app.panel.CryptoPanelController
 
     private var cryptoLevelState by mutableStateOf<SecurityLevel?>(null)
     private var cryptoUiState by
-            mutableStateOf<CryptoPanelUiState>(CryptoPanelUiState.EnterPassphrase)
+            mutableStateOf<CryptoPanelUiState>(CryptoPanelUiState.Idle)
+
+	private var cryptoMessageInputState by mutableStateOf("")
+	private var composingPresetContactId by mutableStateOf<Long?>(null)
 
     private val inputConnectionAdapter =
             object : KeyboardInputConnection {
@@ -87,6 +93,12 @@ class SecureInputMethodService : InputMethodService() {
         sessionGuard = app.sessionGuard
         mainDataController = app.mainDataController
         entryController = EntryController(applicationContext, sessionVault)
+		cryptoPanelController = com.securekeyboard.app.panel.CryptoPanelController(
+                context = applicationContext,
+                vault = sessionVault,
+                clipboard = com.securekeyboard.app.panel.SystemClipboardAccess(applicationContext),
+                textInserter = com.securekeyboard.app.panel.InputConnectionTextInserter(this)
+        )
         clipboardWatcher =
                 SystemClipboardWatcher(
                         context = this,
@@ -106,17 +118,17 @@ class SecureInputMethodService : InputMethodService() {
 
         composeView.setContent {
             SecureKeyboardTheme {
-                KeyboardView(
+				KeyboardView(
                         resetSignal = resetSignalState,
                         connection = inputConnectionAdapter,
                         onOpenCryptoPanel = { onCryptoTapped() },
                         onOpenClipboard = {
-                            panelDisplayState =
-                                    if (panelDisplayState == PanelDisplay.CLIPBOARD) {
-                                        PanelDisplay.KEYBOARD
-                                    } else {
-                                        PanelDisplay.CLIPBOARD
-                                    }
+                                panelDisplayState =
+                                        if (panelDisplayState == PanelDisplay.CLIPBOARD) {
+                                                PanelDisplay.KEYBOARD
+                                        } else {
+                                                PanelDisplay.CLIPBOARD
+                                        }
                         },
                         onOpenMainApp = { launchMainApp() },
                         onMoveCursor = { delta -> moveCursor(delta) },
@@ -130,9 +142,18 @@ class SecureInputMethodService : InputMethodService() {
                         showCrypto = showCryptoState,
                         cryptoPassphrase = cryptoPassphraseState,
                         onCryptoPassphraseChange = { cryptoPassphraseState = it },
-                        onCryptoPassphraseSubmit = { passphrase -> startCryptoAuth(passphrase) },
-						onCloseCryptoPanel = { showCryptoState = false },
-                        onCryptoRetry = { cryptoUiState = CryptoPanelUiState.EnterPassphrase },
+                        cryptoMessageInput = cryptoMessageInputState,
+                        onCryptoMessageChange = { cryptoMessageInputState = it },
+                        composingPresetContactId = composingPresetContactId,
+                        contacts = mainDataController.data.value.contacts,
+                        onEncryptAndSend = { contactId, plaintext -> onCryptoEncryptAndSend(contactId, plaintext) },
+                        onReply = { contact -> onCryptoReply(contact) },
+                        onExit = { onCryptoExit() },
+                        entryController = entryController,
+                        onCryptoAuthReady = { result -> onAuthReady(result) },
+                        onCryptoAuthError = { message -> cryptoUiState = CryptoPanelUiState.Error(message) },
+                        onCloseCryptoPanel = { showCryptoState = false },
+                        onCryptoRetry = { cryptoUiState = CryptoPanelUiState.Idle },
                         sessionVault = sessionVault
                 )
             }
@@ -144,92 +165,97 @@ class SecureInputMethodService : InputMethodService() {
      * Doc: same entry behavior as Main App. No level_app -> redirect to Main App's wizard.
      * Otherwise resolve the level and show the panel already knowing whether a session is live.
      */
-    private fun onCryptoTapped() {
+	private fun onCryptoTapped() {
 		if (showCryptoState) {
             showCryptoState = false
             return
         }
-        if (sessionVault.isSessionActive.value) {
-			android.util.Log.d("SecureKeyboard", "reopen: isSessionActive=true, showing panel")
-			cryptoUiState = CryptoPanelUiState.Unlocked
+		if (sessionVault.isSessionActive.value) {
             showCryptoState = true
+            cryptoUiState = CryptoPanelUiState.Loading
             sessionGuard.enterForegroundContext()
+            serviceScope.launch {
+                cryptoUiState = CryptoPanelUiState.Unlocked(cryptoPanelController.inspectClipboard(null))
+            }
             return
         }
-		android.util.Log.d("SecureKeyboard", "reopen: isSessionActive=false, re-authenticating")
 
         serviceScope.launch {
             when (val decision = entryController.evaluateEntry()) {
                 is AppEntryDecision.NeedsWizard -> launchMainApp()
                 is AppEntryDecision.NeedsPassphrase -> {
                     cryptoLevelState = decision.level
-                    cryptoUiState = CryptoPanelUiState.EnterPassphrase
+                    cryptoUiState = CryptoPanelUiState.Idle
                     showCryptoState = true
+                    authInFlightState = true
                     sessionGuard.enterForegroundContext()
                 }
                 is AppEntryDecision.ReadyForBiometricGate -> {
                     cryptoLevelState = decision.level
-                    cryptoUiState = CryptoPanelUiState.EnterPassphrase
+                    cryptoUiState = CryptoPanelUiState.Idle
                     showCryptoState = true
+                    authInFlightState = true
                     sessionGuard.enterForegroundContext()
                 }
             }
         }
     }
 
-    /**
-     * Orchestrated by the Service, not by CryptoPanelHost — this coroutine survives the ComposeView
-     * being torn down and recreated while BiometricGateActivity is on top (same process, service
-     * lifecycle outlives the input view's).
-     */
-    private fun startCryptoAuth(passphrase: String) {
+	private fun onAuthReady(result: AuthBlockResult.Ready) {
         val level = cryptoLevelState ?: return
-        cryptoUiState = CryptoPanelUiState.Authenticating
-		cryptoPassphraseState = ""
-		authInFlightState = true
+        cryptoPassphraseState = ""
 
         serviceScope.launch {
             try {
-                val effectivePassphrase = if (level == SecurityLevel.LOW) "" else passphrase
-                val innerWrapped = entryController.resolveInnerWrapped(effectivePassphrase)
-                val cipher = entryController.buildDecryptCipher(innerWrapped.iv)
-
-                val deferred = BiometricGateChannel.request(cipher)
-                startActivity(
-                        Intent(this@SecureInputMethodService, BiometricGateActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-
-                when (val outcome = deferred.await()) {
-                    is BiometricUnlockOutcome.Success -> {
-                        val authenticatedCipher = outcome.authenticatedCipher
-                        if (authenticatedCipher == null) {
-                            cryptoUiState = CryptoPanelUiState.Error("No authenticated cipher")
-                        } else {
-                            val freshKey = entryController.completeUnlock(level, authenticatedCipher, innerWrapped)
-                            try {
-                                entryController.syncLevelAndLoadMainData(mainDataController, freshKey)
-                            } finally {
-                                freshKey?.fill(0)
-                            }
-                            cryptoUiState = CryptoPanelUiState.Unlocked
-							showCryptoState = true
-                        }
-                    }
-                    is BiometricUnlockOutcome.Failure ->
-                            cryptoUiState = CryptoPanelUiState.Error(outcome.message)
-                    is BiometricUnlockOutcome.Cancelled ->
-                            cryptoUiState = CryptoPanelUiState.EnterPassphrase
+                val cipher = result.authenticatedCipher ?: error("No authenticated cipher")
+                val innerWrapped = result.currentInnerWrapped ?: error("No wrapped key material")
+				cryptoUiState = CryptoPanelUiState.Loading
+                val freshKey = entryController.completeUnlock(level, cipher, innerWrapped)
+                try {
+                    entryController.syncLevelAndLoadMainData(mainDataController, freshKey)
+					cryptoUiState = CryptoPanelUiState.Unlocked(cryptoPanelController.inspectClipboard(freshKey))
+                } finally {
+                    freshKey?.fill(0)
                 }
-				authInFlightState = false
+                showCryptoState = true
             } catch (e: javax.crypto.AEADBadTagException) {
                 cryptoUiState = CryptoPanelUiState.Error("Incorrect passphrase")
-				authInFlightState = false
             } catch (e: Exception) {
                 cryptoUiState = CryptoPanelUiState.Error(e.message ?: "Unknown error")
-				authInFlightState = false
+            }
+            authInFlightState = false
+        }
+    }
+
+	private fun onCryptoEncryptAndSend(contactId: Long, plaintext: String) {
+        val freshKeyLevel = cryptoLevelState
+        serviceScope.launch {
+            try {
+                cryptoPanelController.onEncryptAndSend(contactId, plaintext, freshDbKeyForHigh = null)
+                cryptoMessageInputState = ""
+                composingPresetContactId = null
+                showCryptoState = false
+                panelDisplayState = PanelDisplay.KEYBOARD
+            } catch (e: Exception) {
+                cryptoUiState = CryptoPanelUiState.Error(e.message ?: "Unknown error")
             }
         }
+    }
+
+    private fun onCryptoReply(contact: com.securekeyboard.corestorage.entities.ContactEntity) {
+        cryptoPanelController.onReply()
+        composingPresetContactId = contact.id
+        cryptoUiState = CryptoPanelUiState.Unlocked(
+            com.securekeyboard.app.panel.CryptoPanelState.Init(
+                com.securekeyboard.app.panel.CryptoPanelState.WarningType.NONE
+            )
+        )
+    }
+
+    private fun onCryptoExit() {
+        cryptoPanelController.onExit()
+        showCryptoState = false
+        panelDisplayState = PanelDisplay.KEYBOARD
     }
 
     private fun launchMainApp() {
@@ -245,9 +271,9 @@ class SecureInputMethodService : InputMethodService() {
 
         val packageName = info?.packageName
         if (packageName != null) {
-            val displaced = sessionVault.registerHost(packageName)
+			val displaced = sessionVault.registerHost(packageName)
             if (displaced) {
-                cryptoUiState = CryptoPanelUiState.EnterPassphrase
+                cryptoUiState = CryptoPanelUiState.Idle
                 cryptoLevelState = null
                 panelDisplayState = PanelDisplay.KEYBOARD
 				showCryptoState = false

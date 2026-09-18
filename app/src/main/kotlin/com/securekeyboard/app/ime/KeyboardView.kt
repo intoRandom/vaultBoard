@@ -245,11 +245,20 @@ fun KeyboardView(
     onClipboardEntrySelected: () -> Unit,
     cryptoLevel: com.securekeyboard.app.session.SecurityLevel?,
     cryptoUiState: CryptoPanelUiState,
-	showCrypto: Boolean,
+    showCrypto: Boolean,
     cryptoPassphrase: String,
     onCryptoPassphraseChange: (String) -> Unit,
-    onCryptoPassphraseSubmit: (String) -> Unit,
-	onCloseCryptoPanel: () -> Unit,
+    cryptoMessageInput: String,
+    onCryptoMessageChange: (String) -> Unit,
+    composingPresetContactId: Long?,
+    contacts: List<com.securekeyboard.corestorage.dao.ContactSummary>,
+    onEncryptAndSend: (Long, String) -> Unit,
+    onReply: (com.securekeyboard.corestorage.entities.ContactEntity) -> Unit,
+    onExit: () -> Unit,
+    onCloseCryptoPanel: () -> Unit,
+    entryController: com.securekeyboard.app.session.EntryController,
+    onCryptoAuthReady: (com.securekeyboard.app.ui.components.AuthBlockResult.Ready) -> Unit,
+    onCryptoAuthError: (String) -> Unit,
     onCryptoRetry: () -> Unit,
     sessionVault: com.securekeyboard.app.session.SessionVault
 ) {
@@ -267,22 +276,38 @@ fun KeyboardView(
 
     // Doc: while crypto panel is open, physical key/clipboard taps target the panel's own field,
     // never the host — and are silently ignored if no editable field is active there.
-    val effectiveConnection = if (showCrypto) {
-        remember(cryptoPassphrase, cryptoUiState) {
+	val effectiveConnection = if (showCrypto) {
+        remember(cryptoPassphrase, cryptoMessageInput, cryptoUiState) {
             object : KeyboardInputConnection {
                 override fun commitText(text: String) {
-                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase) {
-                        onCryptoPassphraseChange(cryptoPassphrase + text)
+                    when (cryptoUiState) {
+                        is CryptoPanelUiState.Idle -> onCryptoPassphraseChange(cryptoPassphrase + text)
+                        is CryptoPanelUiState.Unlocked ->
+                            if (cryptoUiState.panelState is com.securekeyboard.app.panel.CryptoPanelState.Init) {
+                                onCryptoMessageChange(cryptoMessageInput + text)
+                            }
+                        else -> {}
                     }
                 }
                 override fun deleteBackward() {
-                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase && cryptoPassphrase.isNotEmpty()) {
-                        onCryptoPassphraseChange(cryptoPassphrase.dropLast(1))
+                    when (cryptoUiState) {
+                        is CryptoPanelUiState.Idle ->
+                            if (cryptoPassphrase.isNotEmpty()) onCryptoPassphraseChange(cryptoPassphrase.dropLast(1))
+                        is CryptoPanelUiState.Unlocked ->
+                            if (cryptoUiState.panelState is com.securekeyboard.app.panel.CryptoPanelState.Init && cryptoMessageInput.isNotEmpty()) {
+                                onCryptoMessageChange(cryptoMessageInput.dropLast(1))
+                            }
+                        else -> {}
                     }
                 }
                 override fun sendEnter() {
-                    if (cryptoUiState is CryptoPanelUiState.EnterPassphrase) {
-                        onCryptoPassphraseSubmit(cryptoPassphrase)
+                    when (cryptoUiState) {
+                        is CryptoPanelUiState.Idle -> onCryptoPassphraseChange(cryptoPassphrase + "\n")
+                        is CryptoPanelUiState.Unlocked ->
+                            if (cryptoUiState.panelState is com.securekeyboard.app.panel.CryptoPanelState.Init) {
+                                onCryptoMessageChange(cryptoMessageInput + "\n")
+                            }
+                        else -> {}
                     }
                 }
             }
@@ -314,10 +339,20 @@ fun KeyboardView(
                 CryptoPanelHost(
                     level = cryptoLevel,
                     uiState = cryptoUiState,
-                    passphrase = cryptoPassphrase,
-                    onPassphraseSubmit = onCryptoPassphraseSubmit,
+                    entryController = entryController,
+                    cryptoPassphrase = cryptoPassphrase,
+                    onCryptoPassphraseChange = onCryptoPassphraseChange,
+                    cryptoMessageInput = cryptoMessageInput,
+                    onCryptoMessageChange = onCryptoMessageChange,
+                    composingPresetContactId = composingPresetContactId,
+                    contacts = contacts,
+                    onEncryptAndSend = onEncryptAndSend,
+                    onReply = onReply,
+                    onExit = onExit,
+                    onAuthReady = onCryptoAuthReady,
+                    onAuthError = onCryptoAuthError,
                     onRetry = onCryptoRetry,
-					onClose = onCloseCryptoPanel
+                    onClose = onCloseCryptoPanel
                 )
             }
         }

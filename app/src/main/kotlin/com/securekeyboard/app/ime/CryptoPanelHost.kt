@@ -2,71 +2,161 @@
 
 package com.securekeyboard.app.ime
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import com.securekeyboard.app.ui.components.MenuScreen
+import com.securekeyboard.app.panel.CryptoPanelState
+import com.securekeyboard.app.session.EntryController
 import com.securekeyboard.app.session.SecurityLevel
+import com.securekeyboard.app.ui.components.AuthBlockMode
+import com.securekeyboard.app.ui.components.AuthBlockResult
+import com.securekeyboard.app.ui.components.MenuScreen
+import com.securekeyboard.app.ui.components.SecurityAuthBlock
+import com.securekeyboard.corestorage.dao.ContactSummary
+import com.securekeyboard.corestorage.entities.ContactEntity
 
-/**
- * Purely presentational — all login orchestration lives in SecureInputMethodService, which survives
- * the ComposeView being torn down while BiometricGateActivity is on top (the Composable itself does
- * not). This host only reflects whatever state the Service hands it.
- */
 @Composable
 fun CryptoPanelHost(
         level: SecurityLevel?,
         uiState: CryptoPanelUiState,
-		passphrase: String,
-        onPassphraseSubmit: (String) -> Unit,
+        entryController: EntryController,
+        cryptoPassphrase: String,
+        onCryptoPassphraseChange: (String) -> Unit,
+        cryptoMessageInput: String,
+        onCryptoMessageChange: (String) -> Unit,
+        composingPresetContactId: Long?,
+        contacts: List<ContactSummary>,
+        onEncryptAndSend: (Long, String) -> Unit,
+        onReply: (ContactEntity) -> Unit,
+        onExit: () -> Unit,
+        onAuthReady: (AuthBlockResult.Ready) -> Unit,
+        onAuthError: (String) -> Unit,
         onRetry: () -> Unit,
-		onClose: () -> Unit
+        onClose: () -> Unit
 ) {
     val currentLevel = level ?: return
 
     MenuScreen(
-        title = "Secure Keyboard",
-        onBack = onClose,
-        blocks = listOf(
-            {
-                when (uiState) {
-                    is CryptoPanelUiState.EnterPassphrase -> {
-                        Column {
-                            if (currentLevel != SecurityLevel.LOW) {
-                                TextField(
-                                    value = passphrase,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Passphrase") }
+            title = "Secure Keyboard",
+            onBack = onClose,
+            blocks = listOf(
+                    {
+                        when (uiState) {
+                            is CryptoPanelUiState.Idle -> {
+                                SecurityAuthBlock(
+                                        mode = AuthBlockMode.LOGIN,
+                                        currentLevel = currentLevel,
+                                        entryController = entryController,
+                                        externalCurrentPassphrase = cryptoPassphrase,
+                                        onExternalCurrentPassphraseChange = onCryptoPassphraseChange,
+                                        onReady = onAuthReady,
+                                        onError = onAuthError,
+                                        onCancelled = onClose
                                 )
                             }
-                            Button(onClick = { onPassphraseSubmit(passphrase) }) { Text("Unlock") }
+                            is CryptoPanelUiState.Unlocked -> {
+                                when (val panelState = uiState.panelState) {
+                                    is CryptoPanelState.Init -> ComposeMessageBlock(
+                                            warning = panelState.warning,
+                                            presetContactId = composingPresetContactId,
+                                            contacts = contacts,
+                                            messageValue = cryptoMessageInput,
+                                            onEncryptAndSend = onEncryptAndSend
+                                    )
+                                    is CryptoPanelState.Reply -> ReceivedMessageBlock(
+                                            contact = panelState.contact,
+                                            plaintext = panelState.plaintext,
+                                            onReply = onReply,
+                                            onExit = onExit
+                                    )
+                                }
+                            }
+                            is CryptoPanelUiState.Loading -> {
+                                Text("Cargando...")
+                            }
+                            is CryptoPanelUiState.Error -> {
+                                Text(uiState.message)
+                                Button(onClick = onRetry) { Text("Retry") }
+                            }
                         }
                     }
-                    is CryptoPanelUiState.Authenticating -> {
-                        Text("Verifying...")
-                    }
-                    is CryptoPanelUiState.Unlocked -> {
-                        CryptoPanelPlaceholder()
-                    }
-                    is CryptoPanelUiState.Error -> {
-                        Column {
-                            Text(uiState.message)
-                            Button(onClick = onRetry) { Text("Retry") }
-                        }
-                    }
-                }
-            }
-		)
+            )
     )
 }
 
 @Composable
-private fun CryptoPanelPlaceholder() {
-    Text("Crypto panel — unlocked")
+private fun ComposeMessageBlock(
+        warning: CryptoPanelState.WarningType,
+        presetContactId: Long?,
+        contacts: List<ContactSummary>,
+        messageValue: String,
+        onEncryptAndSend: (Long, String) -> Unit
+) {
+    var selectedContactId by remember(presetContactId) { mutableStateOf(presetContactId) }
+    var expanded by remember { mutableStateOf(false) }
+    val selectedName = contacts.firstOrNull { it.id == selectedContactId }?.name ?: "Select contact"
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when (warning) {
+            CryptoPanelState.WarningType.NO_MESSAGE -> Text("Sin mensaje cifrado detectado")
+            CryptoPanelState.WarningType.UNKNOWN_SENDER -> Text("No se pudo verificar el remitente")
+            CryptoPanelState.WarningType.NONE -> {}
+        }
+
+		Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(onClick = { if (presetContactId == null) expanded = !expanded }) { Text(selectedName) }
+            if (expanded && presetContactId == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    contacts.forEach { contact ->
+                        Button(
+                                onClick = {
+                                    selectedContactId = contact.id
+                                    expanded = false
+                                }
+                        ) { Text(contact.name) }
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+                value = messageValue,
+                onValueChange = {},
+                readOnly = true,
+                placeholder = { Text("Mensaje") }
+        )
+
+        Button(
+                onClick = { selectedContactId?.let { onEncryptAndSend(it, messageValue) } },
+                enabled = selectedContactId != null && messageValue.isNotBlank()
+        ) { Text("Cifrar y enviar") }
+    }
+}
+
+@Composable
+private fun ReceivedMessageBlock(
+        contact: ContactEntity,
+        plaintext: String,
+        onReply: (ContactEntity) -> Unit,
+        onExit: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Contacto: ${contact.name}")
+        OutlinedTextField(
+                value = plaintext,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Mensaje") }
+        )
+        Button(onClick = { onReply(contact) }) { Text("Responder") }
+        Button(onClick = onExit) { Text("Salir") }
+    }
 }

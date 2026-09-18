@@ -21,4 +21,7 @@ interface RatchetStateDao {
 
     @Query("DELETE FROM ratchet_states WHERE contactId = :contactId")
     suspend fun deleteByContactId(contactId: Long)
+
+	@Query("SELECT * FROM ratchet_states")
+    suspend fun getAll(): List<RatchetStateEntity>
 }

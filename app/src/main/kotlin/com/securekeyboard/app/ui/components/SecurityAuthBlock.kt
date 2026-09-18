@@ -59,6 +59,8 @@ fun SecurityAuthBlock(
         currentLevel: SecurityLevel,
         newLevel: SecurityLevel? = null, // required for CHANGE_SECURITY, ignored otherwise
         entryController: EntryController?=null,
+        externalCurrentPassphrase: String? = null,
+        onExternalCurrentPassphraseChange: ((String) -> Unit)? = null,
         onReady: (AuthBlockResult.Ready) -> Unit,
         onError: (String) -> Unit,
         onCancelled: () -> Unit
@@ -82,7 +84,10 @@ fun SecurityAuthBlock(
         AuthBlockMode.CRITICAL_ACTION -> currentLevel == SecurityLevel.HIGH
     }
 
-    var currentPassphrase by remember { mutableStateOf("") }
+	var internalCurrentPassphrase by remember { mutableStateOf("") }
+    val currentPassphrase = externalCurrentPassphrase ?: internalCurrentPassphrase
+    val setCurrentPassphrase: (String) -> Unit =
+            onExternalCurrentPassphraseChange ?: { internalCurrentPassphrase = it }
     var newPassphrase by remember { mutableStateOf("") }
     var newPassphraseConfirmation by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf(emptyList<String>()) }
@@ -217,10 +222,10 @@ fun SecurityAuthBlock(
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (showCurrent) {
+		if (showCurrent) {
             PassphraseField(
                     value = currentPassphrase,
-                    onValueChange = { currentPassphrase = it },
+                    onValueChange = setCurrentPassphrase,
                     label = "Current passphrase"
             )
         }
