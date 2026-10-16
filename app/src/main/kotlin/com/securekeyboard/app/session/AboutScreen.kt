@@ -30,7 +30,7 @@ import com.securekeyboard.app.ui.components.MenuScreen
 private const val REPO_URL = "https://github.com/yourorg/secure-keyboard"
 private const val SUPPORT_URL = "https://www.buymeacoffee.com/yourhandle"
 private const val APP_DESCRIPTION =
-        "Secure Keyboard is a privacy-focused Android keyboard that encrypts your messages before " +
+        "vaultBoard is a privacy-focused Android keyboard that encrypts your messages before " +
                 "they reach any messaging app. Your keys never leave your device."
 
 @Composable

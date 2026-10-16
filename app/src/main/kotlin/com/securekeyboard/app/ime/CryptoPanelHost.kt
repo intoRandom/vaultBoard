@@ -45,7 +45,7 @@ fun CryptoPanelHost(
     val currentLevel = level ?: return
 
     MenuScreen(
-            title = "Secure Keyboard",
+            title = "vaultBoard",
             onBack = onClose,
             blocks = listOf(
                     {

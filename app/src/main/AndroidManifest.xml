@@ -12,7 +12,7 @@
     <application
         android:name=".session.SecureKeyboardApplication"
         android:allowBackup="false"
-        android:label="Secure Keyboard"
+        android:label="vaultBoard"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SecureKeyboard">
 
@@ -44,7 +44,7 @@
 
         <service
             android:name=".ime.SecureInputMethodService"
-            android:label="Secure Keyboard"
+            android:label="vaultBoard"
             android:permission="android.permission.BIND_INPUT_METHOD"
             android:exported="true">
             <intent-filter>

@@ -63,7 +63,7 @@ fun OnboardingWizardScreen(
 
     if (step is WizardStep.BiometricUnavailablePlaceholder) {
         MenuScreen(
-                title = "Secure Keyboard",
+                title = "vaultBoard",
                 blocks = listOf {
                     Text("This app requires biometrics set up on this device to work.")
                 }
@@ -74,7 +74,7 @@ fun OnboardingWizardScreen(
     when (val current = step) {
         is WizardStep.SelectLevel -> {
             MenuScreen(
-                    title = "Secure Keyboard",
+                    title = "vaultBoard",
                     blocks = listOf(
                             { Text("Choose your security level:") },
                             {
@@ -124,7 +124,7 @@ fun OnboardingWizardScreen(
         }
         is WizardStep.SettingUp -> {
             MenuScreen(
-                    title = "Secure Keyboard",
+                    title = "vaultBoard",
                     blocks = listOf(
                             {
                                 SecurityAuthBlock(
@@ -151,7 +151,7 @@ fun OnboardingWizardScreen(
         }
         is WizardStep.Error -> {
             MenuScreen(
-                    title = "Secure Keyboard",
+                    title = "vaultBoard",
                     blocks = listOf(
                             { Text(current.message, color = MaterialTheme.colorScheme.error) },
                             {

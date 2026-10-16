@@ -35,7 +35,7 @@ fun LoginScreen(
     when (val current = step) {
         is LoginStep.Authenticating -> {
             MenuScreen(
-                    title = "Secure Keyboard",
+                    title = "vaultBoard",
                     blocks =
                             listOf({
                                 SecurityAuthBlock(
@@ -68,7 +68,7 @@ fun LoginScreen(
         }
         is LoginStep.Error -> {
             MenuScreen(
-                    title = "Secure Keyboard",
+                    title = "vaultBoard",
                     blocks =
                             listOf(
                                     {
