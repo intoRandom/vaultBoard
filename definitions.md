@@ -49,6 +49,15 @@ AEAD (AES-GCM)
 - **`RoutingTag`**: `HMAC(chainKey, "routing")[:8 bytes]`. Deriva del estado actual de la chain (antes de `advance()`), reutilizando material ya producido por el ratchet.
 - **`AeadCipher`**: AES-GCM sobre la message key derivada por paso. Nonce aleatorio de 96 bits por mensaje (no basado en contador), evitando reuso ante desincronización. Falla (excepción) ante autenticación inválida, sin resultado parcial.
 
+### Motor de mensajería (`core-messaging`)
+
+`MessageEngine` concentra identificar remitente, cifrar y descifrar; es Kotlin puro (sin DB ni UI): recibe `Contact` + `RatchetState` ya cargados y devuelve el resultado junto con el **estado siguiente**, que el caller persiste en la misma operación de DB.
+
+- `identify(text, contacts, stateOf)` → `IncomingMatch.NoMessage | UnknownSender | Matched(contact, message)`.
+- `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(contact, state, Sk1Message)` → `Decrypted(content, nextState)`.
+- Cada `ratchetMode` es una `RatchetStrategy` registrada (hoy solo `SymmetricRatchetStrategy`). Un contacto cuyo modo no tiene estrategia nunca matchea.
+- `MessageContent` (hoy solo `Text`) + `MessageContentCodec` (v1 = UTF-8 sin marco). Los tipos nuevos (archivos) van dentro del plaintext cifrado, señalizados con una nueva `Sk1Header.version`.
+
 ### Routing tag (identificación de contacto)
 
 - **Con ratchet**: `tag = HMAC(chain_key_receive, "routing")[:8]`. Avanza por mensaje.
@@ -111,7 +120,9 @@ class SessionVault(private val guard: SessionGuard) {
 
 - **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
 - **High**: nunca cachea nada; `isSessionActive` nunca queda `true` bajo este nivel. El caller deriva la key una vez por flujo completo y la reusa en múltiples llamadas a `withDbKey` dentro de ese mismo flujo (`withDbKey` no zeroiza el array recibido — responsabilidad del caller, al final del flujo).
-- Cada consumidor de la DB (`EntryController`, `MainDataController`, `CryptoPanelController`) abre y cierra su propia instancia de `SecureDatabase` **dentro** de cada `withDbKey` — nunca se mantiene una conexión ni DAOs como estado persistente entre llamadas. Esto es lo que permite que High funcione correctamente (ningún componente retiene la key ni la DB más allá de la operación autenticada).
+- Ningún consumidor toca la DB directamente: todos pasan por `SecureDataAccess.transaction(freshKeyForHigh) { … }` (`core-session`), que llama a `withDbKey`, abre la DB, expone los repositorios de `core-domain` (`contacts`, `ratchetStates`, `identity`, `settings`) dentro del bloque y la cierra al terminar. Los flujos con DB_KEY propia fuera de la sesión (wizard, cambio de seguridad) usan `withRawKey(dbKey) { … }`. Nunca se mantiene una conexión ni repositorios como estado entre llamadas — esto es lo que permite que High funcione (ningún componente retiene la key ni la DB más allá de la operación autenticada).
+- Entidades Room, DAOs y `SecureDatabase` son `internal` a `core-storage`; su única puerta pública es `RoomSecureStoreOpener`.
+- `SessionComponents` (`core-session`) agrupa `SessionGuard`, `SessionVault`, `SecureDataAccess` y `MainDataController`, una instancia por proceso. El `Application` la expone vía `SessionComponentsOwner`; los módulos la obtienen con `context.sessionComponents`, sin depender del `Application` concreto.
 - `isSessionActive` es `StateFlow<Boolean>` — ante invalidación, la UI simplemente reinicia el flujo de entrada desde cero.
 
 ### 4.5 `SecurityAuthBlock` — bloque de autenticación unificado
@@ -148,20 +159,20 @@ El texto cifrado proviene de cualquier app de mensajería, sin acceso directo al
   - **Salir**: limpia el clipboard, cierra el panel.
   - **Responder**: limpia el clipboard, pasa al layout de Estado A con el select de contacto preseteado/bloqueado al contacto detectado.
 
-### 5.3 `ClipboardInspector` — matching puro
+### 5.3 Matching de remitente
 
-Objeto sin dependencias de Android ni DAOs — recibe contactos y un lookup de chain key ya cargados, decide el estado sin tocar DB. Toma la primera línea no vacía del clipboard, intenta `Sk1Message.parse()`, y prueba el routing tag esperado de cada contacto (derivado de su `chainKeyReceive` para modo symmetric) contra el tag del mensaje.
+Lo hace `MessageEngine.identify` (`core-messaging`, ver sección 3): toma la primera línea no vacía del clipboard, intenta `Sk1Message.parse()` y prueba el routing tag esperado de cada contacto (derivado por su `RatchetStrategy`; para symmetric, de `chainKeyReceive`) contra el tag del mensaje. Sin Android ni DB.
 
 ### 5.4 `CryptoPanelController` — batch orquestador
 
-Sigue el mismo patrón que `EntryController`/`MainDataController`: nunca mantiene DAOs ni conexión de DB como estado — abre y cierra `SecureDatabase` dentro de cada `withDbKey`, garantizando que High nunca retenga la key más allá de la operación.
+Orquestador fino: clipboard → `SecureDataAccess.transaction` → `MessageEngine` → `TextInserter`. No contiene lógica criptográfica ni acceso directo a la DB.
 
 ```kotlin
 class CryptoPanelController(
-    context: Context,
-    vault: SessionVault,
+    dataAccess: SecureDataAccess,
     clipboard: ClipboardAccess,
-    textInserter: TextInserter
+    textInserter: TextInserter,
+    engine: MessageEngine = MessageEngine()
 ) {
     suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState
     suspend fun onEncryptAndSend(contactId: Long, plaintext: String, freshDbKeyForHigh: ByteArray? = null)
@@ -178,7 +189,9 @@ class CryptoPanelController(
 
 ### 5.5 Redirección de teclado dentro del panel
 
-Mientras el panel está abierto (`showCrypto = true`), toda pulsación física y toda acción de clipboard se redirige exclusivamente a uno de dos campos, nunca al input real del host: el campo de passphrase (`CryptoPanelUiState.Idle`) o el campo de mensaje (`CryptoPanelUiState.Unlocked` con `CryptoPanelState.Init`). El estado de ambos campos vive en `SecureInputMethodService` (`cryptoPassphraseState`, `cryptoMessageInputState`), no dentro de los composables — necesario porque el `ComposeView` puede recrearse mientras el prompt biométrico está en pantalla, y el Service es quien sobrevive a ese ciclo. Enter no actúa como submit en ningún campo (inserta salto de línea); el envío/confirmación siempre pasa por un botón dedicado.
+Mientras el panel está abierto (`showCrypto = true`), toda pulsación física y toda acción de clipboard se redirige exclusivamente a uno de dos campos, nunca al input real del host: el campo de passphrase (`CryptoPanelUiState.Idle`) o el campo de mensaje (`CryptoPanelUiState.Unlocked` con `CryptoPanelState.Init`). El estado del panel (nivel, `uiState`, passphrase, mensaje, contacto preseteado, `authInFlight`) vive en `CryptoPanelStateHolder`, propiedad del Service y no de los composables — necesario porque el `ComposeView` puede recrearse mientras el prompt biométrico está en pantalla, y el Service es quien sobrevive a ese ciclo.
+
+`KeyboardView` no conoce el panel cripto: recibe un `KeyboardOverlay(inputTarget, content)` opcional. Mientras hay overlay, toda pulsación va a su `inputTarget`; el holder provee el suyo (campo de passphrase en `Idle`, campo de mensaje en `Unlocked(Init)`, ignorado en otro caso). Cualquier panel nuevo del IME se conecta igual. Enter no actúa como submit en ningún campo (inserta salto de línea); el envío/confirmación siempre pasa por un botón dedicado.
 
 ### 5.6 Datos de contacto disponibles al panel
 
@@ -205,40 +218,57 @@ Vive únicamente en Main App. Verifica biometría disponible, permite elegir niv
 - **`MenuScreen`**: shell único para pantallas y subpantallas — título grande centrado (raíz) o pequeño con flecha atrás (subpantalla), lista de `blocks` con espaciado fijo, scrollable, limpieza garantizada vía `onDispose`.
 - **`SecurityAuthBlock`**: ver sección 4.5.
 - **`PassphraseField`**: input reusable con máscara y toggle de visibilidad.
-- **`BottomNavBar`**: navegación inferior de Main App (Contacts / Settings / About).
+- **`MainDestination` + `BottomNavBar`** (`core-ui/navigation`): cada feature expone su destino (id, label, ícono, contenido) y `MainActivity` arma la lista. Hoy: Contacts / Settings / About.
 - **`SecureKeyboardTheme`**: fix de contraste en modo oscuro vía `Surface`, sin `fillMaxSize()` para no reclamar toda la altura disponible dentro del IME.
 
 ## 9. Estructura del proyecto (módulos Gradle)
 
+Capas con dependencias en una sola dirección: `app → feature-* → core-session / core-ui → core-domain ← core-storage`, y `core-messaging → core-domain + core-crypto + core-format`. **Ninguna feature depende de otra.**
+
 ```
 secure-keyboard/
-├── app/
-│   ├── ime/           # SecureInputMethodService, KeyboardView, CryptoPanelHost,
-│   │                    ComposeIMEOwners
-│   ├── panel/         # ClipboardAccess, SystemClipboardAccess, ClipboardHistory,
-│   │                    SystemClipboardWatcher, ClipboardInspector, CryptoPanelState,
-│   │                    CryptoPanelController, TextInserter, InputConnectionTextInserter
-│   ├── session/       # SecureKeyboardApplication, SessionVault, SessionGuard,
-│   │                    SessionTimeoutReceiver, EntryController, MainAppData,
-│   │                    MainDataController, SecurityUpdateController, WizardController,
-│   │                    PassphraseValidator, LoginScreen, ChangeSecurityScreen,
-│   │                    AboutScreen, SettingsScreen, ContactsScreen, DeleteContactScreen,
-│   │                    MainActivity, BiometricGateActivity, BiometricGateChannel,
-│   │                    BiometricAvailability, SecurityLevelStore, SecurityLevel
-│   ├── ui/components/ # MenuScreen, SecurityAuthBlock, PassphraseField, BottomNavBar
-│   ├── ui/qr/         # CreateQrScreen, ScanQrScreen, CameraPermissionGate,
-│   │                    HandshakeCompletionController, QrCodeGenerator, QrCodeReader,
-│   │                    QrImagePicker, QrScanScreen
-│   ├── ui/theme/      # SecureKeyboardTheme
-│   └── test/          # StorageTestActivity, CryptoTestActivity
-├── core-crypto/       # X25519, SymmetricRatchet, HKDF, AeadCipher, RoutingTag, Fingerprint
-├── core-keystore/     # IdentityKeystoreWrapper, BiometricUnlock
-├── core-storage/      # SecureDatabase (Room+SQLCipher), DbKeyProvider, IdentityKeyProvider,
-│   │                    PassphraseEnvelopeCipher, AuthenticatedStorageAccess, entidades + DAOs
-│   │                    (ContactDao, RatchetStateDao, IdentityDao, AppSettingsDao)
-├── core-format/       # QrPayload, Sk1Header, Sk1Message, Base64Codec
-└── core-panic/        # Placeholder, sin implementar
+├── build-logic/          # convention plugins: securekeyboard.android.{application,library,compose}, .jvm.library
+├── gradle/libs.versions.toml   # única fuente de versiones
+│
+├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, RoutingTag, Fingerprint, RatchetInit
+├── core-format/          (JVM)     Sk1Header, Sk1Message, QrPayload, Base64Codec
+├── core-domain/          (JVM)     model/ (Contact, ContactSummary, RatchetState, StoredIdentity, SecurityLevel, RatchetMode)
+│                                   repository/ (contratos) · data/ (SecureTransaction, SecureStoreOpener)
+├── core-messaging/       (JVM)     MessageEngine, ratchet/ (RatchetStrategy, SymmetricRatchetStrategy), content/ (MessageContent)
+├── core-keystore/        (Android) IdentityKeystoreWrapper, BiometricUnlock
+├── core-storage/         (Android) Room + SQLCipher (internal), repositorios, RoomSecureStoreOpener,
+│                                   DbKeyProvider, IdentityKeyProvider, PassphraseEnvelopeCipher · schemas/
+├── core-session/         (Android) SessionComponents · vault/ (SessionVault, SessionGuard, SessionTimeoutReceiver)
+│                                   auth/ (EntryController, SecurityLevelStore, BiometricGate*, PassphraseValidator)
+│                                   data/ (SecureDataAccess, MainDataController, MainAppData) · ui/ (SecurityAuthBlock)
+├── core-ui/              (Android) theme/, components/ (MenuScreen, PassphraseField), navigation/ (MainDestination, BottomNavBar)
+├── core-panic/           (JVM)     placeholder
+│
+├── feature-onboarding/   OnboardingWizardScreen, WizardController
+├── feature-auth/         LoginScreen
+├── feature-contacts/     ContactsScreen, DeleteContactScreen, contactsDestination
+│                         handshake/ (HandshakeCompletionController) · handshake/create/ · handshake/scan/
+├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AboutScreen, *Destination
+├── feature-ime/          service/ (SecureInputMethodService, ComposeIMEOwners)
+│                         keyboard/ (KeyboardView, layout/, keys/) · cryptopanel/ (StateHolder, Host, Controller, State)
+│                         clipboard/ · input/ (TextInserter)
+│
+└── app/                  shell: SecureKeyboardApplication (raíz de composición), MainActivity (entrada + navegación)
+                          src/debug/: CryptoTestActivity, StorageTestActivity
 ```
+
+Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.xml` (core-session: `BiometricGateActivity`, `SessionTimeoutReceiver`; feature-ime: el servicio IME; feature-contacts: cámara); se fusionan en `app`.
+
+### 9.1 Cómo agregar una funcionalidad
+
+Ejemplo: vault de información importante.
+
+1. **Datos**: en `core-domain`, el modelo y su `VaultRepository`; exponerlo en `SecureTransaction`. En `core-storage`, la entidad + DAO (`internal`), la implementación Room y una migración de Room (el esquema actual está en `core-storage/schemas/`).
+2. **Lógica pura** (si la hay): módulo JVM propio o dentro de `core-messaging` si viaja como mensaje (archivos → nuevo `MessageContent` + codec).
+3. **UI**: módulo `feature-vault` que depende de `core-session` + `core-ui` + `core-domain`, accede a datos solo vía `context.sessionComponents.secureDataAccess.transaction { vault… }`, y expone `vaultDestination(...)`.
+4. **Conectar**: sumar `vaultDestination(...)` a la lista de `MainActivity` e `implementation(project(":feature-vault"))` en `app`. Si debe aparecer en el teclado, el Service le pasa un `KeyboardOverlay`.
+
+Nada de lo existente cambia salvo esos puntos de registro.
 
 ## 10. Seguridad — mecanismos y remediaciones
 
@@ -249,7 +279,7 @@ secure-keyboard/
 | Storage de contactos/identidad | SQLCipher (AES)                                                  | Gateado por DB_KEY                                                                                                                                                     |
 | Sesión compartida              | `SessionVault` único, timers `AlarmManager`                      | Invalidación proactiva sin servicios corriendo en background                                                                                                           |
 | Mensajería                     | X25519 + ratchet simétrico + AES-GCM                             | Forward secrecy hacia atrás únicamente; nonce aleatorio por mensaje, sin dependencia de contador sincronizado                                                          |
-| DB abierta transitoriamente    | `SecureDatabase.open()`/`.close()` dentro de cada `withDbKey`    | Ningún componente (EntryController, MainDataController, CryptoPanelController) retiene DAOs ni conexión más allá de la operación autenticada — crítico para nivel High |
+| DB abierta transitoriamente    | `SecureDataAccess.transaction { }` (único acceso a la DB)        | Ningún componente retiene repositorios ni conexión más allá de la operación autenticada — crítico para nivel High |
 | Clipboard                      | Solo ciphertext lo toca; lectura fresca sin listener persistente | El plaintext descifrado nunca pasa por el clipboard del sistema; se limpia al Salir/Responder                                                                          |
 | Pantalla                       | `FLAG_SECURE`                                                    | Validado sobre el overlay del IME                                                                                                                                      |
 | Backups                        | `allowBackup=false`                                              | Sin export de claves de Keystore a backups en la nube                                                                                                                  |
@@ -290,6 +320,9 @@ secure-keyboard/
 6. **Revisión de edge cases de invalidación de sesión**: ventana flotante, comportamiento exacto al cambiar entre dos apps de mensajería con el teclado abierto en ambas.
 7. **Panic mode (`core-panic`)** — placeholder puro, sin lógica.
 8. **Confirmación visual/UX de `DeleteContactScreen`** — funcional, sin pulido de diseño final.
+9. **Clipboard propio vs. documento**: `SystemClipboardWatcher` registra un `OnPrimaryClipChangedListener` en cada `onStartInputView` y nunca llama a `stop()`, así que el listener queda activo (y posiblemente duplicado) mientras viva el Service. Contradice "sin listener persistente del sistema" (§2) — decidir si se corrige el código o el documento.
+10. **Separador al insertar**: §3 describe `commitText(mensaje)` + `commitText("\n")`, pero `onEncryptAndSend` solo inserta el mensaje.
+11. **Permisos de red heredados**: ML Kit (`com.google.android.datatransport`) agrega `INTERNET` y `ACCESS_NETWORK_STATE` al manifest fusionado, en una app que se define como offline. Evaluar quitarlos con `tools:node="remove"` y verificar que el escaneo siga funcionando.
 
 ## 12. Backlog general (no bloqueante)
 
