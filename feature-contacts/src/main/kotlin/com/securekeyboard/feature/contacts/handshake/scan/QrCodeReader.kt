@@ -16,7 +16,7 @@ sealed class QrScanResult {
 
 /**
  * Wraps ML Kit's on-device barcode scanner. Used both for live camera frames
- * (via ImageAnalysis in QrScanScreen) and for gallery-picked images — same
+ * (via ImageAnalysis in QrCameraPreview) and for gallery-picked images — same
  * decode path for both, per the single-pipeline requirement.
  */
 object QrCodeReader {

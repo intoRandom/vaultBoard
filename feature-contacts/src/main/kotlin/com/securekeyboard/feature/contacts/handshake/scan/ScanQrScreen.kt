@@ -143,7 +143,7 @@ fun ScanQrScreen(
 
                         if (scanMode == ScanMode.CAMERA) {
                             CameraPermissionGate(onDenied = { scanMode = null }) {
-                                QrScanScreen(onResult = ::handleResult)
+                                QrCameraPreview(onResult = ::handleResult)
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

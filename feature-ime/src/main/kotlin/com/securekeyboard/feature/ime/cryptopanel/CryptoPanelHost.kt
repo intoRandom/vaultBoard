@@ -2,12 +2,9 @@
 
 package com.securekeyboard.feature.ime.cryptopanel
 
-import com.securekeyboard.coresession.auth.EntryController
 import com.securekeyboard.coresession.ui.AuthBlockMode
-import com.securekeyboard.coresession.ui.AuthBlockResult
 import com.securekeyboard.coresession.ui.SecurityAuthBlock
 import com.securekeyboard.coreui.components.MenuScreen
-import com.securekeyboard.feature.ime.service.CryptoPanelUiState
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,63 +17,46 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.coredomain.model.ContactSummary
 import com.securekeyboard.coredomain.model.Contact
 
+/** Contenido del panel cripto que el teclado muestra como overlay mientras está abierto. */
 @Composable
-fun CryptoPanelHost(
-        level: SecurityLevel?,
-        uiState: CryptoPanelUiState,
-        entryController: EntryController,
-        cryptoPassphrase: String,
-        onCryptoPassphraseChange: (String) -> Unit,
-        cryptoMessageInput: String,
-        onCryptoMessageChange: (String) -> Unit,
-        composingPresetContactId: Long?,
-        contacts: List<ContactSummary>,
-        onEncryptAndSend: (Long, String) -> Unit,
-        onReply: (Contact) -> Unit,
-        onExit: () -> Unit,
-        onAuthReady: (AuthBlockResult.Ready) -> Unit,
-        onAuthError: (String) -> Unit,
-        onRetry: () -> Unit,
-        onClose: () -> Unit
-) {
-    val currentLevel = level ?: return
+fun CryptoPanelHost(panel: CryptoPanelStateHolder) {
+    val currentLevel = panel.level ?: return
 
     MenuScreen(
             title = "vaultBoard",
-            onBack = onClose,
+            onBack = panel::close,
             blocks = listOf(
                     {
-                        when (uiState) {
+                        when (val uiState = panel.uiState) {
                             is CryptoPanelUiState.Idle -> {
                                 SecurityAuthBlock(
                                         mode = AuthBlockMode.LOGIN,
                                         currentLevel = currentLevel,
-                                        entryController = entryController,
-                                        externalCurrentPassphrase = cryptoPassphrase,
-                                        onExternalCurrentPassphraseChange = onCryptoPassphraseChange,
-                                        onReady = onAuthReady,
-                                        onError = onAuthError,
-                                        onCancelled = onClose
+                                        entryController = panel.entryController,
+                                        externalCurrentPassphrase = panel.passphrase,
+                                        onExternalCurrentPassphraseChange = { panel.passphrase = it },
+                                        onReady = panel::onAuthReady,
+                                        onError = panel::onAuthError,
+                                        onCancelled = panel::close
                                 )
                             }
                             is CryptoPanelUiState.Unlocked -> {
                                 when (val panelState = uiState.panelState) {
                                     is CryptoPanelState.Init -> ComposeMessageBlock(
                                             warning = panelState.warning,
-                                            presetContactId = composingPresetContactId,
-                                            contacts = contacts,
-                                            messageValue = cryptoMessageInput,
-                                            onEncryptAndSend = onEncryptAndSend
+                                            presetContactId = panel.presetContactId,
+                                            contacts = panel.contacts,
+                                            messageValue = panel.messageInput,
+                                            onEncryptAndSend = panel::encryptAndSend
                                     )
                                     is CryptoPanelState.Reply -> ReceivedMessageBlock(
                                             contact = panelState.contact,
                                             plaintext = panelState.plaintext,
-                                            onReply = onReply,
-                                            onExit = onExit
+                                            onReply = panel::reply,
+                                            onExit = panel::exit
                                     )
                                 }
                             }
@@ -85,7 +65,7 @@ fun CryptoPanelHost(
                             }
                             is CryptoPanelUiState.Error -> {
                                 Text(uiState.message)
-                                Button(onClick = onRetry) { Text("Retry") }
+                                Button(onClick = panel::retry) { Text("Retry") }
                             }
                         }
                     }

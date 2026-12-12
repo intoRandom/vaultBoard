@@ -1,4 +1,4 @@
-// feature-contacts/src/main/kotlin/com/securekeyboard/feature/contacts/handshake/scan/QrScanScreen.kt
+// feature-contacts/src/main/kotlin/com/securekeyboard/feature/contacts/handshake/scan/QrCameraPreview.kt
 package com.securekeyboard.feature.contacts.handshake.scan
 
 import android.util.Size
@@ -38,7 +38,7 @@ import java.util.concurrent.Executors
  * uploaded-image scans go through the same decode logic.
  */
 @Composable
-fun QrScanScreen(
+fun QrCameraPreview(
     onResult: (QrScanResult) -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current

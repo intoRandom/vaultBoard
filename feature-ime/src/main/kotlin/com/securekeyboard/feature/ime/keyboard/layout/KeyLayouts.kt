@@ -1,6 +1,6 @@
-// feature-ime/src/main/kotlin/com/securekeyboard/feature/ime/keyboard/KeyLayouts.kt
+// feature-ime/src/main/kotlin/com/securekeyboard/feature/ime/keyboard/layout/KeyLayouts.kt
 
-package com.securekeyboard.feature.ime.keyboard
+package com.securekeyboard.feature.ime.keyboard.layout
 
 /**
  * Static key sets per mode (doc-agreed layout). Letters get upper/lowercase resolved at render time

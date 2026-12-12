@@ -2,75 +2,57 @@
 
 package com.securekeyboard.feature.ime.service
 
-import com.securekeyboard.coresession.sessionComponents
-import com.securekeyboard.coresession.auth.AppEntryDecision
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.data.MainDataController
-import com.securekeyboard.coresession.ui.AuthBlockResult
-import com.securekeyboard.coresession.vault.SessionGuard
-import com.securekeyboard.coresession.vault.SessionVault
-import com.securekeyboard.coreui.theme.SecureKeyboardTheme
-import com.securekeyboard.feature.ime.clipboard.ClipboardHistory
-import com.securekeyboard.feature.ime.clipboard.SystemClipboardAccess
-import com.securekeyboard.feature.ime.clipboard.SystemClipboardWatcher
-import com.securekeyboard.feature.ime.cryptopanel.CryptoPanelController
-import com.securekeyboard.feature.ime.cryptopanel.CryptoPanelState
-import com.securekeyboard.feature.ime.input.InputConnectionTextInserter
-import com.securekeyboard.feature.ime.keyboard.KeyboardInputConnection
-import com.securekeyboard.feature.ime.keyboard.KeyboardMode
-import com.securekeyboard.feature.ime.keyboard.KeyboardView
-import com.securekeyboard.feature.ime.keyboard.PanelDisplay
-
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
-import com.securekeyboard.coredomain.model.SecurityLevel
+import com.securekeyboard.coresession.SessionComponents
+import com.securekeyboard.coresession.sessionComponents
+import com.securekeyboard.coreui.theme.SecureKeyboardTheme
+import com.securekeyboard.feature.ime.clipboard.ClipboardHistory
+import com.securekeyboard.feature.ime.clipboard.SystemClipboardAccess
+import com.securekeyboard.feature.ime.clipboard.SystemClipboardWatcher
+import com.securekeyboard.feature.ime.cryptopanel.CryptoPanelController
+import com.securekeyboard.feature.ime.cryptopanel.CryptoPanelHost
+import com.securekeyboard.feature.ime.cryptopanel.CryptoPanelStateHolder
+import com.securekeyboard.feature.ime.input.InputConnectionTextInserter
+import com.securekeyboard.feature.ime.keyboard.ClipboardPanelData
+import com.securekeyboard.feature.ime.keyboard.KeyboardActions
+import com.securekeyboard.feature.ime.keyboard.KeyboardInputConnection
+import com.securekeyboard.feature.ime.keyboard.KeyboardMode
+import com.securekeyboard.feature.ime.keyboard.KeyboardOverlay
+import com.securekeyboard.feature.ime.keyboard.KeyboardView
+import com.securekeyboard.feature.ime.keyboard.PanelDisplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import com.securekeyboard.coredomain.model.Contact
 
-/** Drives CryptoPanelHost's display — owned by the Service, survives ComposeView recreation. */
-sealed class CryptoPanelUiState {
-    object Idle : CryptoPanelUiState()
-    object Loading : CryptoPanelUiState()
-    data class Unlocked(val panelState: CryptoPanelState) : CryptoPanelUiState()
-    data class Error(val message: String) : CryptoPanelUiState()
-}
-
+/**
+ * IME: ciclo de vida del teclado y cableado. El estado del panel cripto vive en
+ * [CryptoPanelStateHolder]; el teclado (KeyboardView) no conoce el panel, solo recibe un overlay.
+ */
 class SecureInputMethodService : InputMethodService() {
 
     private val owners = ComposeIMEOwners()
+    private val serviceScope = CoroutineScope(Dispatchers.Main)
+
     private val clipboardHistory = ClipboardHistory()
     private var clipboardCurrentValueState by mutableStateOf<String?>(null)
     private lateinit var clipboardWatcher: SystemClipboardWatcher
+
     private var panelDisplayState by mutableStateOf(PanelDisplay.KEYBOARD)
-	private var showCryptoState by mutableStateOf(false)
-    private var cryptoPassphraseState by mutableStateOf("")
-	private var authInFlightState by mutableStateOf(false)
+    private var keyboardModeState by mutableStateOf(KeyboardMode.LETTERS)
     private var resetSignalState by mutableStateOf(0)
-    private val serviceScope = CoroutineScope(Dispatchers.Main)
 
-    private lateinit var sessionVault: SessionVault
-    private lateinit var sessionGuard: SessionGuard
-    private lateinit var entryController: EntryController
-    private lateinit var mainDataController: MainDataController
-    private lateinit var cryptoPanelController: CryptoPanelController
+    private lateinit var session: SessionComponents
+    private lateinit var cryptoPanel: CryptoPanelStateHolder
 
-    private var cryptoLevelState by mutableStateOf<SecurityLevel?>(null)
-    private var cryptoUiState by
-            mutableStateOf<CryptoPanelUiState>(CryptoPanelUiState.Idle)
-
-	private var cryptoMessageInputState by mutableStateOf("")
-	private var composingPresetContactId by mutableStateOf<Long?>(null)
-
-    private val inputConnectionAdapter =
+    private val hostConnection =
             object : KeyboardInputConnection {
                 override fun commitText(text: String) {
                     currentInputConnection?.commitText(text, 1)
@@ -90,19 +72,38 @@ class SecureInputMethodService : InputMethodService() {
                 }
             }
 
+    private val keyboardActions =
+            KeyboardActions(
+                    onOpenCryptoPanel = { cryptoPanel.toggle() },
+                    onOpenClipboard = {
+                        panelDisplayState =
+                                if (panelDisplayState == PanelDisplay.CLIPBOARD) PanelDisplay.KEYBOARD
+                                else PanelDisplay.CLIPBOARD
+                    },
+                    onOpenMainApp = { launchMainApp() },
+                    onMoveCursor = { delta -> moveCursor(delta) }
+            )
+
     override fun onCreate() {
         super.onCreate()
         owners.onCreate()
-        val app = sessionComponents
-        sessionVault = app.sessionVault
-        sessionGuard = app.sessionGuard
-        mainDataController = app.mainDataController
-        entryController = app.newEntryController()
-		cryptoPanelController = CryptoPanelController(
-                dataAccess = app.secureDataAccess,
-                clipboard = SystemClipboardAccess(applicationContext),
-                textInserter = InputConnectionTextInserter(this)
-        )
+        session = sessionComponents
+        cryptoPanel =
+                CryptoPanelStateHolder(
+                        sessionVault = session.sessionVault,
+                        sessionGuard = session.sessionGuard,
+                        mainDataController = session.mainDataController,
+                        entryController = session.newEntryController(),
+                        controller =
+                                CryptoPanelController(
+                                        dataAccess = session.secureDataAccess,
+                                        clipboard = SystemClipboardAccess(applicationContext),
+                                        textInserter = InputConnectionTextInserter(this)
+                                ),
+                        scope = serviceScope,
+                        onNeedsSetup = { launchMainApp() },
+                        onFinished = { panelDisplayState = PanelDisplay.KEYBOARD }
+                )
         clipboardWatcher =
                 SystemClipboardWatcher(
                         context = this,
@@ -110,8 +111,6 @@ class SecureInputMethodService : InputMethodService() {
                         onCurrentValueChanged = { clipboardCurrentValueState = it }
                 )
     }
-
-    private var keyboardModeState by mutableStateOf(KeyboardMode.LETTERS)
 
     override fun onCreateInputView(): View {
         val composeView = ComposeView(this)
@@ -122,148 +121,32 @@ class SecureInputMethodService : InputMethodService() {
 
         composeView.setContent {
             SecureKeyboardTheme {
-				KeyboardView(
-                        resetSignal = resetSignalState,
-                        connection = inputConnectionAdapter,
-                        onOpenCryptoPanel = { onCryptoTapped() },
-                        onOpenClipboard = {
-                                panelDisplayState =
-                                        if (panelDisplayState == PanelDisplay.CLIPBOARD) {
-                                                PanelDisplay.KEYBOARD
-                                        } else {
-                                                PanelDisplay.CLIPBOARD
-                                        }
-                        },
-                        onOpenMainApp = { launchMainApp() },
-                        onMoveCursor = { delta -> moveCursor(delta) },
+                KeyboardView(
+                        connection = hostConnection,
                         mode = keyboardModeState,
+                        resetSignal = resetSignalState,
                         panelDisplay = panelDisplayState,
-                        clipboardCurrentValue = clipboardCurrentValueState,
-                        clipboardHistoryEntries = clipboardHistory.entries,
-                        onClipboardEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD },
-                        cryptoLevel = cryptoLevelState,
-                        cryptoUiState = cryptoUiState,
-                        showCrypto = showCryptoState,
-                        cryptoPassphrase = cryptoPassphraseState,
-                        onCryptoPassphraseChange = { cryptoPassphraseState = it },
-                        cryptoMessageInput = cryptoMessageInputState,
-                        onCryptoMessageChange = { cryptoMessageInputState = it },
-                        composingPresetContactId = composingPresetContactId,
-                        contacts = mainDataController.data.value.contacts,
-                        onEncryptAndSend = { contactId, plaintext -> onCryptoEncryptAndSend(contactId, plaintext) },
-                        onReply = { contact -> onCryptoReply(contact) },
-                        onExit = { onCryptoExit() },
-                        entryController = entryController,
-                        onCryptoAuthReady = { result -> onAuthReady(result) },
-                        onCryptoAuthError = { message -> cryptoUiState = CryptoPanelUiState.Error(message) },
-                        onCloseCryptoPanel = { showCryptoState = false },
-                        onCryptoRetry = { cryptoUiState = CryptoPanelUiState.Idle },
-                        sessionVault = sessionVault
+                        actions = keyboardActions,
+                        clipboard =
+                                ClipboardPanelData(
+                                        currentValue = clipboardCurrentValueState,
+                                        historyEntries = clipboardHistory.entries,
+                                        onEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD }
+                                ),
+                        overlay =
+                                if (cryptoPanel.isOpen) {
+                                    KeyboardOverlay(cryptoPanel.inputTarget) { CryptoPanelHost(cryptoPanel) }
+                                } else {
+                                    null
+                                }
                 )
             }
         }
         return composeView
     }
 
-    /**
-     * Doc: same entry behavior as Main App. No level_app -> redirect to Main App's wizard.
-     * Otherwise resolve the level and show the panel already knowing whether a session is live.
-     */
-	private fun onCryptoTapped() {
-		if (showCryptoState) {
-            showCryptoState = false
-            return
-        }
-		if (sessionVault.isSessionActive.value) {
-            showCryptoState = true
-            cryptoUiState = CryptoPanelUiState.Loading
-            sessionGuard.enterForegroundContext()
-            serviceScope.launch {
-                cryptoUiState = CryptoPanelUiState.Unlocked(cryptoPanelController.inspectClipboard(null))
-            }
-            return
-        }
-
-        serviceScope.launch {
-            when (val decision = entryController.evaluateEntry()) {
-                is AppEntryDecision.NeedsWizard -> launchMainApp()
-                is AppEntryDecision.NeedsPassphrase -> {
-                    cryptoLevelState = decision.level
-                    cryptoUiState = CryptoPanelUiState.Idle
-                    showCryptoState = true
-                    authInFlightState = true
-                    sessionGuard.enterForegroundContext()
-                }
-                is AppEntryDecision.ReadyForBiometricGate -> {
-                    cryptoLevelState = decision.level
-                    cryptoUiState = CryptoPanelUiState.Idle
-                    showCryptoState = true
-                    authInFlightState = true
-                    sessionGuard.enterForegroundContext()
-                }
-            }
-        }
-    }
-
-	private fun onAuthReady(result: AuthBlockResult.Ready) {
-        val level = cryptoLevelState ?: return
-        cryptoPassphraseState = ""
-
-        serviceScope.launch {
-            try {
-                val cipher = result.authenticatedCipher ?: error("No authenticated cipher")
-                val innerWrapped = result.currentInnerWrapped ?: error("No wrapped key material")
-				cryptoUiState = CryptoPanelUiState.Loading
-                val freshKey = entryController.completeUnlock(level, cipher, innerWrapped)
-                try {
-                    entryController.syncLevelAndLoadMainData(mainDataController, freshKey)
-					cryptoUiState = CryptoPanelUiState.Unlocked(cryptoPanelController.inspectClipboard(freshKey))
-                } finally {
-                    freshKey?.fill(0)
-                }
-                showCryptoState = true
-            } catch (e: javax.crypto.AEADBadTagException) {
-                cryptoUiState = CryptoPanelUiState.Error("Incorrect passphrase")
-            } catch (e: Exception) {
-                cryptoUiState = CryptoPanelUiState.Error(e.message ?: "Unknown error")
-            }
-            authInFlightState = false
-        }
-    }
-
-	private fun onCryptoEncryptAndSend(contactId: Long, plaintext: String) {
-        val freshKeyLevel = cryptoLevelState
-        serviceScope.launch {
-            try {
-                cryptoPanelController.onEncryptAndSend(contactId, plaintext, freshDbKeyForHigh = null)
-                cryptoMessageInputState = ""
-                composingPresetContactId = null
-                showCryptoState = false
-                panelDisplayState = PanelDisplay.KEYBOARD
-            } catch (e: Exception) {
-                cryptoUiState = CryptoPanelUiState.Error(e.message ?: "Unknown error")
-            }
-        }
-    }
-
-    private fun onCryptoReply(contact: com.securekeyboard.coredomain.model.Contact) {
-        cryptoPanelController.onReply()
-        composingPresetContactId = contact.id
-        cryptoUiState = CryptoPanelUiState.Unlocked(
-            CryptoPanelState.Init(
-                CryptoPanelState.WarningType.NONE
-            )
-        )
-    }
-
-    private fun onCryptoExit() {
-        cryptoPanelController.onExit()
-        showCryptoState = false
-        panelDisplayState = PanelDisplay.KEYBOARD
-    }
-
+    /** Sin referencia a la Activity concreta: el IME abre el launcher de su propio paquete. */
     private fun launchMainApp() {
-        // Sin referencia a la Activity concreta: el IME abre el launcher de su propio paquete.
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -276,25 +159,22 @@ class SecureInputMethodService : InputMethodService() {
 
         val packageName = info?.packageName
         if (packageName != null) {
-			val displaced = sessionVault.registerHost(packageName)
+            val displaced = session.sessionVault.registerHost(packageName)
             if (displaced) {
-                cryptoUiState = CryptoPanelUiState.Idle
-                cryptoLevelState = null
+                cryptoPanel.resetForNewHost()
                 panelDisplayState = PanelDisplay.KEYBOARD
-				showCryptoState = false
-                cryptoPassphraseState = ""
             }
         }
     }
 
     /**
-    * Doc: back gesture should close only the crypto panel if it's open, never hide the whole
-    * keyboard in that case. If the panel is already closed, fall through to default behavior
-    * (hide the keyboard).
-    */
+     * Doc: back gesture should close only the crypto panel if it's open, never hide the whole
+     * keyboard in that case. If the panel is already closed, fall through to default behavior
+     * (hide the keyboard).
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && showCryptoState) {
-            showCryptoState = false
+        if (keyCode == KeyEvent.KEYCODE_BACK && cryptoPanel.isOpen) {
+            cryptoPanel.close()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -303,18 +183,16 @@ class SecureInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         owners.onStop()
-		//panelDisplayState = PanelDisplay.KEYBOARD
-        //showCryptoState = false
 
-		// Doc: don't reset defaults while a crypto auth round-trip (biometric prompt) is in
+        // Doc: don't reset defaults while a crypto auth round-trip (biometric prompt) is in
         // flight — that transient hide/show of the keyboard is not the user closing it.
-        if (!authInFlightState) {
+        if (!cryptoPanel.authInFlight) {
             panelDisplayState = PanelDisplay.KEYBOARD
-            showCryptoState = false
+            cryptoPanel.close()
         }
 
-        if (sessionVault.isSessionActive.value) {
-            sessionGuard.enterImeBackgroundContext()
+        if (session.sessionVault.isSessionActive.value) {
+            session.sessionGuard.enterImeBackgroundContext()
         }
     }
 
@@ -333,8 +211,7 @@ class SecureInputMethodService : InputMethodService() {
 
     private fun moveCursor(deltaChars: Int) {
         val connection = currentInputConnection ?: return
-        val extracted =
-                connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
         val currentPos = extracted?.selectionStart ?: return
         val newPos = (currentPos + deltaChars).coerceAtLeast(0)
         connection.setSelection(newPos, newPos)
