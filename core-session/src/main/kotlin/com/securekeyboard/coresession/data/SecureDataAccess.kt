@@ -2,10 +2,9 @@
 
 package com.securekeyboard.coresession.data
 
-import com.securekeyboard.coresession.vault.SessionVault
-
 import com.securekeyboard.coredomain.data.SecureStoreOpener
 import com.securekeyboard.coredomain.data.SecureTransaction
+import com.securekeyboard.coresession.vault.SessionVault
 
 /**
  * Único punto de acceso a los datos cifrados. Abre la DB dentro de una operación autenticada y

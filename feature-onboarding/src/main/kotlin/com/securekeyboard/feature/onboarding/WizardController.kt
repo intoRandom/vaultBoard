@@ -2,17 +2,15 @@
 
 package com.securekeyboard.feature.onboarding
 
-import com.securekeyboard.coresession.auth.SecurityLevelStore
-import com.securekeyboard.coresession.data.SecureDataAccess
-
-import com.securekeyboard.coredomain.model.SecurityLevel
-
 import android.content.Context
 import com.securekeyboard.corecrypto.IdentityGenerator
+import com.securekeyboard.coredomain.model.SecurityLevel
+import com.securekeyboard.coredomain.model.StoredIdentity
+import com.securekeyboard.coresession.auth.SecurityLevelStore
+import com.securekeyboard.coresession.data.SecureDataAccess
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
-import com.securekeyboard.coredomain.model.StoredIdentity
 import javax.crypto.Cipher
 
 class WizardController(

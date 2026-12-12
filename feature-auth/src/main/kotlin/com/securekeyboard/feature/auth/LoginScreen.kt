@@ -2,15 +2,6 @@
 
 package com.securekeyboard.feature.auth
 
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.data.MainDataController
-import com.securekeyboard.coresession.ui.AuthBlockMode
-import com.securekeyboard.coresession.ui.SecurityAuthBlock
-import com.securekeyboard.coresession.vault.SessionVault
-import com.securekeyboard.coreui.components.MenuScreen
-
-import com.securekeyboard.coredomain.model.SecurityLevel
-
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.securekeyboard.coredomain.model.SecurityLevel
+import com.securekeyboard.coresession.auth.EntryController
+import com.securekeyboard.coresession.data.MainDataController
+import com.securekeyboard.coresession.ui.AuthBlockMode
+import com.securekeyboard.coresession.ui.SecurityAuthBlock
+import com.securekeyboard.coresession.vault.SessionVault
+import com.securekeyboard.coreui.components.MenuScreen
 import kotlinx.coroutines.launch
 
 private sealed class LoginStep {

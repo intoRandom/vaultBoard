@@ -2,13 +2,11 @@
 
 package com.securekeyboard.feature.settings
 
+import android.content.Context
+import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.coresession.auth.SecurityLevelStore
 import com.securekeyboard.coresession.data.SecureDataAccess
 import com.securekeyboard.coresession.vault.SessionVault
-
-import com.securekeyboard.coredomain.model.SecurityLevel
-
-import android.content.Context
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher

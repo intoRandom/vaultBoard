@@ -3,8 +3,8 @@
 package com.securekeyboard.coresession.auth
 
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import com.securekeyboard.corekeystore.BiometricUnlock
 import com.securekeyboard.corekeystore.BiometricUnlockResult
 import kotlinx.coroutines.launch

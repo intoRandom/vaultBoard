@@ -8,7 +8,7 @@ import javax.crypto.Cipher
 /**
  * Stateless glue between PassphraseEnvelopeCipher (passphrase layer) and DbKeyProvider (Keystore
  * layer). Produces the raw DB_KEY for a single, transient use. Retention/invalidation of the result
- * is the caller's responsibility (app/session vault), not this function's.
+ * is the caller's responsibility (core-session SessionVault), not this function's.
  */
 class AuthenticatedStorageAccess(
         private val dbKeyProvider: DbKeyProvider = DbKeyProvider(),

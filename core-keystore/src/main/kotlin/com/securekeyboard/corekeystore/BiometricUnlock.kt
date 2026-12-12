@@ -24,8 +24,8 @@ sealed class BiometricUnlockResult {
  * that single operation.
  *
  * This is the only place in the app that talks to BiometricPrompt directly,
- * keeping the Android-specific auth mechanics out of core-auth (rules) and
- * out of feature screens like QrHandshakeScreen.
+ * keeping the Android-specific auth mechanics out of core-session (rules) and
+ * out of feature screens (it is driven through BiometricGateActivity).
  */
 object BiometricUnlock {
 

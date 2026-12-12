@@ -2,14 +2,13 @@
 
 package com.securekeyboard.feature.contacts.handshake
 
-import com.securekeyboard.coresession.data.MainAppData
-import com.securekeyboard.coresession.data.SecureDataAccess
-
-import com.securekeyboard.coredomain.model.Contact
-import com.securekeyboard.coredomain.model.RatchetState
 import com.securekeyboard.corecrypto.Fingerprint
 import com.securekeyboard.corecrypto.KeyAgreement
 import com.securekeyboard.corecrypto.RatchetInit
+import com.securekeyboard.coredomain.model.Contact
+import com.securekeyboard.coredomain.model.RatchetState
+import com.securekeyboard.coresession.data.MainAppData
+import com.securekeyboard.coresession.data.SecureDataAccess
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelope
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
@@ -18,7 +17,7 @@ import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
  * Orchestrates the handshake's DB-touching half: resolving the identity private key (transiently —
  * doc: never cached, unlike DB_KEY), deriving the shared secret + initial ratchet chains, and
  * persisting the new contact. Never touches biometrics/BiometricGateActivity directly — the caller
- * (QrHandshakeScreen) already ran the critical-action gate and hands over a resolved DB_KEY access
+ * (CreateQrScreen / ScanQrScreen) already ran the critical-action gate and hands over a resolved DB_KEY access
  * path (via SecureDataAccess.transaction) plus the passphrase needed for the identity envelope layer.
  */
 class HandshakeCompletionController(

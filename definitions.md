@@ -77,7 +77,7 @@ SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 - **`Sk1Message`**: `routingTag` + `header` + `payload` (`nonce` de 12 bytes + ciphertext AEAD concatenados). Segmentos en Base64 URL-safe sin padding.
 - `Sk1Message.parse(text)` retorna `null` ante texto no-SK1 o malformado (Base64 inválido, header con tamaño incorrecto) — nunca lanza para input no reconocido.
 - `Sk1Message.build(routingTag, header, payload)` arma el string completo listo para insertar.
-- **Protección contra contaminación de input**: al insertar, `commitText(mensaje)` + `commitText("\n")`; al parsear, se toma el primer fragmento no vacío del clipboard antes de `parse()`.
+- **Protección contra contaminación de input**: al insertar se hace un único `commitText(mensaje)`, sin separador; al parsear se toma la primera línea no vacía del clipboard antes de `parse()`, así que el texto pegado de más alrededor no afecta la detección.
 
 ## 4. Modelo de seguridad: identidad, DB_KEY y niveles
 
@@ -321,7 +321,6 @@ Nada de lo existente cambia salvo esos puntos de registro.
 6. **Revisión de edge cases de invalidación de sesión**: ventana flotante, comportamiento exacto al cambiar entre dos apps de mensajería con el teclado abierto en ambas.
 7. **Panic mode (`core-panic`)** — placeholder puro, sin lógica.
 8. **Confirmación visual/UX de `DeleteContactScreen`** — funcional, sin pulido de diseño final.
-9. **Separador al insertar**: §3 describe `commitText(mensaje)` + `commitText("\n")`, pero `onEncryptAndSend` solo inserta el mensaje.
 
 ## 12. Backlog general (no bloqueante)
 

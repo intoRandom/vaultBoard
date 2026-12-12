@@ -2,13 +2,6 @@
 
 package com.securekeyboard.coresession.ui
 
-import com.securekeyboard.coresession.auth.BiometricGateActivity
-import com.securekeyboard.coresession.auth.BiometricGateChannel
-import com.securekeyboard.coresession.auth.BiometricUnlockOutcome
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.auth.PassphraseValidator
-import com.securekeyboard.coreui.components.PassphraseField
-
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +18,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.corekeystore.WrappedKeyMaterial
+import com.securekeyboard.coresession.auth.BiometricGateActivity
+import com.securekeyboard.coresession.auth.BiometricGateChannel
+import com.securekeyboard.coresession.auth.BiometricUnlockOutcome
+import com.securekeyboard.coresession.auth.EntryController
+import com.securekeyboard.coresession.auth.PassphraseValidator
 import com.securekeyboard.corestorage.DbKeyProvider
+import com.securekeyboard.coreui.components.PassphraseField
 
 /**
  * Single, mode-driven auth block reused across setup, security changes, and critical actions (doc:

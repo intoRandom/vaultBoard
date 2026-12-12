@@ -2,15 +2,6 @@
 
 package com.securekeyboard.feature.contacts
 
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.data.MainDataController
-import com.securekeyboard.coreui.components.MenuScreen
-import com.securekeyboard.feature.contacts.handshake.HandshakeCompletionController
-import com.securekeyboard.feature.contacts.handshake.create.CreateQrScreen
-import com.securekeyboard.feature.contacts.handshake.scan.ScanQrScreen
-
-import com.securekeyboard.coredomain.model.SecurityLevel
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,13 +21,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.securekeyboard.coredomain.model.ContactSummary
+import com.securekeyboard.coredomain.model.SecurityLevel
+import com.securekeyboard.coresession.auth.EntryController
+import com.securekeyboard.coresession.data.MainDataController
+import com.securekeyboard.coreui.components.MenuScreen
+import com.securekeyboard.feature.contacts.handshake.HandshakeCompletionController
+import com.securekeyboard.feature.contacts.handshake.create.CreateQrScreen
+import com.securekeyboard.feature.contacts.handshake.scan.ScanQrScreen
 
 @Composable
 fun ContactsScreen(

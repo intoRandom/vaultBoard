@@ -3,7 +3,6 @@
 package com.securekeyboard.coresession.vault
 
 import com.securekeyboard.coredomain.model.SecurityLevel
-
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

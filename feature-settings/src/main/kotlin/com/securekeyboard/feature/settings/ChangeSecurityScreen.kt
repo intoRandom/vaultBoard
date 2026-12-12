@@ -2,13 +2,6 @@
 
 package com.securekeyboard.feature.settings
 
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.ui.AuthBlockMode
-import com.securekeyboard.coresession.ui.SecurityAuthBlock
-import com.securekeyboard.coreui.components.MenuScreen
-
-import com.securekeyboard.coredomain.model.SecurityLevel
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.securekeyboard.coredomain.model.SecurityLevel
+import com.securekeyboard.coresession.auth.EntryController
+import com.securekeyboard.coresession.ui.AuthBlockMode
+import com.securekeyboard.coresession.ui.SecurityAuthBlock
+import com.securekeyboard.coreui.components.MenuScreen
 import kotlinx.coroutines.launch
 
 /** Transient state — cleared on dispose regardless of exit path (doc 4.5). */

@@ -2,14 +2,6 @@
 
 package com.securekeyboard.feature.contacts.handshake.create
 
-import com.securekeyboard.coresession.auth.EntryController
-import com.securekeyboard.coresession.data.MainDataController
-import com.securekeyboard.coresession.ui.AuthBlockMode
-import com.securekeyboard.coresession.ui.SecurityAuthBlock
-import com.securekeyboard.coreui.components.MenuScreen
-import com.securekeyboard.feature.contacts.handshake.HandshakeCompletionController
-import com.securekeyboard.feature.contacts.handshake.scan.ScanQrScreen
-
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -34,9 +26,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.coreformat.QrPayload
-import kotlinx.coroutines.launch
+import com.securekeyboard.coresession.auth.EntryController
+import com.securekeyboard.coresession.data.MainDataController
+import com.securekeyboard.coresession.ui.AuthBlockMode
+import com.securekeyboard.coresession.ui.SecurityAuthBlock
+import com.securekeyboard.coreui.components.MenuScreen
+import com.securekeyboard.feature.contacts.handshake.HandshakeCompletionController
+import com.securekeyboard.feature.contacts.handshake.scan.ScanQrScreen
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.launch
 
 /** Every transient/sensitive value this flow holds — cleared on dispose regardless of exit path. */
 private class CreateQrFlowState {

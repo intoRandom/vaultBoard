@@ -10,15 +10,14 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.securekeyboard.coredomain.model.Contact
 import com.securekeyboard.corekeystore.WrappedKeyMaterial
 import com.securekeyboard.corestorage.AuthenticatedStorageAccess
-import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelope
-import java.security.SecureRandom
-import androidx.lifecycle.lifecycleScope
+import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
 import com.securekeyboard.corestorage.RoomSecureStoreOpener
-import com.securekeyboard.coredomain.model.Contact
 import kotlinx.coroutines.launch
 
 private var recoveredDbKey: ByteArray? = null

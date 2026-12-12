@@ -2,13 +2,12 @@
 
 package com.securekeyboard.feature.ime.cryptopanel
 
-import com.securekeyboard.coresession.data.SecureDataAccess
-import com.securekeyboard.feature.ime.clipboard.ClipboardAccess
-import com.securekeyboard.feature.ime.input.TextInserter
-
 import com.securekeyboard.coremessaging.IncomingMatch
 import com.securekeyboard.coremessaging.MessageEngine
 import com.securekeyboard.coremessaging.content.MessageContent
+import com.securekeyboard.coresession.data.SecureDataAccess
+import com.securekeyboard.feature.ime.clipboard.ClipboardAccess
+import com.securekeyboard.feature.ime.input.TextInserter
 
 /**
  * Orquesta las acciones del panel: clipboard → datos cifrados → MessageEngine → input del host.

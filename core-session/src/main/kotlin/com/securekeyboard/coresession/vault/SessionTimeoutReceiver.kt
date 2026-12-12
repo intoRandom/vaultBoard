@@ -2,11 +2,10 @@
 
 package com.securekeyboard.coresession.vault
 
-import com.securekeyboard.coresession.sessionComponents
-
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.securekeyboard.coresession.sessionComponents
 
 class SessionTimeoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

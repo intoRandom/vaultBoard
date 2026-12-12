@@ -2,10 +2,6 @@
 
 package com.securekeyboard.feature.ime.cryptopanel
 
-import com.securekeyboard.coresession.ui.AuthBlockMode
-import com.securekeyboard.coresession.ui.SecurityAuthBlock
-import com.securekeyboard.coreui.components.MenuScreen
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
@@ -17,8 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import com.securekeyboard.coredomain.model.ContactSummary
 import com.securekeyboard.coredomain.model.Contact
+import com.securekeyboard.coredomain.model.ContactSummary
+import com.securekeyboard.coresession.ui.AuthBlockMode
+import com.securekeyboard.coresession.ui.SecurityAuthBlock
+import com.securekeyboard.coreui.components.MenuScreen
 
 /** Contenido del panel cripto que el teclado muestra como overlay mientras está abierto. */
 @Composable

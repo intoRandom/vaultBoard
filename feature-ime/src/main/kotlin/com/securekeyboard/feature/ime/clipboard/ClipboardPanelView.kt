@@ -2,12 +2,9 @@
 
 package com.securekeyboard.feature.ime.clipboard
 
-import com.securekeyboard.feature.ime.keyboard.KeyboardInputConnection
-
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.securekeyboard.feature.ime.keyboard.KeyboardInputConnection
 
 /**
  * Occupies the same space the letter/symbol grid normally uses (doc: "se debe mostrar ... abajo de
