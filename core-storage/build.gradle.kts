@@ -1,46 +1,30 @@
-// core-storage/build.gradle.kts
+// core-storage/build.gradle.kts — Room + SQLCipher, envoltura de claves con passphrase.
 
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.android")
-    id("com.google.devtools.ksp") version "1.9.24-1.0.20"
+    id("securekeyboard.android.library")
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.securekeyboard.corestorage"
-    compileSdk = 34
-
-    defaultConfig {
-        minSdk = 26
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
     implementation(project(":core-keystore"))
     implementation(project(":core-crypto"))
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.bouncycastle.prov)
 
-    api("androidx.room:room-runtime:2.6.1")
-    api("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    api(libs.room.runtime)
+    api(libs.room.ktx)
+    ksp(libs.room.compiler)
 
-    implementation("net.zetetic:sqlcipher-android:4.14.1@aar")
-    implementation("androidx.sqlite:sqlite:2.4.0")
+    implementation(variantOf(libs.sqlcipher.android) { artifactType("aar") })
+    implementation(libs.androidx.sqlite)
 
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.1")
-    androidTestImplementation("androidx.test:rules:1.6.1")
+    testImplementation(libs.junit4)
+    androidTestImplementation(libs.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
 }

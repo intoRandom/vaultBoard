@@ -1,17 +1,11 @@
-// core-crypto/build.gradle.kts
+// core-crypto/build.gradle.kts — primitivas criptográficas, Kotlin puro.
 
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("securekeyboard.jvm.library")
 }
 
 dependencies {
-    // Single justified third-party dependency: open source (MIT), long-audited,
-    // needed because X25519 support is inconsistent across Android API levels.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
-
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
-}
-
-tasks.test {
-    useJUnitPlatform()
+    // Única dependencia de terceros justificada: open source (MIT), auditada, necesaria porque
+    // el soporte de X25519 es inconsistente entre niveles de API de Android.
+    implementation(libs.bouncycastle.prov)
 }

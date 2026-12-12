@@ -1,15 +1,9 @@
-// core-format/build.gradle.kts
+// core-format/build.gradle.kts — formatos de transporte (SK1, QR), Kotlin puro.
 
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("securekeyboard.jvm.library")
 }
 
 dependencies {
-    // pure Kotlin, no Android deps where possible (testable with plain JUnit)
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testImplementation(project(":core-crypto"))
-}
-
-tasks.test {
-    useJUnitPlatform()
 }

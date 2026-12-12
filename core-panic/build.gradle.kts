@@ -1,7 +1,5 @@
-plugins {
-    id("org.jetbrains.kotlin.jvm")
-}
+// core-panic/build.gradle.kts — placeholder, sin implementar.
 
-dependencies {
-    // pure Kotlin, no Android deps where possible (testable with plain JUnit)
+plugins {
+    id("securekeyboard.jvm.library")
 }
