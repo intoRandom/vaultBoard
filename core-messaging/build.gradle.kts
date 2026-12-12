@@ -3,7 +3,7 @@
 // resultados + el nuevo estado de ratchet que el caller debe persistir.
 
 plugins {
-    id("securekeyboard.jvm.library")
+    id("vaultboard.jvm.library")
 }
 
 dependencies {

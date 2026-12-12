@@ -1,12 +1,12 @@
 // feature-auth/build.gradle.kts — pantalla de login de la Main App.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.feature.auth"
+    namespace = "com.vaultboard.feature.auth"
 }
 
 dependencies {

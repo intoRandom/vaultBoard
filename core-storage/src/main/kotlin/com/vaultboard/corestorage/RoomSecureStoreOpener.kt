@@ -1,0 +1,32 @@
+// core-storage/src/main/kotlin/com/vaultboard/corestorage/RoomSecureStoreOpener.kt
+
+package com.vaultboard.corestorage
+
+import android.content.Context
+import com.vaultboard.coredomain.data.SecureStoreOpener
+import com.vaultboard.coredomain.data.SecureStoreSession
+import com.vaultboard.corestorage.repository.RoomContactRepository
+import com.vaultboard.corestorage.repository.RoomIdentityRepository
+import com.vaultboard.corestorage.repository.RoomRatchetStateRepository
+import com.vaultboard.corestorage.repository.RoomSettingsRepository
+
+/**
+ * Única puerta pública a la DB cifrada (Room + SQLCipher). Entidades, DAOs y SecureDatabase son
+ * internos a este módulo: el resto de la app solo ve los repositorios de core-domain.
+ */
+class RoomSecureStoreOpener(context: Context) : SecureStoreOpener {
+
+    private val appContext = context.applicationContext
+
+    override fun open(dbKey: ByteArray): SecureStoreSession =
+        RoomSecureStoreSession(SecureDatabase.open(appContext, dbKey))
+}
+
+private class RoomSecureStoreSession(private val database: SecureDatabase) : SecureStoreSession {
+    override val contacts = RoomContactRepository(database.contactDao())
+    override val ratchetStates = RoomRatchetStateRepository(database.ratchetStateDao())
+    override val identity = RoomIdentityRepository(database.identityDao())
+    override val settings = RoomSettingsRepository(database.appSettingsDao())
+
+    override fun close() = database.close()
+}

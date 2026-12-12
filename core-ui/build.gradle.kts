@@ -1,12 +1,12 @@
 // core-ui/build.gradle.kts — tema y componentes visuales compartidos. Sin lógica de negocio.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.coreui"
+    namespace = "com.vaultboard.coreui"
 }
 
 dependencies {

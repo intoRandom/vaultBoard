@@ -1,12 +1,12 @@
 // feature-contacts/build.gradle.kts — contactos y handshake por QR.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.feature.contacts"
+    namespace = "com.vaultboard.feature.contacts"
 }
 
 dependencies {

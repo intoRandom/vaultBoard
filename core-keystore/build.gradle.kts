@@ -1,11 +1,11 @@
 // core-keystore/build.gradle.kts — Android Keystore + biometría.
 
 plugins {
-    id("securekeyboard.android.library")
+    id("vaultboard.android.library")
 }
 
 android {
-    namespace = "com.securekeyboard.corekeystore"
+    namespace = "com.vaultboard.corekeystore"
 }
 
 dependencies {

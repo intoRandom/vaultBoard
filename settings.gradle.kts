@@ -15,7 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "secure-keyboard"
+rootProject.name = "vaultBoard"
 
 include(":app")
 include(":core-crypto")

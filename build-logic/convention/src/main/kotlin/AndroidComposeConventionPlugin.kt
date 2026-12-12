@@ -6,7 +6,7 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
 /**
- * Activa Compose sobre un módulo que ya aplicó securekeyboard.android.application o .library,
+ * Activa Compose sobre un módulo que ya aplicó vaultboard.android.application o .library,
  * y agrega el BOM + el set base de Compose. Cada módulo suma solo lo extra que necesite.
  */
 class AndroidComposeConventionPlugin : Plugin<Project> {

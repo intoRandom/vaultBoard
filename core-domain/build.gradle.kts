@@ -2,5 +2,5 @@
 // Toda feature habla con los datos a través de estos tipos; core-storage los implementa.
 
 plugins {
-    id("securekeyboard.jvm.library")
+    id("vaultboard.jvm.library")
 }

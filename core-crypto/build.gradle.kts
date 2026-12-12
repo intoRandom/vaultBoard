@@ -1,7 +1,7 @@
 // core-crypto/build.gradle.kts — primitivas criptográficas, Kotlin puro.
 
 plugins {
-    id("securekeyboard.jvm.library")
+    id("vaultboard.jvm.library")
 }
 
 dependencies {

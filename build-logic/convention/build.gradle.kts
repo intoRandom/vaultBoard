@@ -17,19 +17,19 @@ dependencies {
 gradlePlugin {
     plugins {
         register("androidApplication") {
-            id = "securekeyboard.android.application"
+            id = "vaultboard.android.application"
             implementationClass = "AndroidApplicationConventionPlugin"
         }
         register("androidLibrary") {
-            id = "securekeyboard.android.library"
+            id = "vaultboard.android.library"
             implementationClass = "AndroidLibraryConventionPlugin"
         }
         register("androidCompose") {
-            id = "securekeyboard.android.compose"
+            id = "vaultboard.android.compose"
             implementationClass = "AndroidComposeConventionPlugin"
         }
         register("jvmLibrary") {
-            id = "securekeyboard.jvm.library"
+            id = "vaultboard.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"
         }
     }

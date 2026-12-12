@@ -1,12 +1,12 @@
 // feature-ime/build.gradle.kts — teclado (IME), clipboard propio y panel cripto.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.feature.ime"
+    namespace = "com.vaultboard.feature.ime"
 }
 
 dependencies {

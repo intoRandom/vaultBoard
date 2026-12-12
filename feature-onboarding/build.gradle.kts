@@ -1,12 +1,12 @@
 // feature-onboarding/build.gradle.kts — wizard de configuración inicial.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.feature.onboarding"
+    namespace = "com.vaultboard.feature.onboarding"
 }
 
 dependencies {

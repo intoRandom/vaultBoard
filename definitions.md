@@ -1,4 +1,4 @@
-# Secure Keyboard — Documentación del Proyecto
+# vaultBoard — Documentación del Proyecto
 
 ## 1. Resumen
 
@@ -219,15 +219,15 @@ Vive únicamente en Main App. Verifica biometría disponible, permite elegir niv
 - **`SecurityAuthBlock`**: ver sección 4.5.
 - **`PassphraseField`**: input reusable con máscara y toggle de visibilidad.
 - **`MainDestination` + `BottomNavBar`** (`core-ui/navigation`): cada feature expone su destino (id, label, ícono, contenido) y `MainActivity` arma la lista. Hoy: Contacts / Settings / About.
-- **`SecureKeyboardTheme`**: fix de contraste en modo oscuro vía `Surface`, sin `fillMaxSize()` para no reclamar toda la altura disponible dentro del IME.
+- **`VaultBoardTheme`**: fix de contraste en modo oscuro vía `Surface`, sin `fillMaxSize()` para no reclamar toda la altura disponible dentro del IME.
 
 ## 9. Estructura del proyecto (módulos Gradle)
 
 Capas con dependencias en una sola dirección: `app → feature-* → core-session / core-ui → core-domain ← core-storage`, y `core-messaging → core-domain + core-crypto + core-format`. **Ninguna feature depende de otra.**
 
 ```
-secure-keyboard/
-├── build-logic/          # convention plugins: securekeyboard.android.{application,library,compose}, .jvm.library
+vaultBoard/
+├── build-logic/          # convention plugins: vaultboard.android.{application,library,compose}, .jvm.library
 ├── gradle/libs.versions.toml   # única fuente de versiones
 │
 ├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, RoutingTag, Fingerprint, RatchetInit
@@ -253,7 +253,7 @@ secure-keyboard/
 │                         keyboard/ (KeyboardView, layout/, keys/) · cryptopanel/ (StateHolder, Host, Controller, State)
 │                         clipboard/ · input/ (TextInserter)
 │
-└── app/                  shell: SecureKeyboardApplication (raíz de composición), MainActivity (entrada + navegación)
+└── app/                  shell: VaultBoardApplication (raíz de composición), MainActivity (entrada + navegación)
                           src/debug/: CryptoTestActivity, StorageTestActivity
 ```
 

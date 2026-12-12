@@ -1,12 +1,12 @@
 // core-session/build.gradle.kts — sesión compartida Main App/IME: vault, timers, flujo de entrada, biometría, acceso a datos y SecurityAuthBlock.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.coresession"
+    namespace = "com.vaultboard.coresession"
 }
 
 dependencies {

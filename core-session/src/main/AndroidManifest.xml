@@ -7,7 +7,7 @@
     <application>
 
         <activity
-            android:name="com.securekeyboard.coresession.auth.BiometricGateActivity"
+            android:name="com.vaultboard.coresession.auth.BiometricGateActivity"
             android:exported="false"
             android:theme="@style/Theme.Transparent"
             android:taskAffinity=""
@@ -15,7 +15,7 @@
             android:excludeFromRecents="true" />
 
         <receiver
-            android:name="com.securekeyboard.coresession.vault.SessionTimeoutReceiver"
+            android:name="com.vaultboard.coresession.vault.SessionTimeoutReceiver"
             android:exported="false" />
 
     </application>

@@ -1,12 +1,12 @@
 // feature-settings/build.gradle.kts — ajustes, cambio de seguridad y About.
 
 plugins {
-    id("securekeyboard.android.library")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.library")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.feature.settings"
+    namespace = "com.vaultboard.feature.settings"
 }
 
 dependencies {

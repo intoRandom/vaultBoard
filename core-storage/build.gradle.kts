@@ -1,12 +1,12 @@
 // core-storage/build.gradle.kts — Room + SQLCipher, envoltura de claves con passphrase.
 
 plugins {
-    id("securekeyboard.android.library")
+    id("vaultboard.android.library")
     alias(libs.plugins.ksp)
 }
 
 android {
-    namespace = "com.securekeyboard.corestorage"
+    namespace = "com.vaultboard.corestorage"
 }
 
 dependencies {

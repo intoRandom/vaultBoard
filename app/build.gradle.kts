@@ -1,15 +1,15 @@
 // app/build.gradle.kts — shell: Application, MainActivity y navegación. Cablea los módulos.
 
 plugins {
-    id("securekeyboard.android.application")
-    id("securekeyboard.android.compose")
+    id("vaultboard.android.application")
+    id("vaultboard.android.compose")
 }
 
 android {
-    namespace = "com.securekeyboard.app"
+    namespace = "com.vaultboard.app"
 
     defaultConfig {
-        applicationId = "com.securekeyboard.app"
+        applicationId = "com.vaultboard.app"
         versionCode = 1
         versionName = "0.3-CP3"
     }
