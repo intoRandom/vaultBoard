@@ -17,12 +17,11 @@ import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelope
 import java.security.SecureRandom
 import androidx.lifecycle.lifecycleScope
-import com.securekeyboard.corestorage.SecureDatabase
-import com.securekeyboard.corestorage.entities.ContactEntity
+import com.securekeyboard.corestorage.RoomSecureStoreOpener
+import com.securekeyboard.coredomain.model.Contact
 import kotlinx.coroutines.launch
 
 private var recoveredDbKey: ByteArray? = null
-private var database: SecureDatabase? = null
 
 /**
  * CP7 manual verification screen. Not part of the final UI — same role CryptoTestActivity played
@@ -222,20 +221,17 @@ class StorageTestActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 // First open: insert a test contact
-                val db1 = SecureDatabase.open(applicationContext, dbKey)
+                val opener = RoomSecureStoreOpener(applicationContext)
                 val testContact =
-                        ContactEntity(
+                        Contact(
                                 name = "Test Contact",
                                 publicKey = ByteArray(32) { it.toByte() },
                                 fingerprint = "abc123fingerprint"
                         )
-                val insertedId = db1.contactDao().insert(testContact)
-                db1.close()
-            
+                val insertedId = opener.open(dbKey).use { it.contacts.insert(testContact) }
+
                 // Reopen with the same key and verify the contact persisted
-                val db2 = SecureDatabase.open(applicationContext, dbKey)
-                val retrieved = db2.contactDao().getById(insertedId)
-                db2.close()
+                val retrieved = opener.open(dbKey).use { it.contacts.getById(insertedId) }
             
                 val matches = retrieved != null && retrieved.name == "Test Contact"
                 statusText.text = "Estado: DB round-trip OK. Contacto persistido: $matches"

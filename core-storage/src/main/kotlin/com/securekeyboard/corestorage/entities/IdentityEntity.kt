@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
  * publicKey is stored in the clear: it's shared via QR by design, not sensitive.
  */
 @Entity(tableName = "identity")
-data class IdentityEntity(
+internal data class IdentityEntity(
         @PrimaryKey val id: Int = SINGLE_ROW_ID,
         val publicKey: ByteArray,
         val innerCiphertext: ByteArray,

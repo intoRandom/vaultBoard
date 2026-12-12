@@ -1,5 +1,7 @@
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +22,11 @@ fun SettingsScreen(
 
     if (showChangeSecurity) {
         ChangeSecurityScreen(
-            controller = remember { SecurityUpdateController(context.applicationContext, sessionVault) },
+            controller = remember { SecurityUpdateController(
+                context.applicationContext,
+                sessionVault,
+                (context.applicationContext as SecureKeyboardApplication).secureDataAccess
+            ) },
             currentLevel = sessionVault.currentLevel ?: SecurityLevel.LOW,
             entryController = entryController,
             onCancel = { showChangeSecurity = false },

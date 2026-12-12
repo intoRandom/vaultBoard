@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import com.securekeyboard.corestorage.RoomSecureStoreOpener
 /**
  * Single process-scoped owner of SessionVault — the only shared instance Main App and IME use.
  */
@@ -14,7 +15,10 @@ class SecureKeyboardApplication : Application() {
 
     val sessionGuard: SessionGuard by lazy { SessionGuard(this) }
     val sessionVault: SessionVault by lazy { SessionVault(sessionGuard) }
-    val mainDataController: MainDataController by lazy { MainDataController(this, sessionVault) }
+    val secureDataAccess: SecureDataAccess by lazy {
+        SecureDataAccess(sessionVault, RoomSecureStoreOpener(this))
+    }
+    val mainDataController: MainDataController by lazy { MainDataController(secureDataAccess) }
 
     /**
      * Screen-off is the one invalidation trigger that isn't already covered by SessionGuard's

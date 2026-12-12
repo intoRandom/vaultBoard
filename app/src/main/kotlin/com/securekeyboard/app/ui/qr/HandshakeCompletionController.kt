@@ -2,28 +2,26 @@
 
 package com.securekeyboard.app.ui.qr
 
-import android.content.Context
-import com.securekeyboard.app.session.SessionVault
+import com.securekeyboard.app.session.MainAppData
+import com.securekeyboard.app.session.SecureDataAccess
+import com.securekeyboard.coredomain.model.Contact
+import com.securekeyboard.coredomain.model.RatchetState
 import com.securekeyboard.corecrypto.Fingerprint
 import com.securekeyboard.corecrypto.KeyAgreement
 import com.securekeyboard.corecrypto.RatchetInit
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelope
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
-import com.securekeyboard.corestorage.SecureDatabase
-import com.securekeyboard.corestorage.entities.ContactEntity
-import com.securekeyboard.corestorage.entities.RatchetStateEntity
 
 /**
  * Orchestrates the handshake's DB-touching half: resolving the identity private key (transiently —
  * doc: never cached, unlike DB_KEY), deriving the shared secret + initial ratchet chains, and
  * persisting the new contact. Never touches biometrics/BiometricGateActivity directly — the caller
  * (QrHandshakeScreen) already ran the critical-action gate and hands over a resolved DB_KEY access
- * path (via SessionVault.withDbKey) plus the passphrase needed for the identity envelope layer.
+ * path (via SecureDataAccess.transaction) plus the passphrase needed for the identity envelope layer.
  */
 class HandshakeCompletionController(
-        private val context: Context,
-        private val sessionVault: SessionVault,
+        private val dataAccess: SecureDataAccess,
         private val identityKeyProvider: IdentityKeyProvider = IdentityKeyProvider(),
         private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()
 ) {
@@ -33,72 +31,58 @@ class HandshakeCompletionController(
             remotePublicKey: ByteArray,
             passphrase: String,
             freshDbKeyForHigh: ByteArray? = null
-    ): com.securekeyboard.app.session.MainAppData {
-        return sessionVault.withDbKey(freshDbKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
+    ): MainAppData {
+        return dataAccess.transaction(freshDbKeyForHigh) {
+            val storedIdentity = identity.get() ?: error("No identity found")
+
+            val envelope =
+                    PassphraseEnvelope(
+                            ciphertext = storedIdentity.envelopeCiphertext,
+                            iv = storedIdentity.envelopeIv,
+                            salt = storedIdentity.envelopeSalt
+                    )
+            val innerWrapped = envelopeCipher.unwrap(envelope, passphrase)
+            val rawPrivateKey = identityKeyProvider.unwrap(innerWrapped)
+
             try {
-                val identity =
-                        database.identityDao().get() ?: error("No identity found")
-
-                val envelope =
-                        PassphraseEnvelope(
-                                ciphertext = identity.envelopeCiphertext,
-                                iv = identity.envelopeIv,
-                                salt = identity.envelopeSalt
-                        )
-                val innerWrapped = envelopeCipher.unwrap(envelope, passphrase)
-                val rawPrivateKey = identityKeyProvider.unwrap(innerWrapped)
-
+                val sharedSecret = KeyAgreement.deriveSharedSecret(rawPrivateKey, remotePublicKey)
                 try {
-                    val sharedSecret = KeyAgreement.deriveSharedSecret(rawPrivateKey, remotePublicKey)
-                    try {
-                        val chains =
-                                RatchetInit.deriveInitialChains(
-                                        sharedSecret,
-                                        localPublicKey,
-                                        remotePublicKey
-                                )
+                    val chains =
+                            RatchetInit.deriveInitialChains(
+                                    sharedSecret,
+                                    localPublicKey,
+                                    remotePublicKey
+                            )
 
-                        val contact =
-                                ContactEntity(
-                                        name = contactName,
-                                        publicKey = remotePublicKey,
-                                        fingerprint = Fingerprint.of(remotePublicKey)
-                                )
-                        val contactId = database.contactDao().insert(contact)
+                    val contactId = contacts.insert(
+                            Contact(
+                                    name = contactName,
+                                    publicKey = remotePublicKey,
+                                    fingerprint = Fingerprint.of(remotePublicKey)
+                            )
+                    )
 
-                        database.ratchetStateDao()
-                                .insert(
-                                        RatchetStateEntity(
-                                                contactId = contactId,
-                                                chainKeySend = chains.sendChainKey,
-                                                chainKeyReceive = chains.receiveChainKey
-                                        )
-                                )
-                    } finally {
-                        sharedSecret.fill(0)
-                    }
+                    ratchetStates.save(
+                            RatchetState(
+                                    contactId = contactId,
+                                    chainKeySend = chains.sendChainKey,
+                                    chainKeyReceive = chains.receiveChainKey
+                            )
+                    )
                 } finally {
-                    rawPrivateKey.fill(0)
+                    sharedSecret.fill(0)
                 }
-
-                com.securekeyboard.app.session.MainAppData(
-                        contacts = database.contactDao().getAllSummaries()
-                )
             } finally {
-                database.close()
+                rawPrivateKey.fill(0)
             }
+
+            MainAppData(contacts = contacts.getAllSummaries())
         }
     }
 
     suspend fun readLocalPublicKey(freshDbKeyForHigh: ByteArray? = null): ByteArray {
-        return sessionVault.withDbKey(freshDbKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
-            try {
-                database.identityDao().get()?.publicKey ?: error("No identity found")
-            } finally {
-                database.close()
-            }
+        return dataAccess.transaction(freshDbKeyForHigh) {
+            identity.get()?.publicKey ?: error("No identity found")
         }
     }
 }

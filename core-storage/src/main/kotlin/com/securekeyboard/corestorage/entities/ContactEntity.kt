@@ -14,7 +14,7 @@ import androidx.room.PrimaryKey
  * value doesn't require a schema migration, but no logic branches on it yet.
  */
 @Entity(tableName = "contacts")
-data class ContactEntity(
+internal data class ContactEntity(
         @PrimaryKey(autoGenerate = true) val id: Long = 0,
         val name: String,
         val publicKey: ByteArray,

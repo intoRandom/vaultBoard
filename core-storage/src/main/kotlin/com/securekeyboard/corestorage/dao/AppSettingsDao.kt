@@ -9,7 +9,7 @@ import androidx.room.Query
 import com.securekeyboard.corestorage.entities.AppSettingsEntity
 
 @Dao
-interface AppSettingsDao {
+internal interface AppSettingsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(settings: AppSettingsEntity)
 

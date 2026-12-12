@@ -2,12 +2,13 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import android.content.Context
 import com.securekeyboard.corekeystore.WrappedKeyMaterial
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
 import com.securekeyboard.corestorage.PassphraseEnvelope
-import com.securekeyboard.corestorage.SecureDatabase
 import javax.crypto.Cipher
 
 /**
@@ -27,6 +28,7 @@ sealed class AppEntryDecision {
 class EntryController(
         private val context: Context,
         private val sessionVault: SessionVault,
+        private val dataAccess: SecureDataAccess,
         private val levelStore: SecurityLevelStore = SecurityLevelStore(context),
         private val dbKeyProvider: DbKeyProvider = DbKeyProvider(),
         private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()
@@ -53,7 +55,7 @@ class EntryController(
 
     /** Step 3: called after BiometricGateChannel resolves. Hands off to SessionVault immediately. */
     /** For Low/Medium, adopts and caches the key in SessionVault (as before), returns null — the
-     * caller should use withDbKey(null) afterwards. For High, SessionVault never caches anything;
+     * caller should use SecureDataAccess.transaction(null) afterwards. For High, SessionVault never caches anything;
      * this returns the raw key directly so the caller can use it once (e.g. syncLevelWithDb) and
      * is responsible for zeroizing it when done. */
     fun completeUnlock(level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial): ByteArray? {
@@ -77,24 +79,12 @@ class EntryController(
             mainDataController: MainDataController,
             freshKeyForHigh: ByteArray? = null
     ) {
-        sessionVault.withDbKey(freshKeyForHigh) { dbKey ->
-            val database = SecureDatabase.open(context, dbKey)
-            try {
-                val dbLevel = database.appSettingsDao().get()?.securityLevel
-                    ?.let { SecurityLevel.entries.getOrNull(it) }
-                if (dbLevel != null) {
-                    val appLevel = levelStore.readAppLevel()
-                    if (appLevel != dbLevel) {
-                        levelStore.writeAppLevel(dbLevel)
-                    }
-                }
-
-                mainDataController.setData(
-                        contacts = database.contactDao().getAllSummaries()
-                )
-            } finally {
-                database.close()
+        dataAccess.transaction(freshKeyForHigh) {
+            val dbLevel = settings.getSecurityLevel()
+            if (dbLevel != null && levelStore.readAppLevel() != dbLevel) {
+                levelStore.writeAppLevel(dbLevel)
             }
+            mainDataController.setData(contacts = contacts.getAllSummaries())
         }
     }
 }

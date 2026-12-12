@@ -2,14 +2,10 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-
-enum class SecurityLevel {
-    LOW,
-    MEDIUM,
-    HIGH
-}
 
 data class HostContext(val packageName: String, val timestamp: Long)
 

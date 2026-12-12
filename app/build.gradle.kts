@@ -27,6 +27,8 @@ android {
 
 dependencies {
     implementation(project(":core-crypto"))
+    implementation(project(":core-domain"))
+    implementation(project(":core-messaging"))
     implementation(project(":core-keystore"))
     implementation(project(":core-format"))
     implementation(project(":core-storage"))

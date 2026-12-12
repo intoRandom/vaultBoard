@@ -22,7 +22,7 @@ import androidx.room.PrimaryKey
                             onDelete = ForeignKey.CASCADE
                     )]
 )
-data class RatchetStateEntity(
+internal data class RatchetStateEntity(
     @PrimaryKey val contactId: Long,
     val chainKeySend: ByteArray,
     val chainKeyReceive: ByteArray,

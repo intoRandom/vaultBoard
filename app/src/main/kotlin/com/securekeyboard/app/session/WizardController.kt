@@ -2,18 +2,19 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import android.content.Context
 import com.securekeyboard.corecrypto.IdentityGenerator
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
-import com.securekeyboard.corestorage.SecureDatabase
-import com.securekeyboard.corestorage.entities.AppSettingsEntity
-import com.securekeyboard.corestorage.entities.IdentityEntity
+import com.securekeyboard.coredomain.model.StoredIdentity
 import javax.crypto.Cipher
 
 class WizardController(
         private val context: Context,
+        private val dataAccess: SecureDataAccess,
         private val dbKeyProvider: DbKeyProvider = DbKeyProvider(),
         private val identityKeyProvider: IdentityKeyProvider = IdentityKeyProvider(),
         private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher(),
@@ -28,35 +29,30 @@ class WizardController(
         val (rawDbKey, dbKeyWrapped) = dbKeyProvider.generateAndWrap(dbKeyEncryptCipher)
         val dbEnvelope = envelopeCipher.wrap(dbKeyWrapped, passphrase)
 
-        val database = SecureDatabase.open(context, rawDbKey)
-
-        try {
+        dataAccess.withRawKey(rawDbKey) {
             identityKeyProvider.ensureFreshWrappingKey()
             val identity = IdentityGenerator.generateIdentity()
 
             val identityWrapped = identityKeyProvider.wrap(identity.privateKey)
             val identityEnvelope = envelopeCipher.wrap(identityWrapped, passphrase)
 
-            database.identityDao()
-                    .insert(
-                            IdentityEntity(
-                                    publicKey = identity.publicKey,
-                                    innerCiphertext = identityWrapped.ciphertext,
-                                    innerIv = identityWrapped.iv,
-                                    envelopeCiphertext = identityEnvelope.ciphertext,
-                                    envelopeIv = identityEnvelope.iv,
-                                    envelopeSalt = identityEnvelope.salt
-                            )
+            this.identity.save(
+                    StoredIdentity(
+                            publicKey = identity.publicKey,
+                            innerCiphertext = identityWrapped.ciphertext,
+                            innerIv = identityWrapped.iv,
+                            envelopeCiphertext = identityEnvelope.ciphertext,
+                            envelopeIv = identityEnvelope.iv,
+                            envelopeSalt = identityEnvelope.salt
                     )
+            )
 
-            database.appSettingsDao().insert(AppSettingsEntity(securityLevel = level.ordinal))
+            settings.setSecurityLevel(level)
 
             identity.privateKey.fill(0)
 
             levelStore.writeDbEnvelope(dbEnvelope)
             levelStore.writeAppLevel(level)
-        } finally {
-            database.close()
         }
 
         return if (level == SecurityLevel.HIGH) {

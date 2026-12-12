@@ -2,6 +2,8 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import android.content.Context
 import android.util.Base64
 import androidx.datastore.preferences.core.edit

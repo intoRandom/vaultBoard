@@ -19,7 +19,7 @@ import com.securekeyboard.app.session.BiometricGateChannel
 import com.securekeyboard.app.session.BiometricUnlockOutcome
 import com.securekeyboard.app.session.EntryController
 import com.securekeyboard.app.session.SecureKeyboardApplication
-import com.securekeyboard.app.session.SecurityLevel
+import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.app.session.SessionGuard
 import com.securekeyboard.app.session.SessionVault
 import com.securekeyboard.app.session.MainActivity
@@ -29,7 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.securekeyboard.app.session.MainDataController
 import com.securekeyboard.app.ui.components.AuthBlockResult
-import com.securekeyboard.corestorage.entities.ContactEntity
+import com.securekeyboard.coredomain.model.Contact
 
 /** Drives CryptoPanelHost's display — owned by the Service, survives ComposeView recreation. */
 sealed class CryptoPanelUiState {
@@ -92,10 +92,9 @@ class SecureInputMethodService : InputMethodService() {
         sessionVault = app.sessionVault
         sessionGuard = app.sessionGuard
         mainDataController = app.mainDataController
-        entryController = EntryController(applicationContext, sessionVault)
+        entryController = EntryController(applicationContext, sessionVault, app.secureDataAccess)
 		cryptoPanelController = com.securekeyboard.app.panel.CryptoPanelController(
-                context = applicationContext,
-                vault = sessionVault,
+                dataAccess = app.secureDataAccess,
                 clipboard = com.securekeyboard.app.panel.SystemClipboardAccess(applicationContext),
                 textInserter = com.securekeyboard.app.panel.InputConnectionTextInserter(this)
         )
@@ -242,7 +241,7 @@ class SecureInputMethodService : InputMethodService() {
         }
     }
 
-    private fun onCryptoReply(contact: com.securekeyboard.corestorage.entities.ContactEntity) {
+    private fun onCryptoReply(contact: com.securekeyboard.coredomain.model.Contact) {
         cryptoPanelController.onReply()
         composingPresetContactId = contact.id
         cryptoUiState = CryptoPanelUiState.Unlocked(

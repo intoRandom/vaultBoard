@@ -14,10 +14,10 @@ import com.securekeyboard.corestorage.entities.ContactEntity
  * Lightweight projection for Main App's contact list — doc 4.5: never load full contact rows
  * (publicKey, fingerprint) just to render a list.
  */
-data class ContactSummary(val id: Long, val name: String, val ratchetMode: Int)
+internal data class ContactSummaryRow(val id: Long, val name: String, val ratchetMode: Int)
 
 @Dao
-interface ContactDao {
+internal interface ContactDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(contact: ContactEntity): Long
 
@@ -34,7 +34,7 @@ interface ContactDao {
 
     /** Main App contact list: only what's needed to render a row, nothing sensitive. */
     @Query("SELECT id, name, ratchetMode FROM contacts ORDER BY name ASC")
-    suspend fun getAllSummaries(): List<ContactSummary>
+    suspend fun getAllSummaries(): List<ContactSummaryRow>
 
     /**
      * IME's routing-tag matching (doc section 3): a single point lookup, already minimal — the

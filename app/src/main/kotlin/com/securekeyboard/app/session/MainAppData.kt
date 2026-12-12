@@ -2,7 +2,7 @@
 
 package com.securekeyboard.app.session
 
-import com.securekeyboard.corestorage.dao.ContactSummary
+import com.securekeyboard.coredomain.model.ContactSummary
 
 /**
  * Snapshot loaded once right after unlock (doc: "informacion general") and refreshed explicitly

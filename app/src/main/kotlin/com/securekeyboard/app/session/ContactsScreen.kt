@@ -2,6 +2,8 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.securekeyboard.app.ui.components.MenuScreen
-import com.securekeyboard.corestorage.dao.ContactSummary
+import com.securekeyboard.coredomain.model.ContactSummary
 
 @Composable
 fun ContactsScreen(

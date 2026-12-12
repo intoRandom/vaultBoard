@@ -9,7 +9,7 @@ import androidx.room.Query
 import com.securekeyboard.corestorage.entities.IdentityEntity
 
 @Dao
-interface IdentityDao {
+internal interface IdentityDao {
 
     /**
      * Single-row table (doc: IdentityEntity.SINGLE_ROW_ID) — replace is safe since setup only ever

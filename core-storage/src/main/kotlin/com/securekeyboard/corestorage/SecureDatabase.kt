@@ -19,9 +19,9 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 @Database(
         entities = [ContactEntity::class, RatchetStateEntity::class, IdentityEntity::class, AppSettingsEntity::class],
         version = 1,
-        exportSchema = false
+        exportSchema = true
 )
-abstract class SecureDatabase : RoomDatabase() {
+internal abstract class SecureDatabase : RoomDatabase() {
 
     abstract fun contactDao(): ContactDao
     abstract fun ratchetStateDao(): RatchetStateDao

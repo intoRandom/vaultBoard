@@ -2,6 +2,8 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
@@ -18,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.securekeyboard.app.ui.components.AuthBlockMode
 import com.securekeyboard.app.ui.components.MenuScreen
 import com.securekeyboard.app.ui.components.SecurityAuthBlock
-import com.securekeyboard.corestorage.dao.ContactSummary
+import com.securekeyboard.coredomain.model.ContactSummary
 import kotlinx.coroutines.launch
 
 /** Transient state for this flow — cleared on dispose regardless of exit path (doc 4.5). */

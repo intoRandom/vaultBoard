@@ -15,13 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.securekeyboard.app.panel.CryptoPanelState
 import com.securekeyboard.app.session.EntryController
-import com.securekeyboard.app.session.SecurityLevel
+import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.app.ui.components.AuthBlockMode
 import com.securekeyboard.app.ui.components.AuthBlockResult
 import com.securekeyboard.app.ui.components.MenuScreen
 import com.securekeyboard.app.ui.components.SecurityAuthBlock
-import com.securekeyboard.corestorage.dao.ContactSummary
-import com.securekeyboard.corestorage.entities.ContactEntity
+import com.securekeyboard.coredomain.model.ContactSummary
+import com.securekeyboard.coredomain.model.Contact
 
 @Composable
 fun CryptoPanelHost(
@@ -35,7 +35,7 @@ fun CryptoPanelHost(
         composingPresetContactId: Long?,
         contacts: List<ContactSummary>,
         onEncryptAndSend: (Long, String) -> Unit,
-        onReply: (ContactEntity) -> Unit,
+        onReply: (Contact) -> Unit,
         onExit: () -> Unit,
         onAuthReady: (AuthBlockResult.Ready) -> Unit,
         onAuthError: (String) -> Unit,
@@ -143,9 +143,9 @@ private fun ComposeMessageBlock(
 
 @Composable
 private fun ReceivedMessageBlock(
-        contact: ContactEntity,
+        contact: Contact,
         plaintext: String,
-        onReply: (ContactEntity) -> Unit,
+        onReply: (Contact) -> Unit,
         onExit: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

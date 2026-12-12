@@ -10,7 +10,7 @@ import androidx.room.Update
 import com.securekeyboard.corestorage.entities.RatchetStateEntity
 
 @Dao
-interface RatchetStateDao {
+internal interface RatchetStateDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(state: RatchetStateEntity)
 

@@ -11,7 +11,7 @@ import androidx.room.PrimaryKey
  * from IdentityEntity since this is expected to grow with unrelated settings over time.
  */
 @Entity(tableName = "app_settings")
-data class AppSettingsEntity(@PrimaryKey val id: Int = SINGLE_ROW_ID, val securityLevel: Int) {
+internal data class AppSettingsEntity(@PrimaryKey val id: Int = SINGLE_ROW_ID, val securityLevel: Int) {
     companion object {
         const val SINGLE_ROW_ID = 0
     }

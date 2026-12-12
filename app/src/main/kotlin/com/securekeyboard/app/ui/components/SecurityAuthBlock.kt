@@ -21,7 +21,7 @@ import com.securekeyboard.app.session.BiometricGateChannel
 import com.securekeyboard.app.session.BiometricUnlockOutcome
 import com.securekeyboard.app.session.EntryController
 import com.securekeyboard.app.session.PassphraseValidator
-import com.securekeyboard.app.session.SecurityLevel
+import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.corekeystore.WrappedKeyMaterial
 import com.securekeyboard.corestorage.DbKeyProvider
 

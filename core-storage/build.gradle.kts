@@ -15,8 +15,10 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.bouncycastle.prov)
 
-    api(libs.room.runtime)
-    api(libs.room.ktx)
+    api(project(":core-domain"))
+
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
     implementation(variantOf(libs.sqlcipher.android) { artifactType("aar") })
@@ -27,4 +29,10 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
+}
+
+// Esquemas Room versionados en git: base para escribir migraciones reales cuando se agreguen
+// tablas nuevas (vault, archivos) en vez de exigir reinstalación limpia.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

@@ -1,0 +1,45 @@
+// core-domain/src/main/kotlin/com/securekeyboard/coredomain/model/Contact.kt
+
+package com.securekeyboard.coredomain.model
+
+/**
+ * Contacto completo, con su clave pública. Solo lo cargan los flujos que la necesitan
+ * (cifrado/descifrado); las listas usan [ContactSummary].
+ *
+ * [id] = 0 significa "todavía no persistido".
+ */
+class Contact(
+    val id: Long = 0,
+    val name: String,
+    val publicKey: ByteArray,
+    val fingerprint: String,
+    val ratchetMode: RatchetMode = RatchetMode.SYMMETRIC
+) {
+    fun summary(): ContactSummary = ContactSummary(id, name, ratchetMode)
+
+    override fun equals(other: Any?): Boolean =
+        other is Contact &&
+            id == other.id &&
+            name == other.name &&
+            publicKey.contentEquals(other.publicKey) &&
+            fingerprint == other.fingerprint &&
+            ratchetMode == other.ratchetMode
+
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + name.hashCode()
+        result = 31 * result + publicKey.contentHashCode()
+        result = 31 * result + fingerprint.hashCode()
+        result = 31 * result + ratchetMode.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "Contact(id=$id, name=$name, ratchetMode=$ratchetMode)"
+}
+
+/** Proyección liviana para listas y selectores: nada sensible. */
+data class ContactSummary(
+    val id: Long,
+    val name: String,
+    val ratchetMode: RatchetMode
+)

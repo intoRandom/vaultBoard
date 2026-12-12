@@ -2,6 +2,8 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,8 +51,8 @@ class MainActivity : ComponentActivity() {
         val app = application as SecureKeyboardApplication
         sessionVault = app.sessionVault
         sessionGuard = app.sessionGuard
-        entryController = EntryController(applicationContext, sessionVault)
-        wizardController = WizardController(applicationContext)
+        entryController = EntryController(applicationContext, sessionVault, app.secureDataAccess)
+        wizardController = WizardController(applicationContext, app.secureDataAccess)
 
         setContent {
             com.securekeyboard.app.ui.theme.SecureKeyboardTheme {
@@ -149,7 +151,9 @@ private fun MainScreen(
                                 level = sessionVault.currentLevel ?: SecurityLevel.LOW,
                                 entryController = entryController,
                                 handshakeController = remember {
-                                    com.securekeyboard.app.ui.qr.HandshakeCompletionController(context.applicationContext, sessionVault)
+                                    com.securekeyboard.app.ui.qr.HandshakeCompletionController(
+                                        (context.applicationContext as SecureKeyboardApplication).secureDataAccess
+                                    )
                                 },
                                 mainDataController = mainDataController,
                             )

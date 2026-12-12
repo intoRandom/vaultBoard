@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.securekeyboard.app.session.EntryController
 import com.securekeyboard.app.session.MainAppData
 import com.securekeyboard.app.session.MainDataController
-import com.securekeyboard.app.session.SecurityLevel
+import com.securekeyboard.coredomain.model.SecurityLevel
 import com.securekeyboard.app.ui.components.AuthBlockMode
 import com.securekeyboard.app.ui.components.MenuScreen
 import com.securekeyboard.app.ui.components.PassphraseField

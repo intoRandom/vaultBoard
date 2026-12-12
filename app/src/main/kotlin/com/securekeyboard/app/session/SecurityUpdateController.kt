@@ -2,12 +2,12 @@
 
 package com.securekeyboard.app.session
 
+import com.securekeyboard.coredomain.model.SecurityLevel
+
 import android.content.Context
 import com.securekeyboard.corestorage.DbKeyProvider
 import com.securekeyboard.corestorage.IdentityKeyProvider
 import com.securekeyboard.corestorage.PassphraseEnvelopeCipher
-import com.securekeyboard.corestorage.SecureDatabase
-import com.securekeyboard.corestorage.entities.AppSettingsEntity
 import javax.crypto.Cipher
 
 /**
@@ -20,6 +20,7 @@ import javax.crypto.Cipher
 class SecurityUpdateController(
         private val context: Context,
         private val sessionVault: SessionVault,
+        private val dataAccess: SecureDataAccess,
         private val levelStore: SecurityLevelStore = SecurityLevelStore(context),
         private val dbKeyProvider: DbKeyProvider = DbKeyProvider(),
         private val identityKeyProvider: IdentityKeyProvider = IdentityKeyProvider(),
@@ -54,9 +55,8 @@ class SecurityUpdateController(
         val rawDbKey = dbKeyProvider.unwrap(authenticatedCipher, currentInnerWrapped)
 
         try {
-            val database = SecureDatabase.open(context, rawDbKey)
-            try {
-                val identity = database.identityDao().get() ?: error("No identity found")
+            dataAccess.withRawKey(rawDbKey) {
+                val storedIdentity = identity.get() ?: error("No identity found")
 
                 // Re-wrap DB_KEY's envelope: inner WrappedKeyMaterial is unchanged (same raw
                 // DB_KEY), only its passphrase layer changes.
@@ -66,27 +66,23 @@ class SecurityUpdateController(
                 // gate, doc 4.1), then re-wrap the passphrase layer with the new passphrase.
                 val identityInnerWrapped =
                         com.securekeyboard.corekeystore.WrappedKeyMaterial(
-                                ciphertext = identity.innerCiphertext,
-                                iv = identity.innerIv
+                                ciphertext = storedIdentity.innerCiphertext,
+                                iv = storedIdentity.innerIv
                         )
                 val newIdentityEnvelope = envelopeCipher.wrap(identityInnerWrapped, newPassphrase)
 
-                database.identityDao()
-                        .insert(
-                                identity.copy(
-                                        envelopeCiphertext = newIdentityEnvelope.ciphertext,
-                                        envelopeIv = newIdentityEnvelope.iv,
-                                        envelopeSalt = newIdentityEnvelope.salt
-                                )
+                identity.save(
+                        storedIdentity.withEnvelope(
+                                ciphertext = newIdentityEnvelope.ciphertext,
+                                iv = newIdentityEnvelope.iv,
+                                salt = newIdentityEnvelope.salt
                         )
+                )
 
-                database.appSettingsDao()
-                        .insert(AppSettingsEntity(securityLevel = newLevel.ordinal))
+                settings.setSecurityLevel(newLevel)
 
                 levelStore.writeDbEnvelope(newDbEnvelope)
                 levelStore.writeAppLevel(newLevel)
-            } finally {
-                database.close()
             }
         } finally {
             rawDbKey.fill(0)

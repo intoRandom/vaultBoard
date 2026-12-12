@@ -2,13 +2,12 @@
 
 package com.securekeyboard.app.panel
 
-import com.securekeyboard.corestorage.entities.ContactEntity
+import com.securekeyboard.coredomain.model.Contact
 
+/** Estado del panel cripto tras la autenticación (definitions.md §5.2). */
 sealed class CryptoPanelState {
-
     data class Init(val warning: WarningType) : CryptoPanelState()
-
-    data class Reply(val contact: ContactEntity, val plaintext: String) : CryptoPanelState()
+    data class Reply(val contact: Contact, val plaintext: String) : CryptoPanelState()
 
     enum class WarningType {
         NONE,
