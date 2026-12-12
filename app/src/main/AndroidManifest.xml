@@ -17,15 +17,6 @@
         android:theme="@style/Theme.SecureKeyboard">
 
         <activity
-            android:name=".test.CryptoTestActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".test.StorageTestActivity"
-            android:exported="false">
-        </activity>
-
-        <activity
             android:name=".session.MainActivity"
             android:exported="true">
             <intent-filter>

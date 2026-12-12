@@ -166,9 +166,3 @@ private fun MainScreen(
         }
     }
 }
-
-@Composable
-private fun MainPlaceholderScreen() {
-    // Placeholder for the actual main screen (contacts/settings/about tabs — next steps).
-    Text("Unlocked")
-}

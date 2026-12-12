@@ -35,3 +35,10 @@ Thumbs.db
 
 # Logs de debug locales
 /logs/
+# Salidas de compilación del IDE (copias de fuentes)
+bin/
+
+# Artefactos locales que nunca deben versionarse
+*.db
+*.db-journal
+gradle-*-bin.zip

@@ -427,7 +427,6 @@ fun KeyboardView(
 							onMoveCursor = onMoveCursor
 						)
 					}
-                    PanelDisplay.CRYPTO -> {} // unreachable now — crypto is handled above, not via panelDisplay
                 }
             }
         }

@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/securekeyboard/app/test/StorageTestActivity.kt
+// app/src/debug/kotlin/com/securekeyboard/app/test/StorageTestActivity.kt
 
 package com.securekeyboard.app.test
 

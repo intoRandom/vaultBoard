@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * visually intact. Runs one BiometricPrompt, reports the outcome via BiometricGateChannel, and
  * finishes itself immediately.
  *
- * Null cipher means a plain "device owner" confirmation (CriticalActionGate.authorizeLowOrMedium) —
+ * Null cipher means a plain "device owner" confirmation (Low/Medium critical action) —
  * no CryptoObject, no Keystore operation, just presence check. Non-null cipher means an actual
  * unwrap/unlock gate (entry flow or High-level critical action).
  */

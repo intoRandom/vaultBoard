@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/securekeyboard/app/test/CryptoTestActivity.kt
+// app/src/debug/kotlin/com/securekeyboard/app/test/CryptoTestActivity.kt
 package com.securekeyboard.app.test
 
 import android.os.Bundle
