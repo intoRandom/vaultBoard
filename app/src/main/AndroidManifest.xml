@@ -1,23 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- app/src/main/AndroidManifest.xml -->
+<!-- app/src/main/AndroidManifest.xml — shell. Cada módulo declara sus propios componentes y
+     permisos (core-session: biometría y timeout; feature-ime: el servicio IME; feature-contacts:
+     cámara) y se fusionan aquí. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="true" />
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
-
     <application
-        android:name=".session.SecureKeyboardApplication"
+        android:name=".SecureKeyboardApplication"
         android:allowBackup="false"
         android:label="vaultBoard"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SecureKeyboard">
 
         <activity
-            android:name=".session.MainActivity"
+            android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -25,31 +20,7 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".session.BiometricGateActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Transparent"
-            android:taskAffinity=""
-            android:launchMode="singleInstance"
-            android:excludeFromRecents="true" />
-
-        <service
-            android:name=".ime.SecureInputMethodService"
-            android:label="vaultBoard"
-            android:permission="android.permission.BIND_INPUT_METHOD"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
-        </service>
-
-        <receiver
-            android:name=".session.SessionTimeoutReceiver"
-            android:exported="false" />
-
+        <!-- Comparte QR generados (feature-contacts usa la autoridad ${applicationId}.fileprovider). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

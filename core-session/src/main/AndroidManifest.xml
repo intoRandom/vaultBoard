@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- core-session/src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <application>
+
+        <activity
+            android:name="com.securekeyboard.coresession.auth.BiometricGateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Transparent"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true" />
+
+        <receiver
+            android:name="com.securekeyboard.coresession.vault.SessionTimeoutReceiver"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

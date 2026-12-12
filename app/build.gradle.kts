@@ -1,4 +1,4 @@
-// app/build.gradle.kts
+// app/build.gradle.kts — shell: Application, MainActivity y navegación. Cablea los módulos.
 
 plugins {
     id("securekeyboard.android.application")
@@ -26,34 +26,24 @@ android {
 }
 
 dependencies {
-    implementation(project(":core-crypto"))
     implementation(project(":core-domain"))
-    implementation(project(":core-messaging"))
-    implementation(project(":core-keystore"))
-    implementation(project(":core-format"))
     implementation(project(":core-storage"))
+    implementation(project(":core-session"))
+    implementation(project(":core-ui"))
+
+    implementation(project(":feature-onboarding"))
+    implementation(project(":feature-auth"))
+    implementation(project(":feature-contacts"))
+    implementation(project(":feature-settings"))
+    implementation(project(":feature-ime"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.biometric)
-    implementation(libs.androidx.datastore.preferences)
-    implementation(libs.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.process)
-    implementation(libs.androidx.savedstate.ktx)
 
-    // QR: generación (offline)
-    implementation(libs.zxing.core)
-    // QR: lectura on-device (offline)
-    implementation(libs.mlkit.barcode.scanning)
-    // Cámara
-    implementation(libs.camerax.core)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.view)
-    // Puente Task API de ML Kit -> suspend (.await())
-    implementation(libs.kotlinx.coroutines.play.services)
-
-    testImplementation(libs.junit4)
+    // Solo para las herramientas de prueba manual de src/debug.
+    debugImplementation(project(":core-crypto"))
+    debugImplementation(project(":core-keystore"))
+    debugImplementation(libs.androidx.biometric)
+    debugImplementation(libs.androidx.lifecycle.runtime.ktx)
 }
