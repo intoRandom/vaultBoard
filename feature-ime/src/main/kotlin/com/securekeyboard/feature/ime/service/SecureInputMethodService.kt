@@ -183,6 +183,7 @@ class SecureInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         owners.onStop()
+        clipboardWatcher.stop()
 
         // Doc: don't reset defaults while a crypto auth round-trip (biometric prompt) is in
         // flight — that transient hide/show of the keyboard is not the user closing it.
@@ -197,6 +198,7 @@ class SecureInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        clipboardWatcher.stop()
         owners.onDestroy()
         super.onDestroy()
     }

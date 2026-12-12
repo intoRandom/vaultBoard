@@ -17,7 +17,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 - Contactos: identidad asociada a clave pública + fingerprint verificable. CRUD completo (crear vía handshake, listar, eliminar) con acciones críticas gateadas.
 - Borrado de contacto implementado: `DeleteContactScreen`, gateada con `SecurityAuthBlock(CRITICAL_ACTION)`.
 - Modo pánico: placeholder de UI en Settings (botón deshabilitado), sin lógica implementada.
-- Clipboard propio con historial (memoria + 4 entradas), sin listener persistente del sistema.
+- Clipboard propio con historial (memoria + 4 entradas). El listener del clipboard del sistema solo está activo mientras el teclado está visible (`SystemClipboardWatcher.start/stop`).
 - Sistema de sesión unificado (`SessionVault`) compartido entre Main App y Teclado (IME), con timers de inactividad, invalidación por cambio de host, e invalidación por bloqueo real de pantalla (`ACTION_SCREEN_OFF`).
 - Wizard de configuración inicial: verifica biometría, permite elegir nivel de seguridad (Low/Medium/High), crea identidad y base de datos.
 - Cambio de nivel de seguridad / passphrase unificado en un solo flujo (`SecurityUpdateController`), con UI en `ChangeSecurityScreen`.
@@ -288,6 +288,7 @@ Nada de lo existente cambia salvo esos puntos de registro.
 | Passphrase brute-force         | KDF lenta (Argon2id)                                             | Sin oráculo de verificación                                                                                                                                            |
 | Accesibilidad (panel cripto)   | Sin soporte a `AccessibilityService` de terceros                 | Pendiente, requisito duro antes de dar el panel por completo                                                                                                           |
 | Bloqueo real de pantalla       | BroadcastReceiver de `ACTION_SCREEN_OFF`                         | Invalida sesión independientemente del frontend activo                                                                                                                 |
+| Red                            | Sin permisos `INTERNET`/`ACCESS_NETWORK_STATE`                   | Eliminados del manifest fusionado (`tools:node="remove"`); los agregaba la telemetría de ML Kit |
 | Permiso de cámara              | Solicitado en runtime vía `CameraPermissionGate`                 | Requerido antes de mostrar la vista previa de escaneo QR                                                                                                               |
 
 ## 11. Estado actual del proyecto
@@ -320,9 +321,7 @@ Nada de lo existente cambia salvo esos puntos de registro.
 6. **Revisión de edge cases de invalidación de sesión**: ventana flotante, comportamiento exacto al cambiar entre dos apps de mensajería con el teclado abierto en ambas.
 7. **Panic mode (`core-panic`)** — placeholder puro, sin lógica.
 8. **Confirmación visual/UX de `DeleteContactScreen`** — funcional, sin pulido de diseño final.
-9. **Clipboard propio vs. documento**: `SystemClipboardWatcher` registra un `OnPrimaryClipChangedListener` en cada `onStartInputView` y nunca llama a `stop()`, así que el listener queda activo (y posiblemente duplicado) mientras viva el Service. Contradice "sin listener persistente del sistema" (§2) — decidir si se corrige el código o el documento.
-10. **Separador al insertar**: §3 describe `commitText(mensaje)` + `commitText("\n")`, pero `onEncryptAndSend` solo inserta el mensaje.
-11. **Permisos de red heredados**: ML Kit (`com.google.android.datatransport`) agrega `INTERNET` y `ACCESS_NETWORK_STATE` al manifest fusionado, en una app que se define como offline. Evaluar quitarlos con `tools:node="remove"` y verificar que el escaneo siga funcionando.
+9. **Separador al insertar**: §3 describe `commitText(mensaje)` + `commitText("\n")`, pero `onEncryptAndSend` solo inserta el mensaje.
 
 ## 12. Backlog general (no bloqueante)
 
