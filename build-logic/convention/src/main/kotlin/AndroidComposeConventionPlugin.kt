@@ -11,11 +11,8 @@ import org.gradle.kotlin.dsl.dependencies
  */
 class AndroidComposeConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
-        val android = extensions.getByName("android") as CommonExtension<*, *, *, *, *, *>
-        android.apply {
-            buildFeatures.compose = true
-            composeOptions.kotlinCompilerExtensionVersion = libs.version("composeCompiler")
-        }
+        pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
+        (extensions.getByName("android") as CommonExtension).buildFeatures.compose = true
 
         dependencies {
             val bom = platform(libs.library("compose-bom"))

@@ -8,9 +8,12 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.sessionComponents
@@ -121,25 +124,29 @@ class SecureInputMethodService : InputMethodService() {
 
         composeView.setContent {
             VaultBoardTheme {
-                KeyboardView(
-                        connection = hostConnection,
-                        mode = keyboardModeState,
-                        resetSignal = resetSignalState,
-                        panelDisplay = panelDisplayState,
-                        actions = keyboardActions,
-                        clipboard =
-                                ClipboardPanelData(
-                                        currentValue = clipboardCurrentValueState,
-                                        historyEntries = clipboardHistory.entries,
-                                        onEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD }
-                                ),
-                        overlay =
-                                if (cryptoPanel.isOpen) {
-                                    KeyboardOverlay(cryptoPanel.inputTarget) { CryptoPanelHost(cryptoPanel) }
-                                } else {
-                                    null
-                                }
-                )
+                // targetSdk 35+: la ventana del IME también es edge-to-edge; sin este padding la
+                // última fila queda bajo la barra de navegación.
+                Box(modifier = Modifier.navigationBarsPadding()) {
+                    KeyboardView(
+                            connection = hostConnection,
+                            mode = keyboardModeState,
+                            resetSignal = resetSignalState,
+                            panelDisplay = panelDisplayState,
+                            actions = keyboardActions,
+                            clipboard =
+                                    ClipboardPanelData(
+                                            currentValue = clipboardCurrentValueState,
+                                            historyEntries = clipboardHistory.entries,
+                                            onEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD }
+                                    ),
+                            overlay =
+                                    if (cryptoPanel.isOpen) {
+                                        KeyboardOverlay(cryptoPanel.inputTarget) { CryptoPanelHost(cryptoPanel) }
+                                    } else {
+                                        null
+                                    }
+                    )
+                }
             }
         }
         return composeView

@@ -2,6 +2,7 @@
 package com.vaultboard.feature.contacts.handshake.scan
 
 import android.util.Size
+import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -115,7 +116,7 @@ fun QrCameraPreview(
  * decode to QrCodeReader on the given [scope]. Single-frame decode failures
  * are not reported — the next frame simply retries.
  */
-@ExperimentalGetImage
+@OptIn(ExperimentalGetImage::class)
 private fun handleFrame(
     imageProxy: ImageProxy,
     alreadyEmitted: Boolean,

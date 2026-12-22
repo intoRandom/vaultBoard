@@ -19,17 +19,14 @@ internal fun VersionCatalog.version(alias: String): String =
 internal fun VersionCatalog.library(alias: String) =
     findLibrary(alias).get()
 
-/** SDK y toolchain comunes a todos los módulos Android (app y librerías). */
-internal fun Project.configureAndroidCommon(extension: CommonExtension<*, *, *, *, *, *>) {
+/** SDK y toolchain comunes a todos los módulos Android. AGP 9 trae Kotlin incorporado. */
+internal fun Project.configureAndroidCommon(extension: CommonExtension) {
     extension.apply {
         compileSdk = libs.version("compileSdk").toInt()
-        defaultConfig {
-            minSdk = libs.version("minSdk").toInt()
-        }
-        compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
-        }
+        compileSdkMinor = libs.version("compileSdkMinor").toInt()
+        defaultConfig.minSdk = libs.version("minSdk").toInt()
+        compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+        compileOptions.targetCompatibility = JavaVersion.VERSION_17
     }
     configureKotlinJvmTarget()
 }

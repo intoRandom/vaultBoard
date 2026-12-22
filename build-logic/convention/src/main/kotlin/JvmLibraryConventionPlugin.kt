@@ -22,6 +22,7 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
 
         dependencies {
             add("testImplementation", libs.library("junit5-jupiter"))
+            add("testRuntimeOnly", libs.library("junit-platform-launcher")) // Gradle 9 ya no lo incluye
         }
         tasks.withType<Test>().configureEach { useJUnitPlatform() }
     }

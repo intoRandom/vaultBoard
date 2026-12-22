@@ -5,9 +5,13 @@ package com.vaultboard.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var wizardController: WizardController
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Obligatorio desde targetSdk 35; se activa siempre para igualar el layout en API 31+.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         session = sessionComponents
@@ -124,7 +130,10 @@ private fun MainScreen(
         onDispose {}
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // En Ready, el Scaffold reparte los insets (la barra inferior dibuja bajo la de navegación).
+    val insetsModifier = if (state is MainState.Ready) Modifier else Modifier.safeDrawingPadding()
+
+    Box(modifier = Modifier.fillMaxSize().then(insetsModifier), contentAlignment = Alignment.Center) {
         when (val current = state) {
             is MainState.Loading -> Text("Loading...")
             is MainState.Wizard ->
@@ -158,7 +167,7 @@ private fun MainScreen(
                 Scaffold(
                     bottomBar = { BottomNavBar(destinations, selectedId, onSelected = { selectedId = it }) }
                 ) { padding ->
-                    Box(modifier = Modifier.padding(padding)) {
+                    Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
                         destinations.first { it.id == selectedId }.content()
                     }
                 }
