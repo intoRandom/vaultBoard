@@ -7,6 +7,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class PassphraseEnvelopeCipherTest {
 
@@ -19,7 +20,7 @@ class PassphraseEnvelopeCipherTest {
             )
 
     @Test
-    fun wrap_thenUnwrap_withEmptyPassphrase_roundTrips() {
+    fun wrap_thenUnwrap_withEmptyPassphrase_roundTrips() = runBlocking<Unit> {
         val inner = fakeInner()
         val wrapped = envelope.wrap(inner, passphrase = "")
         val unwrapped = envelope.unwrap(wrapped, passphrase = "")
@@ -29,7 +30,7 @@ class PassphraseEnvelopeCipherTest {
     }
 
     @Test
-    fun wrap_thenUnwrap_withRealPassphrase_roundTrips() {
+    fun wrap_thenUnwrap_withRealPassphrase_roundTrips() = runBlocking<Unit> {
         val inner = fakeInner()
         val wrapped = envelope.wrap(inner, passphrase = "correct horse battery staple")
         val unwrapped = envelope.unwrap(wrapped, passphrase = "correct horse battery staple")
@@ -39,17 +40,17 @@ class PassphraseEnvelopeCipherTest {
     }
 
     @Test
-    fun unwrap_withWrongPassphrase_fails() {
+    fun unwrap_withWrongPassphrase_fails() = runBlocking<Unit> {
         val inner = fakeInner()
         val wrapped = envelope.wrap(inner, passphrase = "correct horse battery staple")
 
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
-            envelope.unwrap(wrapped, passphrase = "wrong passphrase")
+            runBlocking { envelope.unwrap(wrapped, passphrase = "wrong passphrase") }
         }
     }
 
     @Test
-    fun wrap_producesDifferentSaltAndCiphertextEachTime() {
+    fun wrap_producesDifferentSaltAndCiphertextEachTime() = runBlocking<Unit> {
         val inner = fakeInner()
         val first = envelope.wrap(inner, passphrase = "same passphrase")
         val second = envelope.wrap(inner, passphrase = "same passphrase")
@@ -59,12 +60,12 @@ class PassphraseEnvelopeCipherTest {
     }
 
     @Test
-    fun wrap_withEmptyPassphrase_isNotUsableWithRealPassphrase() {
+    fun wrap_withEmptyPassphrase_isNotUsableWithRealPassphrase() = runBlocking<Unit> {
         val inner = fakeInner()
         val wrapped = envelope.wrap(inner, passphrase = "")
 
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
-            envelope.unwrap(wrapped, passphrase = "some passphrase")
+            runBlocking { envelope.unwrap(wrapped, passphrase = "some passphrase") }
         }
     }
 }

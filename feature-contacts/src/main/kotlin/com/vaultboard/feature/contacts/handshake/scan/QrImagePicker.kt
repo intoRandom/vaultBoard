@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
+import com.vaultboard.coresession.coroutines.launchCatching
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Launches the system image picker (e.g. to select a QR screenshot forwarded
@@ -31,11 +33,11 @@ fun rememberQrImagePickerLauncher(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
 
-        scope.launch {
+        scope.launchCatching(onError = { onResult(QrScanResult.Failure("Couldn't read the image")) }) {
             val bitmap = decodeBitmapFromUri(uri, context)
             if (bitmap == null) {
-                onResult(QrScanResult.Failure("No se pudo leer la imagen"))
-                return@launch
+                onResult(QrScanResult.Failure("Couldn't read the image"))
+                return@launchCatching
             }
             onResult(QrCodeReader.decodeFromBitmap(bitmap))
         }
@@ -46,8 +48,8 @@ fun rememberQrImagePickerLauncher(
     }
 }
 
-private fun decodeBitmapFromUri(uri: Uri, context: android.content.Context): Bitmap? {
-    return try {
+private suspend fun decodeBitmapFromUri(uri: Uri, context: android.content.Context): Bitmap? = withContext(Dispatchers.IO) {
+    try {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         ImageDecoder.decodeBitmap(source)
     } catch (e: Exception) {

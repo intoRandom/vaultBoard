@@ -2,14 +2,6 @@
 
 package com.vaultboard.feature.onboarding
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,15 +9,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.auth.BiometricAvailability
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.SecurityLevelSelector
+import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.MenuScreen
+import com.vaultboard.coreui.components.PrimaryButton
 import javax.crypto.Cipher
 
 private sealed class WizardStep {
@@ -44,6 +36,7 @@ fun OnboardingWizardScreen(
     val context = LocalContext.current
     var step by remember { mutableStateOf<WizardStep>(WizardStep.CheckingBiometricAvailability) }
     var selectedLevel by remember { mutableStateOf<SecurityLevel?>(null) }
+    var missingLevel by remember { mutableStateOf(false) }
 
     if (step is WizardStep.CheckingBiometricAvailability) {
         LaunchedEffect(Unit) {
@@ -71,49 +64,24 @@ fun OnboardingWizardScreen(
         is WizardStep.SelectLevel -> {
             MenuScreen(
                     title = "vaultBoard",
+                    description = "Choose how your encrypted messages are protected on this device. You can change it later in Settings.",
                     blocks = listOf(
-                            { Text("Choose your security level:") },
                             {
-                                val levels =
-                                        listOf(
-                                                SecurityLevel.LOW to "Low: biometrics only to unlock.",
-                                                SecurityLevel.MEDIUM to
-                                                        "Medium: biometrics + passphrase once per session.",
-                                                SecurityLevel.HIGH to
-                                                        "High: biometrics + passphrase for every critical action."
-                                        )
-
-                                Column(
-                                        horizontalAlignment = Alignment.Start,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    levels.forEach { (level, description) ->
-                                        Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier =
-                                                        Modifier.selectable(
-                                                                selected = selectedLevel == level,
-                                                                onClick = { selectedLevel = level }
-                                                        )
-                                        ) {
-                                            RadioButton(
-                                                    selected = selectedLevel == level,
-                                                    onClick = { selectedLevel = level }
-                                            )
-                                            Text(description)
-                                        }
-                                    }
-                                }
+                                SecurityLevelSelector(
+                                        selected = selectedLevel,
+                                        onSelected = {
+                                            selectedLevel = it
+                                            missingLevel = false
+                                        },
+                                        error = if (missingLevel) "Choose a security level to continue" else null
+                                )
                             },
                             {
-                                Button(
-                                        onClick = {
-                                            val level = selectedLevel ?: return@Button
-                                            step = WizardStep.SettingUp(level)
-                                        },
-                                        enabled = selectedLevel != null,
-                                        modifier = Modifier.fillMaxWidth()
-                                ) { Text("Continue") }
+                                PrimaryButton("Continue", onClick = {
+                                    val level = selectedLevel
+                                    if (level == null) missingLevel = true
+                                    else step = WizardStep.SettingUp(level)
+                                })
                             }
                     )
             )
@@ -121,6 +89,10 @@ fun OnboardingWizardScreen(
         is WizardStep.SettingUp -> {
             MenuScreen(
                     title = "vaultBoard",
+                    description =
+                            if (current.level == SecurityLevel.LOW) "Confirm your identity to finish the setup."
+                            else "Create the passphrase that protects your data. It can't be recovered if you forget it.",
+                    onBack = { step = WizardStep.SelectLevel },
                     blocks = listOf(
                             {
                                 SecurityAuthBlock(
@@ -149,12 +121,12 @@ fun OnboardingWizardScreen(
             MenuScreen(
                     title = "vaultBoard",
                     blocks = listOf(
-                            { Text(current.message, color = MaterialTheme.colorScheme.error) },
                             {
-                                Button(
-                                        onClick = { step = WizardStep.SelectLevel },
-                                        modifier = Modifier.fillMaxWidth()
-                                ) { Text("Retry") }
+                                ErrorBlock(
+                                        current.message,
+                                        actionLabel = "Retry",
+                                        onAction = { step = WizardStep.SelectLevel }
+                                )
                             }
                     )
             )

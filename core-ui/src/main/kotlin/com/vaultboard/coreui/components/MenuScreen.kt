@@ -26,11 +26,13 @@ import androidx.compose.ui.unit.sp
  * Shared shell for every screen and sub-screen (doc: wizard steps, main menus, sub-menus). No
  * 50/50 split — fixed spacing between header and content, and between individual blocks. Scrolls
  * when content overflows; sizes itself to whatever the parent gives it (a future bottom nav bar
- * reduces available height from the parent, not from here).
+ * reduces available height from the parent, not from here). [description] explains what the screen is
+ * for and what its actions do.
  */
 @Composable
 fun MenuScreen(
     title: String,
+    description: String? = null,
     onBack: (() -> Unit)? = null,
     onDispose: (() -> Unit)? = null,
     blocks: List<@Composable () -> Unit>
@@ -73,6 +75,7 @@ fun MenuScreen(
                                 .padding(horizontal = 24.dp, vertical = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (description != null) DescriptionText(description)
             blocks.forEach { block -> block() }
         }
     }

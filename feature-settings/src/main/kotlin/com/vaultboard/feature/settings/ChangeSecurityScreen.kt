@@ -4,27 +4,23 @@ package com.vaultboard.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.SecurityLevelSelector
+import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
-import kotlinx.coroutines.launch
+import com.vaultboard.coreui.components.PrimaryButton
 
 /** Transient state — cleared on dispose regardless of exit path (doc 4.5). */
 private class ChangeSecurityFlowState {
@@ -57,37 +53,16 @@ fun ChangeSecurityScreen(
 
     MenuScreen(
         title = "Change security level",
+        description = "Choose a level. Keep the current one to change only the passphrase. You will need to unlock again afterwards.",
         onBack = onCancel,
         onDispose = { flowState.clear() },
         blocks = listOf(
             {
                 when (val current = step) {
                     is ChangeSecurityStep.SelectingLevel -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Choose the new security level:")
-
-                            val levels = listOf(
-                                SecurityLevel.LOW to "Low: biometrics only to unlock.",
-                                SecurityLevel.MEDIUM to "Medium: biometrics + passphrase once per session.",
-                                SecurityLevel.HIGH to "High: biometrics + passphrase for every critical action."
-                            )
-
-                            levels.forEach { (level, description) ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.selectable(
-                                        selected = selectedLevel == level,
-                                        onClick = { selectedLevel = level }
-                                    )
-                                ) {
-                                    RadioButton(selected = selectedLevel == level, onClick = { selectedLevel = level })
-                                    Text(description)
-                                }
-                            }
-
-                            Button(onClick = { step = ChangeSecurityStep.Authorizing }) {
-                                Text("Continue")
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            SecurityLevelSelector(selected = selectedLevel, onSelected = { selectedLevel = it })
+                            PrimaryButton("Continue", onClick = { step = ChangeSecurityStep.Authorizing })
                         }
                     }
 
@@ -100,19 +75,17 @@ fun ChangeSecurityScreen(
                             onReady = { result ->
                                 flowState.newPassphrase = result.newPassphrase
                                 step = ChangeSecurityStep.Applying
-                                scope.launch {
-                                    try {
-                                        controller.applyNewSecurity(
-                                            result.authenticatedCipher!!,
-                                            result.currentInnerWrapped!!,
-                                            selectedLevel,
-                                            flowState.newPassphrase ?: ""
-                                        )
-                                        flowState.clear()
-                                        onDone()
-                                    } catch (e: Exception) {
-                                        step = ChangeSecurityStep.Error(e.message ?: "Unknown error")
-                                    }
+                                scope.launchCatching(
+                                    onError = { step = ChangeSecurityStep.Error(it.message ?: "Unknown error") }
+                                ) {
+                                    controller.applyNewSecurity(
+                                        result.authenticatedCipher!!,
+                                        result.currentInnerWrapped!!,
+                                        selectedLevel,
+                                        flowState.newPassphrase ?: ""
+                                    )
+                                    flowState.clear()
+                                    onDone()
                                 }
                             },
                             onError = { message -> step = ChangeSecurityStep.Error(message) },
@@ -121,14 +94,11 @@ fun ChangeSecurityScreen(
                     }
 
                     is ChangeSecurityStep.Applying -> {
-                        Text("Applying changes...")
+                        LoadingBlock("Applying changes...")
                     }
 
                     is ChangeSecurityStep.Error -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(current.message, color = MaterialTheme.colorScheme.error)
-                            Button(onClick = onCancel) { Text("Cancel") }
-                        }
+                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
                     }
                 }
             }

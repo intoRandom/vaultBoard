@@ -4,8 +4,6 @@ package com.vaultboard.feature.contacts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,11 +16,15 @@ import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coreui.components.DestructiveButton
+import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
-import kotlinx.coroutines.launch
+import com.vaultboard.coreui.components.SecondaryButton
 
 /** Transient state for this flow — cleared on dispose regardless of exit path (doc 4.5). */
 private class DeleteContactFlowState {
@@ -79,38 +81,29 @@ fun DeleteContactScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text("This will permanently delete this contact and its encryption state. This cannot be undone.")
                             Text("Contact: ${contact.name}", style = MaterialTheme.typography.titleMedium)
-                            Button(
-                                onClick = {
-                                    step = DeleteContactStep.Deleting
-                                    scope.launch {
-                                        try {
-                                            mainDataController.deleteContact(
-                                                contactId = contact.id,
-                                                freshDbKeyForHigh = flowState.freshDbKey
-                                            )
-                                            flowState.clear()
-                                            onFinished()
-                                        } catch (e: Exception) {
-                                            step = DeleteContactStep.Error(e.message ?: "Unknown error")
-                                        }
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error
-                                )
-                            ) { Text("Delete contact") }
+                            DestructiveButton("Delete contact", onClick = {
+                                step = DeleteContactStep.Deleting
+                                scope.launchCatching(
+                                    onError = { step = DeleteContactStep.Error(it.message ?: "Unknown error") }
+                                ) {
+                                    mainDataController.deleteContact(
+                                        contactId = contact.id,
+                                        freshDbKeyForHigh = flowState.freshDbKey
+                                    )
+                                    flowState.clear()
+                                    onFinished()
+                                }
+                            })
+                            SecondaryButton("Cancel", onClick = onCancel)
                         }
                     }
 
                     is DeleteContactStep.Deleting -> {
-                        Text("Deleting...")
+                        LoadingBlock("Deleting...")
                     }
 
                     is DeleteContactStep.Error -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(current.message, color = MaterialTheme.colorScheme.error)
-                            Button(onClick = onCancel) { Text("Cancel") }
-                        }
+                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
                     }
                 }
             }

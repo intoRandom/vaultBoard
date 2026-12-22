@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,11 +24,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.AppEntryDecision
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.navigation.BottomNavBar
 import com.vaultboard.coreui.navigation.MainDestination
 import com.vaultboard.coreui.theme.VaultBoardTheme
@@ -39,7 +42,6 @@ import com.vaultboard.feature.onboarding.OnboardingWizardScreen
 import com.vaultboard.feature.onboarding.WizardController
 import com.vaultboard.feature.settings.aboutDestination
 import com.vaultboard.feature.settings.settingsDestination
-import kotlinx.coroutines.launch
 
 private sealed class MainState {
     object Loading : MainState()
@@ -103,7 +105,11 @@ private fun MainScreen(
     val scope = rememberCoroutineScope()
     val isSessionActive by sessionVault.isSessionActive.collectAsState()
 
-    suspend fun resolveEntry() {
+    fun showError(e: Exception) {
+        state = MainState.Error(e.message ?: "Unknown error")
+    }
+
+    fun resolveEntry() = scope.launchCatching(onError = ::showError) {
         state = when (val decision = entryController.evaluateEntry()) {
             is AppEntryDecision.NeedsWizard -> MainState.Wizard
             is AppEntryDecision.NeedsPassphrase -> MainState.NeedsPassphraseThenBiometric(decision.level)
@@ -135,19 +141,23 @@ private fun MainScreen(
 
     Box(modifier = Modifier.fillMaxSize().then(insetsModifier), contentAlignment = Alignment.Center) {
         when (val current = state) {
-            is MainState.Loading -> Text("Loading...")
+            is MainState.Loading -> LoadingBlock("Loading...")
             is MainState.Wizard ->
                 OnboardingWizardScreen(
                     onCompleted = { level, passphrase, cipher ->
-                        scope.launch {
+                        state = MainState.Loading
+                        scope.launchCatching(onError = ::showError) {
                             val rawDbKey = wizardController.completeSetup(cipher, passphrase, level)
                             sessionVault.setLevel(level)
                             if (level == SecurityLevel.HIGH) {
                                 // Never cached; use it once here to load initial data, then discard.
-                                entryController.syncLevelAndLoadMainData(mainDataController, rawDbKey)
-                                rawDbKey?.fill(0)
+                                try {
+                                    entryController.syncLevelAndLoadMainData(mainDataController, rawDbKey)
+                                } finally {
+                                    rawDbKey.fill(0)
+                                }
                             } else {
-                                rawDbKey?.let { sessionVault.adoptUnlockedDbKey(it) }
+                                sessionVault.adoptUnlockedDbKey(rawDbKey)
                                 entryController.syncLevelAndLoadMainData(mainDataController, null)
                             }
                             state = MainState.Ready
@@ -172,7 +182,9 @@ private fun MainScreen(
                     }
                 }
             }
-            is MainState.Error -> Text(current.message)
+            is MainState.Error -> Box(modifier = Modifier.padding(24.dp)) {
+                ErrorBlock(current.message, actionLabel = "Retry", onAction = { resolveEntry() })
+            }
         }
     }
 }

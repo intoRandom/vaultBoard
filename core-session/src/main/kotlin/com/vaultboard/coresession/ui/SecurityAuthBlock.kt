@@ -5,9 +5,6 @@ package com.vaultboard.coresession.ui
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,12 +21,20 @@ import com.vaultboard.coresession.auth.BiometricUnlockOutcome
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.auth.PassphraseValidator
 import com.vaultboard.corestorage.DbKeyProvider
+import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PassphraseField
+import com.vaultboard.coreui.components.PrimaryButton
+import com.vaultboard.coreui.components.rememberFieldValidation
+import com.vaultboard.coreui.components.validateAll
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Single, mode-driven auth block reused across setup, security changes, and critical actions (doc:
  * "siempre se muestran todos los bloques que se requiera, sin pasos"). All applicable fields render
- * at once; a single button runs, in order: validate new passphrase (if shown) -> resolve current
+ * at once; a single button validates every visible field and then runs, in order: resolve current
  * envelope (if shown) -> biometric gate (cipher-based if Low/Medium+New or High; simple if
  * Low/Medium critical action) -> onReady with whatever was resolved.
  *
@@ -91,29 +96,27 @@ fun SecurityAuthBlock(
             onExternalCurrentPassphraseChange ?: { internalCurrentPassphrase = it }
     var newPassphrase by remember { mutableStateOf("") }
     var newPassphraseConfirmation by remember { mutableStateOf("") }
-    var errors by remember { mutableStateOf(emptyList<String>()) }
+    // Fallos que no son de un campo (biometría, Keystore); los de campo van bajo cada input.
+    var failure by remember { mutableStateOf<String?>(null) }
+    val currentValidation = rememberFieldValidation(currentPassphrase) {
+        if (it.isEmpty()) "Enter your passphrase" else null
+    }
+    val newValidation = rememberFieldValidation(newPassphrase, PassphraseValidator::validateNew)
+    val confirmationValidation = rememberFieldValidation(newPassphraseConfirmation) {
+        PassphraseValidator.validateConfirmation(newPassphrase, it)
+    }
     var submitting by remember { mutableStateOf(false) }
 
     val autoSubmit = mode == AuthBlockMode.CRITICAL_ACTION && !showCurrent && !showNew
 
-    if (autoSubmit && errors.isEmpty()) {
+    if (autoSubmit && failure == null) {
         LaunchedEffect(Unit) { submitting = true }
     }
 
     if (submitting) {
-        Text("Verifying...")
+        LoadingBlock("Verifying...")
         LaunchedEffect(Unit) {
             try {
-                if (showNew) {
-                    val validationErrors =
-                            PassphraseValidator.validate(newPassphrase, newPassphraseConfirmation)
-                    if (validationErrors.isNotEmpty()) {
-                        errors = validationErrors
-                        submitting = false
-                        return@LaunchedEffect
-                    }
-                }
-
                 val effectiveCurrentPassphrase = if (showCurrent) currentPassphrase else ""
 
                 if (!useCipherBiometric) {
@@ -136,10 +139,13 @@ fun SecurityAuthBlock(
                                         )
                                 )
                         is BiometricUnlockOutcome.Failure -> {
-                            errors = listOf(outcome.message)
+                            failure = outcome.message
                             submitting = false
                         }
-                        is BiometricUnlockOutcome.Cancelled -> onCancelled()
+                        is BiometricUnlockOutcome.Cancelled -> {
+                            submitting = false
+                            onCancelled()
+                        }
                     }
                     return@LaunchedEffect
                 }
@@ -164,8 +170,10 @@ fun SecurityAuthBlock(
                 val dbKeyProvider = DbKeyProvider()
                 val cipher =
                         if (mode == AuthBlockMode.SETUP_NEW) {
-                            dbKeyProvider.ensureFreshWrappingKey()
-                            dbKeyProvider.createEncryptCipher()
+                            withContext(Dispatchers.Default) {
+                                dbKeyProvider.ensureFreshWrappingKey()
+                                dbKeyProvider.createEncryptCipher()
+                            }
                         } else {
                             controller!!.buildDecryptCipher(innerWrapped!!.iv)
                         }
@@ -180,14 +188,16 @@ fun SecurityAuthBlock(
                     is BiometricUnlockOutcome.Success -> {
                         val authenticatedCipher = outcome.authenticatedCipher
                         if (authenticatedCipher == null) {
-                            errors = listOf("No authenticated cipher")
+                            failure = "No authenticated cipher"
                             submitting = false
                         } else {
                             val freshDbKey =
                                     if (mode == AuthBlockMode.CRITICAL_ACTION &&
                                                     innerWrapped != null
                                     ) {
-                                        dbKeyProvider.unwrap(authenticatedCipher, innerWrapped)
+                                        withContext(Dispatchers.Default) {
+                                            dbKeyProvider.unwrap(authenticatedCipher, innerWrapped)
+                                        }
                                     } else {
                                         null
                                     }
@@ -203,46 +213,68 @@ fun SecurityAuthBlock(
                         }
                     }
                     is BiometricUnlockOutcome.Failure -> {
-                        errors = listOf(outcome.message)
+                        failure = outcome.message
                         submitting = false
                     }
-                    is BiometricUnlockOutcome.Cancelled -> onCancelled()
+                    is BiometricUnlockOutcome.Cancelled -> {
+                        // Vuelve al formulario: si el caller se queda en esta pantalla (login), el
+                        // usuario puede reintentar en vez de quedar atrapado en "Verifying...".
+                        submitting = false
+                        onCancelled()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: javax.crypto.AEADBadTagException) {
-                errors = listOf("Incorrect passphrase")
+                if (showCurrent) currentValidation.reject("Incorrect passphrase") else failure = "Incorrect passphrase"
                 submitting = false
             } catch (e: Exception) {
-                errors = listOf(e.message ?: "Unknown error")
+                failure = e.message ?: "Unknown error"
                 submitting = false
             }
         }
         return
     }
 
-    Column(
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-		if (showCurrent) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (showCurrent) {
             PassphraseField(
                     value = currentPassphrase,
                     onValueChange = setCurrentPassphrase,
-                    label = "Current passphrase"
+                    label = if (showNew) "Current passphrase" else "Passphrase",
+                    error = currentValidation.error
             )
         }
         if (showNew) {
-            PassphraseField(value = newPassphrase, onValueChange = { newPassphrase = it })
+            PassphraseField(
+                    value = newPassphrase,
+                    onValueChange = { newPassphrase = it },
+                    label = "New passphrase",
+                    error = newValidation.error,
+                    description = PassphraseValidator.REQUIREMENTS
+            )
             PassphraseField(
                     value = newPassphraseConfirmation,
                     onValueChange = { newPassphraseConfirmation = it },
-                    label = "Confirm passphrase"
+                    label = "Confirm passphrase",
+                    error = confirmationValidation.error
             )
         }
-
-        errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-
-        if (!autoSubmit || errors.isNotEmpty()) {
-            Button(onClick = { submitting = true }) { Text(if (errors.isNotEmpty()) "Retry" else "Continue") }
+        failure?.let { ErrorText(it) }
+        if (!autoSubmit || failure != null) {
+            PrimaryButton(if (failure != null) "Retry" else "Continue", onClick = {
+                val shown = buildList {
+                    if (showCurrent) add(currentValidation)
+                    if (showNew) {
+                        add(newValidation)
+                        add(confirmationValidation)
+                    }
+                }
+                if (validateAll(*shown.toTypedArray())) {
+                    failure = null
+                    submitting = true
+                }
+            })
         }
     }
 }

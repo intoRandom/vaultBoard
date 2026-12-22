@@ -4,6 +4,7 @@ package com.vaultboard.feature.ime.service
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -32,8 +33,11 @@ import com.vaultboard.feature.ime.keyboard.KeyboardMode
 import com.vaultboard.feature.ime.keyboard.KeyboardOverlay
 import com.vaultboard.feature.ime.keyboard.KeyboardView
 import com.vaultboard.feature.ime.keyboard.PanelDisplay
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /**
  * IME: ciclo de vida del teclado y cableado. El estado del panel cripto vive en
@@ -42,7 +46,14 @@ import kotlinx.coroutines.Dispatchers
 class SecureInputMethodService : InputMethodService() {
 
     private val owners = ComposeIMEOwners()
-    private val serviceScope = CoroutineScope(Dispatchers.Main)
+    // Red de seguridad: un fallo no previsto no cierra el teclado ni cancela el resto del trabajo.
+    // Solo se registra el tipo: el mensaje de la excepción podría contener datos del usuario.
+    private val serviceScope =
+            CoroutineScope(
+                    SupervisorJob() +
+                            Dispatchers.Main +
+                            CoroutineExceptionHandler { _, e -> Log.e("vaultBoard", "IME: ${e.javaClass.name}") }
+            )
 
     private val clipboardHistory = ClipboardHistory()
     private var clipboardCurrentValueState by mutableStateOf<String?>(null)
@@ -206,6 +217,7 @@ class SecureInputMethodService : InputMethodService() {
 
     override fun onDestroy() {
         clipboardWatcher.stop()
+        serviceScope.cancel()
         owners.onDestroy()
         super.onDestroy()
     }

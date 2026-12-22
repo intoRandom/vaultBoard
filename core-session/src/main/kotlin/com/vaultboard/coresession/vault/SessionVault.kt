@@ -70,15 +70,26 @@ class SessionVault(private val guard: SessionGuard) {
         if (level == SecurityLevel.HIGH) {
             val key = freshKeyForHighLevel
                 ?: throw IllegalStateException("High level requires a freshly derived key per operation")
-            val result = block(key)
-            guard.resetTimer()
-            return result
+            return withKeyCopy(key, block)
         }
 
         val key = dbKey ?: throw IllegalStateException("Session not unlocked")
-        val result = block(key)
-        guard.resetTimer()
-        return result
+        return withKeyCopy(key, block)
+    }
+
+    /**
+     * El bloque corre en otro hilo: recibe una copia propia para que invalidate() (o el caller en
+     * High) pueda zeroizar el original sin corromper una operación ya en curso.
+     */
+    private suspend fun <T> withKeyCopy(key: ByteArray, block: suspend (ByteArray) -> T): T {
+        val copy = key.copyOf()
+        try {
+            val result = block(copy)
+            guard.resetTimer()
+            return result
+        } finally {
+            copy.fill(0)
+        }
     }
 
     fun <T> withIdentityKey(block: (ByteArray) -> T): T {

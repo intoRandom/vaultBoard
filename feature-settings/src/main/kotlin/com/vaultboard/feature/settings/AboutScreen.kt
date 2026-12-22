@@ -2,11 +2,12 @@
 
 package com.vaultboard.feature.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.vaultboard.coreui.components.MenuScreen
+import com.vaultboard.coreui.components.SecondaryButton
 
 // Placeholders — update these.
 private const val REPO_URL = "https://github.com/yourorg/vaultBoard"
@@ -49,7 +51,7 @@ fun AboutScreen(versionName: String, onBack: (() -> Unit)? = null) {
                                 modifier = Modifier.fillMaxWidth()
                         )
                     },
-                    { Button(onClick = { openInBrowser(context, SUPPORT_URL) }) { Text("Buy me a coffee") } },
+                    { SecondaryButton("Buy me a coffee", onClick = { openInBrowser(context, SUPPORT_URL) }) },
                     { HorizontalDivider() },
                     { Text("Version $versionName") }
             )
@@ -57,5 +59,9 @@ fun AboutScreen(versionName: String, onBack: (() -> Unit)? = null) {
 }
 
 private fun openInBrowser(context: Context, url: String) {
-    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
+    }
 }

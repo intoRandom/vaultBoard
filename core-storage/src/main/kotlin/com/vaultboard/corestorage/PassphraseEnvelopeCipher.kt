@@ -5,6 +5,8 @@ package com.vaultboard.corestorage
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Single passphrase-layer envelope, used for both DB_KEY's WrappedKeyMaterial and identity private
@@ -13,10 +15,14 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Low level: passphrase = "" — KDF still runs (deterministic, no real secret), same code path
  * regardless of level.
+ *
+ * Argon2id tarda cientos de ms: wrap/unwrap son suspend y siempre corren en Dispatchers.Default, así
+ * ningún caller puede bloquear el hilo principal.
  */
 class PassphraseEnvelopeCipher {
 
-    fun wrap(inner: WrappedKeyMaterial, passphrase: String): PassphraseEnvelope {
+    suspend fun wrap(inner: WrappedKeyMaterial, passphrase: String): PassphraseEnvelope =
+            withContext(Dispatchers.Default) {
         val salt = PassphraseKdf.newSalt()
         val derivedKey = PassphraseKdf.deriveKey(passphrase, salt)
 
@@ -24,10 +30,11 @@ class PassphraseEnvelopeCipher {
         cipher.init(Cipher.ENCRYPT_MODE, derivedKey)
 
         val ciphertext = cipher.doFinal(WrappedKeyMaterialCodec.encode(inner))
-        return PassphraseEnvelope(ciphertext = ciphertext, iv = cipher.iv, salt = salt)
+        PassphraseEnvelope(ciphertext = ciphertext, iv = cipher.iv, salt = salt)
     }
 
-    fun unwrap(envelope: PassphraseEnvelope, passphrase: String): WrappedKeyMaterial {
+    suspend fun unwrap(envelope: PassphraseEnvelope, passphrase: String): WrappedKeyMaterial =
+            withContext(Dispatchers.Default) {
         val derivedKey = PassphraseKdf.deriveKey(passphrase, envelope.salt)
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -38,7 +45,7 @@ class PassphraseEnvelopeCipher {
         )
 
         val plaintext = cipher.doFinal(envelope.ciphertext)
-        return WrappedKeyMaterialCodec.decode(plaintext)
+        WrappedKeyMaterialCodec.decode(plaintext)
     }
 
     companion object {

@@ -5,16 +5,28 @@ package com.vaultboard.coresession.data
 import com.vaultboard.coredomain.data.SecureStoreOpener
 import com.vaultboard.coredomain.data.SecureTransaction
 import com.vaultboard.coresession.vault.SessionVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Único punto de acceso a los datos cifrados. Abre la DB dentro de una operación autenticada y
  * la cierra al terminar el bloque; ningún componente retiene repositorios ni conexión fuera de él
- * (definitions.md §4.4 — requisito del nivel High).
+ * (definitions.md §5.4 — requisito del nivel High).
+ *
+ * El bloque corre en Dispatchers.IO: no debe tocar UI ni InputConnection. Las operaciones se
+ * serializan (dos envíos simultáneos no pueden usar el mismo paso del ratchet), así que un bloque
+ * no puede abrir otra transacción. Una vez empezada, la operación termina aunque se cancele el
+ * caller (pantalla cerrada), para no dejar datos a medio escribir.
  */
 class SecureDataAccess(
     private val vault: SessionVault,
     private val opener: SecureStoreOpener
 ) {
+    private val mutex = Mutex()
+
     /**
      * Operación con la DB_KEY de la sesión. Low/Medium: [freshKeyForHigh] = null, usa la key
      * cacheada. High: el caller pasa la key derivada para este flujo y la zeroiza al terminarlo.
@@ -29,5 +41,9 @@ class SecureDataAccess(
      * seguridad). El caller es dueño de la key y la zeroiza.
      */
     suspend fun <T> withRawKey(dbKey: ByteArray, block: suspend SecureTransaction.() -> T): T =
-        opener.open(dbKey).use { session -> session.block() }
+        mutex.withLock {
+            withContext(NonCancellable + Dispatchers.IO) {
+                opener.open(dbKey).use { session -> session.block() }
+            }
+        }
 }

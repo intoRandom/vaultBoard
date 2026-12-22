@@ -4,8 +4,6 @@ package com.vaultboard.feature.ime.cryptopanel
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,13 +15,18 @@ import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
+import com.vaultboard.coreui.components.PrimaryButton
+import com.vaultboard.coreui.components.SecondaryButton
+import com.vaultboard.coreui.components.VaultTextField
+import com.vaultboard.coreui.components.rememberFieldValidation
 
 /** Contenido del panel cripto que el teclado muestra como overlay mientras está abierto. */
 @Composable
 fun CryptoPanelHost(panel: CryptoPanelStateHolder) {
-    val currentLevel = panel.level ?: return
-
     MenuScreen(
             title = "vaultBoard",
             onBack = panel::close,
@@ -31,7 +34,8 @@ fun CryptoPanelHost(panel: CryptoPanelStateHolder) {
                     {
                         when (val uiState = panel.uiState) {
                             is CryptoPanelUiState.Idle -> {
-                                SecurityAuthBlock(
+                                val currentLevel = panel.level
+                                if (currentLevel != null) SecurityAuthBlock(
                                         mode = AuthBlockMode.LOGIN,
                                         currentLevel = currentLevel,
                                         entryController = panel.entryController,
@@ -60,11 +64,10 @@ fun CryptoPanelHost(panel: CryptoPanelStateHolder) {
                                 }
                             }
                             is CryptoPanelUiState.Loading -> {
-                                Text("Cargando...")
+                                LoadingBlock("Cargando...")
                             }
                             is CryptoPanelUiState.Error -> {
-                                Text(uiState.message)
-                                Button(onClick = panel::retry) { Text("Retry") }
+                                ErrorBlock(uiState.message, actionLabel = "Reintentar", onAction = panel::retry)
                             }
                         }
                     }
@@ -82,7 +85,11 @@ private fun ComposeMessageBlock(
 ) {
     var selectedContactId by remember(presetContactId) { mutableStateOf(presetContactId) }
     var expanded by remember { mutableStateOf(false) }
-    val selectedName = contacts.firstOrNull { it.id == selectedContactId }?.name ?: "Select contact"
+    var attempted by remember { mutableStateOf(false) }
+    val messageValidation = rememberFieldValidation(messageValue) {
+        if (it.isBlank()) "Escribe un mensaje" else null
+    }
+    val selectedName = contacts.firstOrNull { it.id == selectedContactId }?.name ?: "Seleccionar contacto"
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when (warning) {
@@ -91,33 +98,35 @@ private fun ComposeMessageBlock(
             CryptoPanelState.WarningType.NONE -> {}
         }
 
-		Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = { if (presetContactId == null) expanded = !expanded }) { Text(selectedName) }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SecondaryButton(selectedName, onClick = { if (presetContactId == null) expanded = !expanded })
             if (expanded && presetContactId == null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    contacts.forEach { contact ->
-                        Button(
-                                onClick = {
-                                    selectedContactId = contact.id
-                                    expanded = false
-                                }
-                        ) { Text(contact.name) }
-                    }
+                contacts.forEach { contact ->
+                    PrimaryButton(contact.name, onClick = {
+                        selectedContactId = contact.id
+                        expanded = false
+                    })
                 }
+            }
+            if (attempted && selectedContactId == null) {
+                ErrorText(if (contacts.isEmpty()) "Agrega un contacto desde la app" else "Selecciona un contacto")
             }
         }
 
-        OutlinedTextField(
+        VaultTextField(
                 value = messageValue,
                 onValueChange = {},
+                label = "Mensaje",
+                error = messageValidation.error,
                 readOnly = true,
-                placeholder = { Text("Mensaje") }
+                singleLine = false
         )
 
-        Button(
-                onClick = { selectedContactId?.let { onEncryptAndSend(it, messageValue) } },
-                enabled = selectedContactId != null && messageValue.isNotBlank()
-        ) { Text("Cifrar y enviar") }
+        PrimaryButton("Cifrar y enviar", onClick = {
+            attempted = true
+            val contactId = selectedContactId
+            if (messageValidation.validate() && contactId != null) onEncryptAndSend(contactId, messageValue)
+        })
     }
 }
 
@@ -130,13 +139,14 @@ private fun ReceivedMessageBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Contacto: ${contact.name}")
-        OutlinedTextField(
+        VaultTextField(
                 value = plaintext,
                 onValueChange = {},
+                label = "Mensaje",
                 readOnly = true,
-                label = { Text("Mensaje") }
+                singleLine = false
         )
-        Button(onClick = { onReply(contact) }) { Text("Responder") }
-        Button(onClick = onExit) { Text("Salir") }
+        PrimaryButton("Responder", onClick = { onReply(contact) })
+        SecondaryButton("Salir", onClick = onExit)
     }
 }

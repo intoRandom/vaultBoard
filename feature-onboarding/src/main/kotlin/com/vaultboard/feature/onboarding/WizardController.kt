@@ -12,6 +12,9 @@ import com.vaultboard.corestorage.DbKeyProvider
 import com.vaultboard.corestorage.IdentityKeyProvider
 import com.vaultboard.corestorage.PassphraseEnvelopeCipher
 import javax.crypto.Cipher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 class WizardController(
         private val context: Context,
@@ -22,12 +25,18 @@ class WizardController(
         private val levelStore: SecurityLevelStore = SecurityLevelStore(context)
 ) {
 
+    /**
+     * Devuelve siempre la DB_KEY en claro: el caller la necesita para la primera carga (en High no
+     * queda cacheada en SessionVault) y es responsable de adoptarla o zeroizarla. No se cancela a
+     * medias: identidad y envelopes deben quedar guardados juntos.
+     */
     suspend fun completeSetup(
             dbKeyEncryptCipher: Cipher,
             passphrase: String,
             level: SecurityLevel
-    ): ByteArray? {
-        val (rawDbKey, dbKeyWrapped) = dbKeyProvider.generateAndWrap(dbKeyEncryptCipher)
+    ): ByteArray = withContext(NonCancellable) {
+        val (rawDbKey, dbKeyWrapped) =
+                withContext(Dispatchers.Default) { dbKeyProvider.generateAndWrap(dbKeyEncryptCipher) }
         val dbEnvelope = envelopeCipher.wrap(dbKeyWrapped, passphrase)
 
         dataAccess.withRawKey(rawDbKey) {
@@ -56,11 +65,6 @@ class WizardController(
             levelStore.writeAppLevel(level)
         }
 
-        return if (level == SecurityLevel.HIGH) {
-            rawDbKey.fill(0)
-            null
-        } else {
-            rawDbKey
-        }
+        rawDbKey
     }
 }

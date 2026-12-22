@@ -129,7 +129,7 @@ Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private 
 
 **Nivel LOW — KDF precalculado [pendiente]**: en LOW la passphrase es `""`. El flujo de desbloqueo no cambia, pero se detecta el nivel y se entrega el resultado de Argon2id(`""`, salt) **precalculado** en vez de derivarlo en cada desbloqueo. Se calcula una vez al crear o cambiar el envelope (wizard / `SecurityUpdateController`) y se guarda junto al envelope. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Elimina el retardo de Argon2 en LOW.
 
-**Ejecución del KDF [pendiente]**: Argon2id (64 MB, 3 iteraciones, paralelismo 4) se ejecuta siempre fuera del hilo principal (`Dispatchers.Default`). Hoy corre en el hilo principal y es la causa verificada de los ANR ("la app no responde").
+**Ejecución del KDF [implementado]**: Argon2id (64 MB, 3 iteraciones, paralelismo 4) se ejecuta siempre fuera del hilo principal (`Dispatchers.Default`): `PassphraseEnvelopeCipher.wrap/unwrap` son `suspend` y cambian de hilo por sí mismas, así que ningún caller puede bloquear la UI. Antes corría en el hilo principal y era la causa verificada de los ANR ("la app no responde").
 
 ### 5.2 Niveles de seguridad (Low/Medium/High)
 
@@ -318,13 +318,16 @@ Opción en Settings, gateada por `SecurityAuthBlock(CRITICAL_ACTION)`. Borra tod
 
 **Base existente [implementado]**:
 
-- **`MenuScreen`**: shell único para pantallas y subpantallas, con título, `blocks` con espaciado fijo, scroll y `onDispose`.
+- **`MenuScreen`**: shell único para pantallas y subpantallas, con título, descripción opcional, `blocks` con espaciado fijo, scroll y `onDispose`.
 - **`SecurityAuthBlock`**: sección 5.5.
-- **`PassphraseField`**: input con máscara y toggle de visibilidad.
+- **Campos** (`Fields.kt`): `VaultTextField` (único input de texto; muestra error o descripción debajo) y `PassphraseField` (máscara y toggle de visibilidad).
+- **Validación** (`FieldValidation.kt`): el botón de acción queda siempre habilitado; al pulsarlo se validan todos los campos y cada error aparece bajo el suyo, actualizado en vivo hasta corregirlo. No se usan botones deshabilitados ni mudos para señalar datos faltantes. Las reglas viven fuera de la UI, con tests (`ContactNameValidator`, `PassphraseValidator`).
+- **Acciones y estados**: `PrimaryButton` / `SecondaryButton` / `DestructiveButton`, `ErrorText` / `ErrorBlock` (siempre con salida), `LoadingBlock`, `EmptyState`, `DescriptionText`.
+- **Listas y selección**: `ItemCard`, `OptionSelector`, `SecurityLevelSelector` (compartido por el wizard y el cambio de seguridad).
 - **`MainDestination` + `BottomNavBar`**: Contacts / Settings / About.
 - **`VaultBoardTheme`**: contraste en modo oscuro, sin `fillMaxSize()` dentro del IME.
 
-**Objetivo [pendiente — fase 2]**: ampliar el sistema de componentes reutilizables para continuidad visual. Cada pantalla incluye descripciones que explican su contenido y sus acciones. Incluye pulir `DeleteContactScreen`, onboarding del IME, verificación de fingerprint, alertas del IDS y modo pánico. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
+**Pendiente [fase 2]**: las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: onboarding del IME, verificación de fingerprint, alertas del IDS y modo pánico. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
 
 ## 14. Archivos cifrados **[a definir — fase 6]**
 
@@ -388,14 +391,14 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | DB_KEY | Keystore (biometría) + `PassphraseEnvelopeCipher` | [implementado] |
 | Identity private key | Keystore (sin auth) + `PassphraseEnvelopeCipher` | [implementado] |
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
-| Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura | [pendiente] — hoy cada transacción corre PBKDF2. Requiere reinstalación limpia |
-| Estabilidad | Trabajo pesado fuera del hilo principal; toda corrutina captura excepciones (`CoroutineExceptionHandler` en el scope del IME); StrictMode en debug | [pendiente] |
+| Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
+| Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
 | Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration` | [pendiente] — obligatorio para la versión pública |
 | Sesión | `SessionVault` único + matriz de invalidación (5.8) | parcial |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM | [implementado]; sincronización robusta [pendiente] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
-| KDF | Argon2id fuera del hilo principal; LOW precalculado | [pendiente] (5.1) |
+| KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [pendiente] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | [pendiente] |
 | Root / instrumentación | IDS con bloqueo y desbloqueo reforzado (11) | [pendiente] |

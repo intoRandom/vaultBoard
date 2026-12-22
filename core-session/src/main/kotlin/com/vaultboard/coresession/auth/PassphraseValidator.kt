@@ -2,22 +2,28 @@
 
 package com.vaultboard.coresession.auth
 
+/** Reglas de una passphrase nueva. Cada función devuelve el mensaje de error, o null si es válida. */
 object PassphraseValidator {
     private const val MIN_LENGTH = 12
 
-    fun validate(passphrase: String, confirmation: String): List<String> {
-        val errors = mutableListOf<String>()
+    const val REQUIREMENTS =
+        "At least $MIN_LENGTH characters, with uppercase, lowercase, a digit and a special character."
 
-        if (passphrase != confirmation) errors.add("Passphrases don't match")
-        if (passphrase.length < MIN_LENGTH) errors.add("Minimum $MIN_LENGTH characters")
-        if (passphrase.none { it.isUpperCase() })
-                errors.add("Requires at least one uppercase letter")
-        if (passphrase.none { it.isLowerCase() })
-                errors.add("Requires at least one lowercase letter")
-        if (passphrase.none { it.isDigit() }) errors.add("Requires at least one digit")
-        if (passphrase.none { !it.isLetterOrDigit() })
-                errors.add("Requires at least one special character")
-
-        return errors
+    fun validateNew(passphrase: String): String? {
+        if (passphrase.isEmpty()) return "Enter a passphrase"
+        val missing = buildList {
+            if (passphrase.length < MIN_LENGTH) add("$MIN_LENGTH characters or more")
+            if (passphrase.none { it.isUpperCase() }) add("an uppercase letter")
+            if (passphrase.none { it.isLowerCase() }) add("a lowercase letter")
+            if (passphrase.none { it.isDigit() }) add("a digit")
+            if (passphrase.all { it.isLetterOrDigit() }) add("a special character")
+        }
+        return if (missing.isEmpty()) null else "Missing: ${missing.joinToString(", ")}"
     }
-} 
+
+    fun validateConfirmation(passphrase: String, confirmation: String): String? = when {
+        confirmation.isEmpty() -> "Repeat the passphrase"
+        confirmation != passphrase -> "Passphrases don't match"
+        else -> null
+    }
+}

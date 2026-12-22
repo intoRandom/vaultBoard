@@ -19,4 +19,5 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.datastore.preferences)
+    testImplementation(libs.junit4)
 }

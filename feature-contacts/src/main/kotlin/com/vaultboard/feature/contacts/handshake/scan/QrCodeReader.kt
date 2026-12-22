@@ -36,18 +36,18 @@ object QrCodeReader {
         val barcodes = try {
             scanner.process(image).await()
         } catch (e: Exception) {
-            return QrScanResult.Failure("No se pudo procesar la imagen")
+            return QrScanResult.Failure("Couldn't process the image")
         }
 
         val raw = barcodes
             .firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
             ?.rawBytes
-            ?: return QrScanResult.Failure("No se detectó un código QR")
+            ?: return QrScanResult.Failure("No QR code found")
 
         return try {
             QrScanResult.Success(QrPayload.decode(raw))
         } catch (e: QrDecodeException) {
-            QrScanResult.Failure("QR inválido o no reconocido")
+            QrScanResult.Failure("This is not a valid vaultBoard code")
         }
     }
 }

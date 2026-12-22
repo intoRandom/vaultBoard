@@ -12,6 +12,8 @@ import com.vaultboard.corestorage.DbKeyProvider
 import com.vaultboard.corestorage.PassphraseEnvelope
 import com.vaultboard.corestorage.PassphraseEnvelopeCipher
 import javax.crypto.Cipher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Single entry-flow sequencer, shared by Main App and IME (doc: identical behavior on first
@@ -53,15 +55,16 @@ class EntryController(
     }
 
     /** Step 2: build the decrypt Cipher for BiometricGateActivity using the IV just recovered. */
-    fun buildDecryptCipher(iv: ByteArray): Cipher = dbKeyProvider.createDecryptCipher(iv)
+    suspend fun buildDecryptCipher(iv: ByteArray): Cipher =
+            withContext(Dispatchers.Default) { dbKeyProvider.createDecryptCipher(iv) }
 
     /** Step 3: called after BiometricGateChannel resolves. Hands off to SessionVault immediately. */
     /** For Low/Medium, adopts and caches the key in SessionVault (as before), returns null — the
      * caller should use SecureDataAccess.transaction(null) afterwards. For High, SessionVault never caches anything;
      * this returns the raw key directly so the caller can use it once (e.g. syncLevelWithDb) and
      * is responsible for zeroizing it when done. */
-    fun completeUnlock(level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial): ByteArray? {
-        val rawDbKey = dbKeyProvider.unwrap(authenticatedCipher, innerWrapped)
+    suspend fun completeUnlock(level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial): ByteArray? {
+        val rawDbKey = withContext(Dispatchers.Default) { dbKeyProvider.unwrap(authenticatedCipher, innerWrapped) }
         sessionVault.setLevel(level)
         return if (level == SecurityLevel.HIGH) {
             rawDbKey

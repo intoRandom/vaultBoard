@@ -100,7 +100,7 @@ fun QrCameraPreview(
                             analysis
                         )
                     } catch (e: Exception) {
-                        onResult(QrScanResult.Failure("No se pudo iniciar la cámara"))
+                        onResult(QrScanResult.Failure("Couldn't start the camera"))
                     }
                 }, ContextCompat.getMainExecutor(ctx))
 
@@ -137,10 +137,12 @@ private fun handleFrame(
     val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
 
     scope.launch {
-        val result = QrCodeReader.decodeFromImageProxyBytes(inputImage)
-        if (result is QrScanResult.Success) {
-            onSuccess(result)
+        // Sin close() CameraX deja de entregar frames.
+        try {
+            val result = QrCodeReader.decodeFromImageProxyBytes(inputImage)
+            if (result is QrScanResult.Success) onSuccess(result)
+        } finally {
+            imageProxy.close()
         }
-        imageProxy.close()
     }
 }

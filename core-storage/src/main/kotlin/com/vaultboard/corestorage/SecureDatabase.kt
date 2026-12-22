@@ -31,9 +31,10 @@ internal abstract class SecureDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "vaultboard.db"
 
-        fun open(context: Context, dbKey: ByteArray): SecureDatabase {
+        /** [rawKey] viene de [SqlCipherRawKey]; debe seguir intacta hasta cerrar la DB. */
+        fun open(context: Context, rawKey: ByteArray): SecureDatabase {
             System.loadLibrary("sqlcipher")
-            val factory = SupportOpenHelperFactory(dbKey)
+            val factory = SupportOpenHelperFactory(rawKey)
 
             return Room.databaseBuilder(context, SecureDatabase::class.java, DB_NAME)
                     .openHelperFactory(factory)

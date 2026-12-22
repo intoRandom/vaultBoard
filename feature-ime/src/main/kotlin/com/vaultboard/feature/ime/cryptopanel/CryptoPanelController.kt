@@ -25,9 +25,9 @@ class CryptoPanelController(
      * Punto de entrada tras el auth: lee clipboard, identifica al remitente y, si lo hay,
      * descifra y persiste el avance del ratchet en la misma sesión de DB (definitions.md §5.4).
      */
-    suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState =
-            dataAccess.transaction(freshDbKeyForHigh) {
-                val clipboardText = clipboard.read() ?: ""
+    suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState {
+            val clipboardText = clipboard.read() ?: ""
+            return dataAccess.transaction(freshDbKeyForHigh) {
                 val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
 
                 when (val match = engine.identify(clipboardText, contacts.getAll(), stateByContact::get)) {
@@ -43,6 +43,7 @@ class CryptoPanelController(
                     }
                 }
             }
+    }
 
     /** Estado A: cifra texto nuevo y lo inserta en el input activo. */
     suspend fun onEncryptAndSend(
@@ -50,15 +51,17 @@ class CryptoPanelController(
             plaintext: String,
             freshDbKeyForHigh: ByteArray? = null
     ) {
-        dataAccess.transaction(freshDbKeyForHigh) {
+        val wireText = dataAccess.transaction(freshDbKeyForHigh) {
             val contact = contacts.getById(contactId) ?: error("Contacto no encontrado: $contactId")
             val state = ratchetStates.getByContactId(contactId)
                     ?: error("Sin estado de ratchet para contacto: $contactId")
 
             val encrypted = engine.encrypt(contact, state, MessageContent.Text(plaintext))
             ratchetStates.save(encrypted.nextState)
-            textInserter.commitText(encrypted.wireText)
+            encrypted.wireText
         }
+        // Fuera de la transacción: InputConnection se usa desde el hilo principal.
+        textInserter.commitText(wireText)
     }
 
     /** Estado B -> Responder: limpia clipboard, UI pasa a Estado A preseteado. */

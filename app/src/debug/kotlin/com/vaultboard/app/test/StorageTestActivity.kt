@@ -66,13 +66,13 @@ class StorageTestActivity : AppCompatActivity() {
         val unlockCorrectButton =
                 Button(this).apply {
                     text = "3. Desbloquear con passphrase correcta (requiere auth de nuevo)"
-                    setOnClickListener { unlockWithPassphrase(testPassphrase) }
+                    setOnClickListener { lifecycleScope.launch { unlockWithPassphrase(testPassphrase) } }
                 }
 
         val unlockWrongButton =
                 Button(this).apply {
                     text = "4. Intentar con passphrase incorrecta (debe fallar SIN pedir auth)"
-                    setOnClickListener { unlockWithPassphrase("wrong passphrase") }
+                    setOnClickListener { lifecycleScope.launch { unlockWithPassphrase("wrong passphrase") } }
                 }
 
         val dbTestButton = 
@@ -145,12 +145,14 @@ class StorageTestActivity : AppCompatActivity() {
             toast("Primero generá la DB_KEY (paso 1)")
             return
         }
-        envelope = dbEnvelope.wrap(inner, testPassphrase)
-        statusText.text = "Estado: envuelta con passphrase OK"
-        toast("Paso 2 OK")
+        lifecycleScope.launch {
+            envelope = dbEnvelope.wrap(inner, testPassphrase)
+            statusText.text = "Estado: envuelta con passphrase OK"
+            toast("Paso 2 OK")
+        }
     }
 
-    private fun unlockWithPassphrase(passphrase: String) {
+    private suspend fun unlockWithPassphrase(passphrase: String) {
         val currentEnvelope = envelope
         if (currentEnvelope == null) {
             toast("Primero envolvé con passphrase (paso 2)")

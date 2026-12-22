@@ -21,7 +21,7 @@ class AuthenticatedStorageAccess(
      * @param passphraseEnvelope the persisted passphrase-layer envelope. Pass "" as [passphrase]
      * for Low level — same code path, no special casing.
      */
-    fun unlockDbKey(
+    suspend fun unlockDbKey(
             authenticatedCipher: Cipher,
             passphraseEnvelope: PassphraseEnvelope,
             passphrase: String

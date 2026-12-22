@@ -18,15 +18,26 @@ class RoomSecureStoreOpener(context: Context) : SecureStoreOpener {
 
     private val appContext = context.applicationContext
 
-    override fun open(dbKey: ByteArray): SecureStoreSession =
-        RoomSecureStoreSession(SecureDatabase.open(appContext, dbKey))
+    override fun open(dbKey: ByteArray): SecureStoreSession {
+        val rawKey = SqlCipherRawKey.encode(dbKey)
+        return RoomSecureStoreSession(SecureDatabase.open(appContext, rawKey), rawKey)
+    }
 }
 
-private class RoomSecureStoreSession(private val database: SecureDatabase) : SecureStoreSession {
+private class RoomSecureStoreSession(
+    private val database: SecureDatabase,
+    private val rawKey: ByteArray
+) : SecureStoreSession {
     override val contacts = RoomContactRepository(database.contactDao())
     override val ratchetStates = RoomRatchetStateRepository(database.ratchetStateDao())
     override val identity = RoomIdentityRepository(database.identityDao())
     override val settings = RoomSettingsRepository(database.appSettingsDao())
 
-    override fun close() = database.close()
+    override fun close() {
+        try {
+            database.close()
+        } finally {
+            rawKey.fill(0)
+        }
+    }
 }

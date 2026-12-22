@@ -11,6 +11,9 @@ import com.vaultboard.corestorage.DbKeyProvider
 import com.vaultboard.corestorage.IdentityKeyProvider
 import com.vaultboard.corestorage.PassphraseEnvelopeCipher
 import javax.crypto.Cipher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Unified flow for changing security level and/or passphrase — the same operation either way (doc:
@@ -30,31 +33,20 @@ class SecurityUpdateController(
 ) {
 
     /**
-     * Step 1 (Medium/High current level only): recover the current DB_KEY WrappedKeyMaterial, same
-     * shape as EntryController.resolveInnerWrapped — needed to build the decrypt Cipher for the
-     * biometric gate that authorizes this whole operation.
-     */
-    suspend fun resolveCurrentInnerWrapped(currentPassphrase: String) =
-            envelopeCipher.unwrap(
-                    levelStore.readDbEnvelope() ?: error("No DB envelope persisted"),
-                    currentPassphrase
-            )
-
-    fun buildDecryptCipher(iv: ByteArray): Cipher = dbKeyProvider.createDecryptCipher(iv)
-
-    /**
-     * Step 2: called after the biometric gate resolves. Unwraps DB_KEY with the authenticated
+     * Called after the biometric gate resolves (SecurityAuthBlock CHANGE_SECURITY). Unwraps DB_KEY with the authenticated
      * cipher (transient, in-memory only — never adopted into SessionVault, this operation doesn't
      * keep the session alive), opens the DB, re-wraps both DB_KEY and identity key envelopes with
-     * the new passphrase, persists the new level, and invalidates the current session.
+     * the new passphrase, persists the new level, and invalidates the current session. Not
+     * cancellable: leaving the screen midway must not leave the two envelopes with different passphrases.
      */
     suspend fun applyNewSecurity(
             authenticatedCipher: Cipher,
             currentInnerWrapped: com.vaultboard.corekeystore.WrappedKeyMaterial,
             newLevel: SecurityLevel,
             newPassphrase: String
-    ) {
-        val rawDbKey = dbKeyProvider.unwrap(authenticatedCipher, currentInnerWrapped)
+    ) = withContext(NonCancellable) {
+        val rawDbKey =
+                withContext(Dispatchers.Default) { dbKeyProvider.unwrap(authenticatedCipher, currentInnerWrapped) }
 
         try {
             dataAccess.withRawKey(rawDbKey) {

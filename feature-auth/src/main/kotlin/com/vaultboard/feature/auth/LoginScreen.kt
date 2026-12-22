@@ -2,9 +2,6 @@
 
 package com.vaultboard.feature.auth
 
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,12 +10,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coresession.vault.SessionVault
+import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.MenuScreen
-import kotlinx.coroutines.launch
 
 private sealed class LoginStep {
     object Authenticating : LoginStep()
@@ -40,6 +38,7 @@ fun LoginScreen(
         is LoginStep.Authenticating -> {
             MenuScreen(
                     title = "vaultBoard",
+                    description = "Unlock to see your contacts and settings.",
                     blocks =
                             listOf({
                                 SecurityAuthBlock(
@@ -52,8 +51,10 @@ fun LoginScreen(
                                             if (cipher == null || innerWrapped == null) {
                                                 step = LoginStep.Error("No authenticated cipher")
                                             } else {
-                                                val freshKey = entryController.completeUnlock(level, cipher, innerWrapped)
-                                                scope.launch {
+                                                scope.launchCatching(
+                                                    onError = { step = LoginStep.Error(it.message ?: "Unknown error") }
+                                                ) {
+                                                    val freshKey = entryController.completeUnlock(level, cipher, innerWrapped)
                                                     try {
                                                         entryController.syncLevelAndLoadMainData(mainDataController, freshKey)
                                                     } finally {
@@ -73,20 +74,13 @@ fun LoginScreen(
         is LoginStep.Error -> {
             MenuScreen(
                     title = "vaultBoard",
-                    blocks =
-                            listOf(
-                                    {
-                                        Text(
-                                                current.message,
-                                                color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    {
-                                        Button(onClick = { step = LoginStep.Authenticating }) {
-                                            Text("Retry")
-                                        }
-                                    }
-                            )
+                    blocks = listOf({
+                        ErrorBlock(
+                                current.message,
+                                actionLabel = "Retry",
+                                onAction = { step = LoginStep.Authenticating }
+                        )
+                    })
             )
         }
     }

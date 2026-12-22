@@ -8,8 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.PrimaryButton
+import com.vaultboard.coreui.components.SecondaryButton
 
 /**
  * Requests CAMERA permission before showing [content]. If denied, shows a retry prompt instead of
@@ -45,11 +46,9 @@ fun CameraPermissionGate(onDenied: () -> Unit, content: @Composable () -> Unit) 
         granted -> content()
         permanentlyDenied -> {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Camera permission is required to scan a QR code.")
-                Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
-                    Text("Grant permission")
-                }
-                Button(onClick = onDenied) { Text("Cancel") }
+                ErrorText("Camera permission is required to scan a QR code.")
+                PrimaryButton("Grant permission", onClick = { launcher.launch(Manifest.permission.CAMERA) })
+                SecondaryButton("Cancel", onClick = onDenied)
             }
         }
         else -> {

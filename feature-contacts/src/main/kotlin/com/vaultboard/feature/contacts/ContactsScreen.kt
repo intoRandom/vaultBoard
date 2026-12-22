@@ -2,36 +2,30 @@
 
 package com.vaultboard.feature.contacts
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
+import com.vaultboard.coreui.components.EmptyState
+import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.MenuScreen
+import com.vaultboard.coreui.components.PrimaryButton
+import com.vaultboard.coreui.components.SecondaryButton
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.create.CreateQrScreen
 import com.vaultboard.feature.contacts.handshake.scan.ScanQrScreen
@@ -86,39 +80,39 @@ fun ContactsScreen(
 
     MenuScreen(
             title = "Contacts",
+            description = "Share an invitation to add a new contact, or scan theirs to finish one already in progress.",
             blocks =
                     listOf(
                             {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                            "Add a new contact by sharing an invitation, or finish one already in progress."
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    PrimaryButton(
+                                            "New contact",
+                                            onClick = { showCreateQr = true },
+                                            modifier = Modifier.weight(1f)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Button(onClick = { showCreateQr = true }) { Text("New contact") }
-                                        Button(onClick = { showScanQr = true }) { Text("Scan QR") }
-                                    }
-
+                                    SecondaryButton(
+                                            "Scan QR",
+                                            onClick = { showScanQr = true },
+                                            modifier = Modifier.weight(1f)
+                                    )
                                 }
                             },
                             {
                                 if (mainData.contacts.isEmpty()) {
-                                    Box(
-                                            modifier =
-                                                    Modifier.fillMaxWidth()
-                                                            .padding(vertical = 32.dp),
-                                            contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                                "No contacts yet.",
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    EmptyState("No contacts yet.")
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         mainData.contacts.forEach { contact ->
-                                            ContactRow(
-                                                    contact = contact,
-                                                    onDelete = { contactToDelete = contact }
+                                            ItemCard(
+                                                    title = contact.name,
+                                                    trailing = {
+                                                        IconButton(onClick = { contactToDelete = contact }) {
+                                                            Icon(
+                                                                    Icons.Filled.Delete,
+                                                                    contentDescription = "Delete ${contact.name}"
+                                                            )
+                                                        }
+                                                    }
                                             )
                                         }
                                     }
@@ -126,24 +120,4 @@ fun ContactsScreen(
                             }
                     )
     )
-}
-
-@Composable
-private fun ContactRow(contact: ContactSummary, onDelete: () -> Unit) {
-    Card(
-            modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(contact.name)
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete contact")
-            }
-        }
-    }
 }

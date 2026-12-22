@@ -2,15 +2,11 @@
 
 package com.vaultboard.feature.contacts.handshake.scan
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,15 +17,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coredomain.validation.ContactNameValidator
 import com.vaultboard.coreformat.QrPayload
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coreui.components.DescriptionText
+import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PassphraseField
+import com.vaultboard.coreui.components.PrimaryButton
+import com.vaultboard.coreui.components.SecondaryButton
+import com.vaultboard.coreui.components.VaultTextField
+import com.vaultboard.coreui.components.rememberFieldValidation
+import com.vaultboard.coreui.components.validateAll
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
+import kotlinx.coroutines.CancellationException
 
 /** Every transient/sensitive value this flow holds — cleared on dispose regardless of exit path. */
 private class ScanQrFlowState {
@@ -43,13 +50,11 @@ private class ScanQrFlowState {
     }
 }
 
-private enum class ScanMode { CAMERA }
-
 private sealed class ScanQrStep {
     object Authorizing : ScanQrStep()
     object EnteringDetails : ScanQrStep()
     object Completing : ScanQrStep()
-    data class RespondingAsSecondary(val localPublicKey: ByteArray, val ratchetMode: Byte, val remoteVersion: Byte) : ScanQrStep()
+    data class RespondingAsSecondary(val responseQr: Bitmap) : ScanQrStep()
     data class Error(val message: String) : ScanQrStep()
 }
 
@@ -75,8 +80,15 @@ fun ScanQrScreen(
     var scannedPayload by remember { mutableStateOf<QrPayload?>(null) }
 
     val needsPassphraseInput = level == SecurityLevel.MEDIUM
-    val nameValid = contactName.trim().length >= 5
-    var nameDuplicate by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+
+    val nameValidation = rememberFieldValidation(contactName) { name ->
+        ContactNameValidator.validate(name, mainDataController.data.value.contacts.map { it.name })
+    }
+    val passphraseValidation = rememberFieldValidation(mediumPassphrase) {
+        if (needsPassphraseInput && it.isEmpty()) "Enter your passphrase" else null
+    }
 
     fun fail(message: String) {
         step = ScanQrStep.Error(message)
@@ -113,25 +125,17 @@ fun ScanQrScreen(
                     }
 
                     is ScanQrStep.EnteringDetails -> {
-                        var scanMode by remember { mutableStateOf<ScanMode?>(null) }
-                        val mainDataSnapshot = mainDataController.data.value
-
-                        fun validateNow(): Boolean {
-                            nameDuplicate = mainDataSnapshot.contacts.any {
-                                it.name.equals(contactName.trim(), ignoreCase = true)
-                            }
-                            return nameValid && !nameDuplicate &&
-                                (!needsPassphraseInput || mediumPassphrase.isNotEmpty())
+                        fun startScan(open: () -> Unit) {
+                            scanError = null
+                            if (validateAll(nameValidation, passphraseValidation)) open()
                         }
 
                         fun handleResult(result: QrScanResult) {
+                            scanning = false
                             when (result) {
-                                is QrScanResult.Failure -> fail(result.reason)
+                                is QrScanResult.Failure -> scanError = result.reason
                                 is QrScanResult.Success -> {
                                     scannedPayload = result.payload
-                                    if (needsPassphraseInput) {
-                                        flowState.passphrase = mediumPassphrase
-                                    }
                                     step = ScanQrStep.Completing
                                 }
                             }
@@ -139,40 +143,50 @@ fun ScanQrScreen(
 
                         val pickImage = rememberQrImagePickerLauncher(onResult = ::handleResult)
 
-                        if (scanMode == ScanMode.CAMERA) {
-                            CameraPermissionGate(onDenied = { scanMode = null }) {
+                        if (scanning) {
+                            CameraPermissionGate(onDenied = { scanning = false }) {
                                 QrCameraPreview(onResult = ::handleResult)
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text("Enter the contact's name, then scan their code.")
+                                DescriptionText("Enter the contact's name, then scan their code.")
 
-                                TextField(
+                                VaultTextField(
                                     value = contactName,
                                     onValueChange = { contactName = it },
-                                    label = { Text("Contact name") },
-                                    modifier = Modifier.fillMaxWidth()
+                                    label = "Contact name",
+                                    error = nameValidation.error
                                 )
-                                if (contactName.isNotEmpty() && !nameValid) {
-                                    Text("Minimum 5 characters", color = MaterialTheme.colorScheme.error)
-                                }
-                                if (nameDuplicate) {
-                                    Text("A contact with this name already exists", color = MaterialTheme.colorScheme.error)
-                                }
 
                                 if (needsPassphraseInput) {
                                     PassphraseField(
                                         value = mediumPassphrase,
-                                        onValueChange = { mediumPassphrase = it }
+                                        onValueChange = { mediumPassphrase = it },
+                                        error = passphraseValidation.error,
+                                        description = "Needed to use your identity key."
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Button(onClick = { if (validateNow()) scanMode = ScanMode.CAMERA }) {
-                                        Text("Open camera")
-                                    }
-                                    Button(onClick = { if (validateNow()) pickImage() }) {
-                                        Text("Choose from gallery")
+                                scanError?.let { ErrorText(it) }
+
+                                if (scannedPayload != null) {
+                                    // Se volvió aquí a corregir un dato: el código ya leído sigue siendo válido.
+                                    DescriptionText("The code was already scanned.")
+                                    PrimaryButton("Continue", onClick = {
+                                        startScan { step = ScanQrStep.Completing }
+                                    })
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        PrimaryButton(
+                                            "Open camera",
+                                            onClick = { startScan { scanning = true } },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        SecondaryButton(
+                                            "From gallery",
+                                            onClick = { startScan(pickImage) },
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
                                 }
                             }
@@ -180,7 +194,7 @@ fun ScanQrScreen(
                     }
 
                     is ScanQrStep.Completing -> {
-                        Text("Completing...")
+                        LoadingBlock("Completing...")
                         val payload = scannedPayload
                         LaunchedEffect(Unit) {
                             if (payload == null) {
@@ -202,18 +216,29 @@ fun ScanQrScreen(
 
                                 if (payload is QrPayload.Init) {
                                     // Doc: scanning an INIT completes the contact AND replies with my
-                                    // own RESPONSE, carrying over the same version/ratchetMode.
+                                    // own RESPONSE, carrying over the same version.
                                     step = ScanQrStep.RespondingAsSecondary(
-                                        localPublicKey = localPublicKey,
-                                        ratchetMode = payload.ratchetMode,
-                                        remoteVersion = payload.version
+                                        QrCodeGenerator.generateBitmap(
+                                            QrPayload.Response(
+                                                version = payload.version,
+                                                publicKey = localPublicKey
+                                            )
+                                        )
                                     )
                                 } else {
                                     flowState.clear()
                                     onFinished()
                                 }
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: javax.crypto.AEADBadTagException) {
-                                fail("Incorrect passphrase")
+                                if (needsPassphraseInput) {
+                                    // Vuelve al formulario sin perder el nombre ni el código leído.
+                                    passphraseValidation.reject("Incorrect passphrase")
+                                    step = ScanQrStep.EnteringDetails
+                                } else {
+                                    fail("Couldn't unlock your identity key")
+                                }
                             } catch (e: Exception) {
                                 fail(e.message ?: "Unknown error")
                             }
@@ -221,32 +246,21 @@ fun ScanQrScreen(
                     }
 
                     is ScanQrStep.RespondingAsSecondary -> {
-                        val bitmap = remember(current.localPublicKey) {
-                            QrCodeGenerator.generateBitmap(
-                                QrPayload.Response(
-                                    version = current.remoteVersion,
-                                    publicKey = current.localPublicKey
-                                )
-                            )
-                        }
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Image(
-                                bitmap = bitmap.asImageBitmap(),
+                                bitmap = current.responseQr.asImageBitmap(),
                                 contentDescription = "Response QR code"
                             )
-                            Text("Contact added. Show this code back to complete their side too.")
-                            Button(onClick = {
+                            DescriptionText("Contact added. Show this code back to complete their side too.")
+                            PrimaryButton("Done", onClick = {
                                 flowState.clear()
                                 onFinished()
-                            }) { Text("Done") }
+                            })
                         }
                     }
 
                     is ScanQrStep.Error -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(current.message, color = MaterialTheme.colorScheme.error)
-                            Button(onClick = onCancel) { Text("Cancel") }
-                        }
+                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
                     }
                 }
             }

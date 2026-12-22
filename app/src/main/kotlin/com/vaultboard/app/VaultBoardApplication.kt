@@ -3,6 +3,7 @@
 package com.vaultboard.app
 
 import android.app.Application
+import android.os.StrictMode
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.SessionComponentsOwner
 import com.vaultboard.corestorage.RoomSecureStoreOpener
@@ -19,6 +20,19 @@ class VaultBoardApplication : Application(), SessionComponentsOwner {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DEBUG) enableStrictMode()
         sessionComponents.registerScreenOffInvalidation()
+    }
+
+    /** Solo debug: avisa en logcat (tag StrictMode) de E/S en el hilo principal y recursos sin cerrar. */
+    private fun enableStrictMode() {
+        StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedSqlLiteObjects()
+                .penaltyLog()
+                .build()
+        )
     }
 }
