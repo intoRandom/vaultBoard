@@ -5,6 +5,7 @@ package com.vaultboard.corestorage
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,8 +14,9 @@ import kotlinx.coroutines.withContext
  * key's WrappedKeyMaterial (doc: both require the same second factor). No behavioral difference
  * between the two use cases, so one type instead of two near-identical classes.
  *
- * Low level: passphrase = "" — KDF still runs (deterministic, no real secret), same code path
- * regardless of level.
+ * Low level: passphrase = "". Its derived key is no secret (anyone can compute it from the salt), so
+ * it is computed once in wrap and kept in [PassphraseEnvelope.emptyPassphraseKey]: unlocking skips
+ * Argon2id. With a real passphrase nothing derived from it is ever kept.
  *
  * Argon2id tarda cientos de ms: wrap/unwrap son suspend y siempre corren en Dispatchers.Default, así
  * ningún caller puede bloquear el hilo principal.
@@ -30,12 +32,20 @@ class PassphraseEnvelopeCipher {
         cipher.init(Cipher.ENCRYPT_MODE, derivedKey)
 
         val ciphertext = cipher.doFinal(WrappedKeyMaterialCodec.encode(inner))
-        PassphraseEnvelope(ciphertext = ciphertext, iv = cipher.iv, salt = salt)
+        PassphraseEnvelope(
+                ciphertext = ciphertext,
+                iv = cipher.iv,
+                salt = salt,
+                emptyPassphraseKey = if (passphrase.isEmpty()) derivedKey.encoded else null
+        )
     }
 
     suspend fun unwrap(envelope: PassphraseEnvelope, passphrase: String): WrappedKeyMaterial =
             withContext(Dispatchers.Default) {
-        val derivedKey = PassphraseKdf.deriveKey(passphrase, envelope.salt)
+        val precomputed = envelope.emptyPassphraseKey.takeIf { passphrase.isEmpty() }
+        val derivedKey =
+                if (precomputed != null) SecretKeySpec(precomputed, "AES")
+                else PassphraseKdf.deriveKey(passphrase, envelope.salt)
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(
@@ -48,10 +58,22 @@ class PassphraseEnvelopeCipher {
         WrappedKeyMaterialCodec.decode(plaintext)
     }
 
+    /** Completa un envelope de Low guardado antes de que existiera la key precalculada. */
+    suspend fun precomputeEmptyPassphraseKey(envelope: PassphraseEnvelope): PassphraseEnvelope =
+            withContext(Dispatchers.Default) {
+        envelope.copy(emptyPassphraseKey = PassphraseKdf.deriveKey("", envelope.salt).encoded)
+    }
+
     companion object {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_LENGTH_BITS = 128
     }
 }
 
-data class PassphraseEnvelope(val ciphertext: ByteArray, val iv: ByteArray, val salt: ByteArray)
+data class PassphraseEnvelope(
+        val ciphertext: ByteArray,
+        val iv: ByteArray,
+        val salt: ByteArray,
+        /** Argon2id("", salt), solo en Low. Null si el envelope usa una passphrase real. */
+        val emptyPassphraseKey: ByteArray? = null
+)

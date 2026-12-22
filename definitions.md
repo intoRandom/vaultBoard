@@ -128,7 +128,7 @@ SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 
 Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private key, una vez dentro de la DB, solo requiere passphrase.
 
-**Nivel LOW — KDF precalculado [pendiente]**: en LOW la passphrase es `""`. El flujo de desbloqueo no cambia, pero se detecta el nivel y se entrega el resultado de Argon2id(`""`, salt) **precalculado** en vez de derivarlo en cada desbloqueo. Se calcula una vez al crear o cambiar el envelope (wizard / `SecurityUpdateController`) y se guarda junto al envelope. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Elimina el retardo de Argon2 en LOW.
+**Nivel LOW — KDF precalculado [implementado]**: en LOW la passphrase es `""`. El resultado de Argon2id(`""`, salt) se calcula una vez al crear o cambiar el envelope (wizard / `SecurityUpdateController`) y se guarda junto al envelope de DB_KEY (`emptyPassphraseKey`), así que desbloquear no ejecuta Argon2. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Un envelope LOW anterior se completa solo en su primer desbloqueo. El envelope de la identity key no lo guarda: solo se abre al agregar un contacto, que ya muestra un estado de carga.
 
 **Ejecución del KDF [implementado]**: Argon2id (64 MB, 3 iteraciones, paralelismo 4) se ejecuta siempre fuera del hilo principal (`Dispatchers.Default`): `PassphraseEnvelopeCipher.wrap/unwrap` son `suspend` y cambian de hilo por sí mismas, así que ningún caller puede bloquear la UI. Antes corría en el hilo principal y era la causa verificada de los ANR ("la app no responde").
 
@@ -163,11 +163,11 @@ class SessionVault(private val guard: SessionGuard) {
 - **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
 - **High**: `SessionVault` nunca cachea nada; `isSessionActive` nunca queda `true`. El caller deriva la key una vez por flujo completo y la zeroiza al terminar.
 - **High en el panel cripto [implementado]**: el panel abierto se trata como un único flujo. `CryptoPanelViewModel` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrarse. Como en High `isSessionActive` nunca cambia, `SessionVault.invalidations` emite un aviso en cada `invalidate()` y el panel se cierra al recibirlo.
-- `adoptUnlockedDbKey` debe zeroizar cualquier key previa antes de reemplazarla. **[pendiente]** — hoy la sobrescribe sin zeroizar.
+- `adoptUnlockedDbKey` zeroiza la key previa antes de reemplazarla **[implementado]**.
 - Ningún consumidor toca la DB directamente: todos pasan por `SecureDataAccess.transaction(freshKeyForHigh) { … }` (`core-session`), que abre la DB, expone los repositorios de `core-domain` dentro del bloque y la cierra al terminar. Los flujos con DB_KEY propia fuera de la sesión (wizard, cambio de seguridad) usan `withRawKey(dbKey) { … }`. Nunca se mantiene una conexión ni repositorios como estado entre llamadas.
 - Entidades Room, DAOs y `SecureDatabase` son `internal` a `core-storage`; su única puerta pública es `RoomSecureStoreOpener`.
 - `SessionComponents` (`core-session`) agrupa `SessionGuard`, `SessionVault`, `SecureDataAccess` y `MainDataController`, una instancia por proceso, expuesta vía `context.sessionComponents`.
-- **Estado de UI vs sesión [pendiente]**: el estado de navegación de entrada de la Main App vive en un `ViewModel` (sobrevive a cambios de configuración), y `EntryController.evaluateEntry()` respeta una sesión activa en lugar de volver siempre al login. En High, una recreación por cambio de configuración no re-autentica y conserva los datos ya mostrados.
+- **Estado de UI vs sesión [implementado]**: los cambios de configuración no recrean la actividad (5.8). Si aun así se recrea, la entrada respeta una sesión activa en Low/Medium; en High vuelve a autenticar.
 
 ### 5.5 `SecurityAuthBlock` — bloque de autenticación unificado
 
@@ -177,10 +177,10 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 - **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)`.
 
-### 5.6 Flujo de biometría **[pendiente]**
+### 5.6 Flujo de biometría **[implementado]**
 
-- En LOW se elimina la pantalla intermedia con el botón "Continuar": la biometría se abre directamente (posible gracias al KDF precalculado).
-- En Medium/High, tras ingresar la passphrase, el botón muestra un estado de carga mientras corre Argon2 (fuera del hilo principal) y luego abre el prompt biométrico. Ninguna espera ocurre sin feedback visual.
+- En LOW no hay pantalla intermedia: la biometría se abre directamente al entrar en la Main App o el panel. Si se cancela, queda un botón para reintentar; no se vuelve a abrir sola. Tras apagar la pantalla, espera a que el usuario vuelva.
+- En Medium/High, tras ingresar la passphrase, el formulario muestra un estado de carga mientras corre Argon2 (fuera del hilo principal) y luego abre el prompt biométrico. Ninguna espera ocurre sin feedback visual.
 
 ### 5.7 `SessionGuard` — timers de inactividad
 
@@ -419,7 +419,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Mensajería | X25519 + ratchet simétrico + AES-GCM | [implementado]; sincronización robusta [pendiente] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
-| KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [pendiente] |
+| KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | [pendiente] |
 | Root / instrumentación | IDS con bloqueo y desbloqueo reforzado (11) | [pendiente] |
@@ -448,7 +448,7 @@ Cada fase se detalla y se acuerda antes de escribir código.
 1. **Toolchain y SDK** (commit aislado) — **[hecho; validado en Android 12, falta Android 16/17]**: Gradle 9.9, AGP 9.5 y Kotlin 2.5 (plugin de compilador de Compose), `minSdk 31`, `targetSdk`/`compileSdk` a la última estable, edge-to-edge, eliminar `WRITE_EXTERNAL_STORAGE`.
 2. **Estabilidad** — **[hecho]**: KDF y apertura de DB fuera del hilo principal, captura de excepciones en todas las corrutinas, StrictMode en debug, SQLCipher con key raw (reinstalación limpia).
 3. **Sesión** — **[hecho]**: regla de ciclo de vida compartida por la Main App y el panel (5.8), entrada que respeta la sesión activa e invalidación al ir a segundo plano, con excepción para flujos externos.
-4. **Auth**: KDF de LOW precalculado, biometría directa en LOW y loading en Medium/High.
+4. **Auth** — **[hecho]**: KDF de LOW precalculado, biometría directa en LOW y loading en Medium/High (5.1, 5.6).
 5. **Teclado obligatorio** — **[hecho; sustituye al teclado interno]** (6.2).
 6. **`FLAG_SECURE`** en `MainActivity`, `BiometricGateActivity` y la ventana del IME (el panel ya lo tiene), y miniatura de Recientes sin contenido (sección 10).
 7. **Ratchet**: ventana de 50, claves saltadas (100), tags consumidos (50), estado "mensaje ya leído" en el panel.

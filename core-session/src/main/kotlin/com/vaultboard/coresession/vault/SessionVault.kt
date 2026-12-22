@@ -58,6 +58,7 @@ class SessionVault(private val guard: SessionGuard) {
             rawDbKey.fill(0)
             return
         }
+        dbKey?.fill(0)
         dbKey = rawDbKey
         _isSessionActive.value = true
         guard.resetTimer()
@@ -67,6 +68,7 @@ class SessionVault(private val guard: SessionGuard) {
      * Identity private key follows its own rule (doc 4.1): passphrase-gated, never biometric-only.
      */
     fun adoptUnlockedIdentityKey(rawIdentityKey: ByteArray) {
+        identityKey?.fill(0)
         identityKey = rawIdentityKey
     }
 

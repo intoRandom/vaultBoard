@@ -3,11 +3,12 @@
 package com.vaultboard.corestorage
 
 import com.vaultboard.corekeystore.WrappedKeyMaterial
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import kotlinx.coroutines.runBlocking
 
 class PassphraseEnvelopeCipherTest {
 
@@ -67,5 +68,27 @@ class PassphraseEnvelopeCipherTest {
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
             runBlocking { envelope.unwrap(wrapped, passphrase = "some passphrase") }
         }
+    }
+
+    @Test
+    fun emptyPassphrase_storesKeyAndUnwrapsWithoutDerivingAgain() = runBlocking<Unit> {
+        val inner = fakeInner()
+        val wrapped = envelope.wrap(inner, passphrase = "")
+
+        // Con otro salt, volver a derivar fallaría: solo puede funcionar con la key guardada.
+        val unwrapped = envelope.unwrap(wrapped.copy(salt = ByteArray(16)), passphrase = "")
+        assertArrayEquals(inner.ciphertext, unwrapped.ciphertext)
+    }
+
+    @Test
+    fun realPassphrase_neverKeepsDerivedKey() = runBlocking<Unit> {
+        assertNull(envelope.wrap(fakeInner(), passphrase = "correct horse battery staple").emptyPassphraseKey)
+    }
+
+    @Test
+    fun precompute_completesOldLowEnvelope() = runBlocking<Unit> {
+        val wrapped = envelope.wrap(fakeInner(), passphrase = "")
+        val completed = envelope.precomputeEmptyPassphraseKey(wrapped.copy(emptyPassphraseKey = null))
+        assertArrayEquals(wrapped.emptyPassphraseKey, completed.emptyPassphraseKey)
     }
 }

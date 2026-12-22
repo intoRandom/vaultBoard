@@ -37,6 +37,7 @@ import com.vaultboard.coreui.components.validateAll
 import javax.crypto.Cipher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -113,7 +114,11 @@ fun SecurityAuthBlock(
     val confirmationValidation = rememberFieldValidation(newPassphraseConfirmation) {
         resources.confirmationError(newPassphrase, it)
     }
-    var submitting by remember { mutableStateOf(false) }
+    // Sin campos que llenar, la biometría se abre directamente. Cambiar la seguridad es la excepción:
+    // antes hay que elegir el nivel.
+    val autoSubmit = !showCurrent && !showNew &&
+            (mode == AuthBlockMode.LOGIN || mode == AuthBlockMode.CRITICAL_ACTION)
+    var submitting by remember { mutableStateOf(autoSubmit) }
     val currentOnProcessing by rememberUpdatedState(onProcessing)
     DisposableEffect(submitting) {
         currentOnProcessing(submitting)
@@ -122,20 +127,18 @@ fun SecurityAuthBlock(
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    /** Si el usuario salió mientras se derivaba la key, el prompt no debe aparecer sobre otra app. */
+    /**
+     * El prompt no debe aparecer sobre otra app: si el usuario salió mientras se derivaba la key, se
+     * cancela; si iba a abrirse solo (p. ej. el login tras apagar la pantalla), espera a que vuelva.
+     */
     suspend fun requestBiometrics(cipher: Cipher?): BiometricUnlockOutcome {
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockOutcome.Cancelled
+        if (autoSubmit) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockOutcome.Cancelled
         val result = BiometricGateChannel.request(cipher)
         context.startActivity(
                 Intent(context, BiometricGateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         return result.await()
-    }
-
-    val autoSubmit = mode == AuthBlockMode.CRITICAL_ACTION && !showCurrent && !showNew
-
-    if (autoSubmit && failure == null) {
-        LaunchedEffect(Unit) { submitting = true }
     }
 
     if (submitting) {
@@ -276,21 +279,19 @@ fun SecurityAuthBlock(
             )
         }
         failure?.let { ErrorText(it) }
-        if (!autoSubmit || failure != null) {
-            PrimaryButton(stringResource(if (failure != null) R.string.action_retry else R.string.action_continue), onClick = {
-                val shown = buildList {
-                    if (showCurrent) add(currentValidation)
-                    if (showNew) {
-                        add(newValidation)
-                        add(confirmationValidation)
-                    }
+        PrimaryButton(stringResource(if (failure != null) R.string.action_retry else R.string.action_continue), onClick = {
+            val shown = buildList {
+                if (showCurrent) add(currentValidation)
+                if (showNew) {
+                    add(newValidation)
+                    add(confirmationValidation)
                 }
-                val screenReady = beforeSubmit()
-                if (validateAll(*shown.toTypedArray()) && screenReady) {
-                    failure = null
-                    submitting = true
-                }
-            })
-        }
+            }
+            val screenReady = beforeSubmit()
+            if (validateAll(*shown.toTypedArray()) && screenReady) {
+                failure = null
+                submitting = true
+            }
+        })
     }
 }

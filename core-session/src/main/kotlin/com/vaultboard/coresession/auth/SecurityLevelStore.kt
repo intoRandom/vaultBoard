@@ -30,6 +30,7 @@ class SecurityLevelStore(private val context: Context) {
     private val envelopeCiphertextKey = stringPreferencesKey("db_envelope_ciphertext")
     private val envelopeIvKey = stringPreferencesKey("db_envelope_iv")
     private val envelopeSaltKey = stringPreferencesKey("db_envelope_salt")
+    private val envelopeEmptyKey = stringPreferencesKey("db_envelope_empty_passphrase_key")
 
     suspend fun readAppLevel(): SecurityLevel? {
         val stored = context.securityLevelDataStore.data.firstOrNull()?.get(levelKey) ?: return null
@@ -48,7 +49,8 @@ class SecurityLevelStore(private val context: Context) {
         return PassphraseEnvelope(
                 ciphertext = Base64.decode(ciphertext, Base64.NO_WRAP),
                 iv = Base64.decode(iv, Base64.NO_WRAP),
-                salt = Base64.decode(salt, Base64.NO_WRAP)
+                salt = Base64.decode(salt, Base64.NO_WRAP),
+                emptyPassphraseKey = prefs[envelopeEmptyKey]?.let { Base64.decode(it, Base64.NO_WRAP) }
         )
     }
 
@@ -58,6 +60,10 @@ class SecurityLevelStore(private val context: Context) {
                     Base64.encodeToString(envelope.ciphertext, Base64.NO_WRAP)
             prefs[envelopeIvKey] = Base64.encodeToString(envelope.iv, Base64.NO_WRAP)
             prefs[envelopeSaltKey] = Base64.encodeToString(envelope.salt, Base64.NO_WRAP)
+            // Al pasar a Medium/High se descarta la de Low.
+            val emptyKey = envelope.emptyPassphraseKey
+            if (emptyKey != null) prefs[envelopeEmptyKey] = Base64.encodeToString(emptyKey, Base64.NO_WRAP)
+            else prefs.remove(envelopeEmptyKey)
         }
     }
 }

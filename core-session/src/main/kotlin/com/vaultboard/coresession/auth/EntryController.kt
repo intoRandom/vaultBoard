@@ -49,9 +49,14 @@ class EntryController(
 
     /** Step 1 (Medium/High) or the Low no-op ("" passphrase): recover the inner WrappedKeyMaterial. */
     suspend fun resolveInnerWrapped(passphrase: String): WrappedKeyMaterial {
-        val envelope: PassphraseEnvelope =
+        val stored: PassphraseEnvelope =
                 levelStore.readDbEnvelope() ?: error("No DB envelope persisted")
-        return envelopeCipher.unwrap(envelope, passphrase)
+        if (passphrase.isNotEmpty() || stored.emptyPassphraseKey != null) {
+            return envelopeCipher.unwrap(stored, passphrase)
+        }
+        // Low creado con una versión anterior: se deriva por última vez y se guarda si funcionó.
+        val completed = envelopeCipher.precomputeEmptyPassphraseKey(stored)
+        return envelopeCipher.unwrap(completed, passphrase).also { levelStore.writeDbEnvelope(completed) }
     }
 
     /** Step 2: build the decrypt Cipher for BiometricGateActivity using the IV just recovered. */
