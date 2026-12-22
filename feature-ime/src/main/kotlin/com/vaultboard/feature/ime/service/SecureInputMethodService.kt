@@ -4,6 +4,7 @@ package com.vaultboard.feature.ime.service
 
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -11,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,29 +21,30 @@ import androidx.compose.ui.platform.ComposeView
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coreui.theme.VaultBoardTheme
+import com.vaultboard.feature.cryptopanel.CryptoPanel
+import com.vaultboard.feature.cryptopanel.PendingInsertion
 import com.vaultboard.feature.ime.clipboard.ClipboardHistory
-import com.vaultboard.feature.ime.clipboard.SystemClipboardAccess
 import com.vaultboard.feature.ime.clipboard.SystemClipboardWatcher
-import com.vaultboard.feature.ime.cryptopanel.CryptoPanelController
-import com.vaultboard.feature.ime.cryptopanel.CryptoPanelHost
-import com.vaultboard.feature.ime.cryptopanel.CryptoPanelStateHolder
-import com.vaultboard.feature.ime.input.InputConnectionTextInserter
 import com.vaultboard.feature.ime.keyboard.ClipboardPanelData
 import com.vaultboard.feature.ime.keyboard.KeyboardActions
 import com.vaultboard.feature.ime.keyboard.KeyboardInputConnection
 import com.vaultboard.feature.ime.keyboard.KeyboardMode
-import com.vaultboard.feature.ime.keyboard.KeyboardOverlay
 import com.vaultboard.feature.ime.keyboard.KeyboardView
 import com.vaultboard.feature.ime.keyboard.PanelDisplay
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val INSERTION_CHECK_CHARS = 64
 
 /**
- * IME: ciclo de vida del teclado y cableado. El estado del panel cripto vive en
- * [CryptoPanelStateHolder]; el teclado (KeyboardView) no conoce el panel, solo recibe un overlay.
+ * IME: ciclo de vida del teclado y cableado. El panel cripto es una pantalla aparte: aquí solo se
+ * abre ([CryptoPanel.open]) y se inserta su resultado al volver a la app de origen.
  */
 class SecureInputMethodService : InputMethodService() {
 
@@ -64,7 +67,14 @@ class SecureInputMethodService : InputMethodService() {
     private var resetSignalState by mutableStateOf(0)
 
     private lateinit var session: SessionComponents
-    private lateinit var cryptoPanel: CryptoPanelStateHolder
+
+    /** Paquete dueño del campo activo. */
+    private var editorPackage by mutableStateOf<String?>(null)
+    private val inOwnUi: Boolean
+        get() = editorPackage == packageName
+    private var insertionJob: Job? = null
+    /** Enviado a un campo que no permite comprobarlo: repetirlo solo podría duplicarlo. */
+    private var unverifiedInsertion: PendingInsertion.Pending? = null
 
     private val hostConnection =
             object : KeyboardInputConnection {
@@ -86,38 +96,10 @@ class SecureInputMethodService : InputMethodService() {
                 }
             }
 
-    private val keyboardActions =
-            KeyboardActions(
-                    onOpenCryptoPanel = { cryptoPanel.toggle() },
-                    onOpenClipboard = {
-                        panelDisplayState =
-                                if (panelDisplayState == PanelDisplay.CLIPBOARD) PanelDisplay.KEYBOARD
-                                else PanelDisplay.CLIPBOARD
-                    },
-                    onOpenMainApp = { launchMainApp() },
-                    onMoveCursor = { delta -> moveCursor(delta) }
-            )
-
     override fun onCreate() {
         super.onCreate()
         owners.onCreate()
         session = sessionComponents
-        cryptoPanel =
-                CryptoPanelStateHolder(
-                        sessionVault = session.sessionVault,
-                        sessionGuard = session.sessionGuard,
-                        mainDataController = session.mainDataController,
-                        entryController = session.newEntryController(),
-                        controller =
-                                CryptoPanelController(
-                                        dataAccess = session.secureDataAccess,
-                                        clipboard = SystemClipboardAccess(applicationContext),
-                                        textInserter = InputConnectionTextInserter(this)
-                                ),
-                        scope = serviceScope,
-                        onNeedsSetup = { launchMainApp() },
-                        onFinished = { panelDisplayState = PanelDisplay.KEYBOARD }
-                )
         clipboardWatcher =
                 SystemClipboardWatcher(
                         context = this,
@@ -134,6 +116,7 @@ class SecureInputMethodService : InputMethodService() {
         owners.onStart()
 
         composeView.setContent {
+            val pending by CryptoPanel.pendingInsertion.pending.collectAsState()
             VaultBoardTheme {
                 // targetSdk 35+: la ventana del IME también es edge-to-edge; sin este padding la
                 // última fila queda bajo la barra de navegación.
@@ -143,24 +126,71 @@ class SecureInputMethodService : InputMethodService() {
                             mode = keyboardModeState,
                             resetSignal = resetSignalState,
                             panelDisplay = panelDisplayState,
-                            actions = keyboardActions,
+                            actions = keyboardActions(pending),
                             clipboard =
                                     ClipboardPanelData(
                                             currentValue = clipboardCurrentValueState,
                                             historyEntries = clipboardHistory.entries,
                                             onEntrySelected = { panelDisplayState = PanelDisplay.KEYBOARD }
-                                    ),
-                            overlay =
-                                    if (cryptoPanel.isOpen) {
-                                        KeyboardOverlay(cryptoPanel.inputTarget) { CryptoPanelHost(cryptoPanel) }
-                                    } else {
-                                        null
-                                    }
+                                    )
                     )
                 }
             }
         }
         return composeView
+    }
+
+    private fun keyboardActions(pending: PendingInsertion.Pending?) =
+            KeyboardActions(
+                    onOpenCryptoPanel = if (inOwnUi) null else ::openCryptoPanel,
+                    onOpenClipboard = {
+                        panelDisplayState =
+                                if (panelDisplayState == PanelDisplay.CLIPBOARD) PanelDisplay.KEYBOARD
+                                else PanelDisplay.CLIPBOARD
+                    },
+                    onOpenMainApp = if (inOwnUi) null else ::launchMainApp,
+                    onPasteEncrypted =
+                            pending?.takeIf { it.hostPackage == editorPackage }?.let { { insert(it) } },
+                    onMoveCursor = { delta -> moveCursor(delta) }
+            )
+
+    /**
+     * Inserta el texto cifrado y solo lo descarta si consta que llegó: commitText puede devolver
+     * true aunque el campo ya no exista. Si no llegó, el botón de pegar sigue visible.
+     */
+    private fun insert(pending: PendingInsertion.Pending) {
+        if (insertionJob?.isActive == true) return
+        val connection = currentInputConnection ?: return
+        insertionJob =
+                serviceScope.launch {
+                    val tail = pending.text.takeLast(INSERTION_CHECK_CHARS)
+                    val textInField =
+                            withContext(Dispatchers.IO) { // lectura síncrona contra la otra app
+                                if (!connection.commitText(pending.text, 1)) return@withContext ""
+                                connection.getTextBeforeCursor(tail.length, 0)?.toString()
+                            }
+                    when (textInField) {
+                        tail -> CryptoPanel.pendingInsertion.clear(pending)
+                        null -> unverifiedInsertion = pending
+                    }
+                }
+    }
+
+    private fun tryAutoInsert(info: EditorInfo?) {
+        if (info == null || info.inputType == InputType.TYPE_NULL) return
+        CryptoPanel.pendingInsertion.forAutoInsertion(info.packageName)
+                ?.takeIf { it != unverifiedInsertion }
+                ?.let(::insert)
+    }
+
+    /** La app puede recuperar el campo sin mostrar el teclado: basta con que haya conexión. */
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        tryAutoInsert(attribute)
+    }
+
+    private fun openCryptoPanel() {
+        editorPackage?.let { CryptoPanel.open(this, it) }
     }
 
     /** Sin referencia a la Activity concreta: el IME abre el launcher de su propio paquete. */
@@ -171,31 +201,19 @@ class SecureInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        owners.onStart() // la vista se reutiliza tras onFinishInputView, que la dejó detenida
         keyboardModeState = resolveInitialMode(info)
         resetSignalState++
         clipboardWatcher.start()
 
-        val packageName = info?.packageName
-        if (packageName != null) {
-            val displaced = session.sessionVault.registerHost(packageName)
-            if (displaced) {
-                cryptoPanel.resetForNewHost()
-                panelDisplayState = PanelDisplay.KEYBOARD
-            }
+        editorPackage = info?.packageName
+        // Las pantallas propias no son un host: si lo fueran, escribir en el panel invalidaría la
+        // sesión abierta para la app de mensajería.
+        val host = editorPackage
+        if (host != null && !inOwnUi && session.sessionVault.registerHost(host)) {
+            panelDisplayState = PanelDisplay.KEYBOARD
         }
-    }
-
-    /**
-     * Doc: back gesture should close only the crypto panel if it's open, never hide the whole
-     * keyboard in that case. If the panel is already closed, fall through to default behavior
-     * (hide the keyboard).
-     */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && cryptoPanel.isOpen) {
-            cryptoPanel.close()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
+        tryAutoInsert(info)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -203,14 +221,10 @@ class SecureInputMethodService : InputMethodService() {
         owners.onStop()
         clipboardWatcher.stop()
 
-        // Doc: don't reset defaults while a crypto auth round-trip (biometric prompt) is in
-        // flight — that transient hide/show of the keyboard is not the user closing it.
-        if (!cryptoPanel.authInFlight) {
-            panelDisplayState = PanelDisplay.KEYBOARD
-            cryptoPanel.close()
-        }
+        panelDisplayState = PanelDisplay.KEYBOARD
 
-        if (session.sessionVault.isSessionActive.value) {
+        // Con el panel o la Main App en pantalla, el timer lo gobiernan ellos.
+        if (!inOwnUi && !CryptoPanel.isOpen && session.sessionVault.isSessionActive.value) {
             session.sessionGuard.enterImeBackgroundContext()
         }
     }

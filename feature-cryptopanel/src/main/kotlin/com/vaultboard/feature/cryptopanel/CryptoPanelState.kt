@@ -1,10 +1,10 @@
-// feature-ime/src/main/kotlin/com/vaultboard/feature/ime/cryptopanel/CryptoPanelState.kt
+// feature-cryptopanel/src/main/kotlin/com/vaultboard/feature/cryptopanel/CryptoPanelState.kt
 
-package com.vaultboard.feature.ime.cryptopanel
+package com.vaultboard.feature.cryptopanel
 
 import com.vaultboard.coredomain.model.Contact
 
-/** Estado del panel cripto tras la autenticación (definitions.md §5.2). */
+/** Estado del panel cripto tras la autenticación (definitions.md §7.2). */
 sealed class CryptoPanelState {
     data class Init(val warning: WarningType) : CryptoPanelState()
     data class Reply(val contact: Contact, val plaintext: String) : CryptoPanelState()

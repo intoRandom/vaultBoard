@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-i18n"))
     api(project(":core-domain"))
     implementation(project(":core-ui"))
     api(project(":core-keystore")) // WrappedKeyMaterial es parte de AuthBlockResult/EntryController
@@ -17,6 +18,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.datastore.preferences)
     testImplementation(libs.junit4)

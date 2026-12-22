@@ -3,7 +3,9 @@
 package com.vaultboard.coresession.vault
 
 import com.vaultboard.coredomain.model.SecurityLevel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 data class HostContext(val packageName: String, val timestamp: Long)
@@ -14,8 +16,8 @@ data class HostContext(val packageName: String, val timestamp: Long)
  * key's lifetime, the single-focus host rule, and delegates inactivity timing to SessionGuard.
  *
  * level starts unresolved (null) — the vault is constructed once at process start, before entry
- * flow has read level_app. isSessionActive is exposed as StateFlow so Main/IME UI can react to
- * invalidation (timer, focus loss) by simply re-running the entry flow, no special-casing.
+ * flow has read level_app. UI reacts to [invalidations] by simply
+ * re-running the entry flow, no special-casing.
  */
 class SessionVault(private val guard: SessionGuard) {
 
@@ -26,6 +28,14 @@ class SessionVault(private val guard: SessionGuard) {
 
     private val _isSessionActive = MutableStateFlow(false)
     val isSessionActive: StateFlow<Boolean> = _isSessionActive
+
+    private val _invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * Un aviso por cada [invalidate]. Para quien conserva una key propia en High (panel cripto):
+     * ahí [isSessionActive] nunca llega a true, así que no sirve como señal.
+     */
+    val invalidations: SharedFlow<Unit> = _invalidations
 
     val currentLevel: SecurityLevel?
         get() = level
@@ -104,9 +114,19 @@ class SessionVault(private val guard: SessionGuard) {
         dbKey = null
         identityKey?.fill(0)
         identityKey = null
-        activeHostContext = null
+        // activeHostContext se conserva: si se borrara, una sesión nueva abierta tras el timeout
+        // sobreviviría al siguiente cambio de app.
         guard.cancel()
         _isSessionActive.value = false
+        _invalidations.tryEmit(Unit)
+    }
+
+    /**
+     * [packageName] pasó a segundo plano. Android puede avisar tarde: si otra app ya es el host, la
+     * sesión actual es suya y no se toca (la anterior se invalidó en [registerHost]).
+     */
+    fun releaseHost(packageName: String) {
+        if (activeHostContext?.packageName == packageName) invalidate()
     }
 
     fun changeLevel(newLevel: SecurityLevel) {

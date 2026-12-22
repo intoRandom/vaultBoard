@@ -2,16 +2,18 @@
 package com.vaultboard.feature.contacts.handshake.scan
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.vaultboard.coreformat.QrDecodeException
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.corei18n.R
 import kotlinx.coroutines.tasks.await
 
 sealed class QrScanResult {
     data class Success(val payload: QrPayload) : QrScanResult()
-    data class Failure(val reason: String) : QrScanResult()
+    data class Failure(@param:StringRes val reason: Int) : QrScanResult()
 }
 
 /**
@@ -36,18 +38,18 @@ object QrCodeReader {
         val barcodes = try {
             scanner.process(image).await()
         } catch (e: Exception) {
-            return QrScanResult.Failure("Couldn't process the image")
+            return QrScanResult.Failure(R.string.qr_error_image)
         }
 
         val raw = barcodes
             .firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
             ?.rawBytes
-            ?: return QrScanResult.Failure("No QR code found")
+            ?: return QrScanResult.Failure(R.string.qr_error_not_found)
 
         return try {
             QrScanResult.Success(QrPayload.decode(raw))
         } catch (e: QrDecodeException) {
-            QrScanResult.Failure("This is not a valid vaultBoard code")
+            QrScanResult.Failure(R.string.qr_error_invalid)
         }
     }
 }

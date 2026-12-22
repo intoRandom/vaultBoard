@@ -5,6 +5,7 @@ package com.vaultboard.coresession.auth
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.vaultboard.corei18n.R
 import com.vaultboard.corekeystore.BiometricUnlock
 import com.vaultboard.corekeystore.BiometricUnlockResult
 import javax.crypto.Cipher
@@ -36,7 +37,7 @@ class BiometricGateActivity : FragmentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    BiometricUnlockOutcome.Failure(e.message ?: "Biometric prompt failed")
+                    BiometricUnlockOutcome.Failure(null)
                 }
             resolved = true
             BiometricGateChannel.resolve(outcome)
@@ -56,13 +57,13 @@ class BiometricGateActivity : FragmentActivity() {
                             BiometricUnlock.authenticate(
                                     this@BiometricGateActivity,
                                     cipher,
-                                    title = "Confirm identity"
+                                    title = getString(R.string.biometric_unlock_title)
                             )
             ) {
                 is BiometricUnlockResult.Success ->
                         BiometricUnlockOutcome.Success(result.authenticatedCipher)
                 is BiometricUnlockResult.SimpleSuccess ->
-                        BiometricUnlockOutcome.Failure("Unexpected result for cipher gate")
+                        BiometricUnlockOutcome.Failure(null)
                 is BiometricUnlockResult.Failure ->
                         BiometricUnlockOutcome.Failure(result.message)
                 is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
@@ -71,7 +72,7 @@ class BiometricGateActivity : FragmentActivity() {
             when (val result =
                             BiometricUnlock.authenticateSimple(
                                     this@BiometricGateActivity,
-                                    title = "Confirm it's you"
+                                    title = getString(R.string.biometric_confirm_title)
                             )
             ) {
                 is BiometricUnlockResult.SimpleSuccess ->
@@ -80,7 +81,7 @@ class BiometricGateActivity : FragmentActivity() {
                         BiometricUnlockOutcome.Failure(result.message)
                 is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
                 is BiometricUnlockResult.Success ->
-                        BiometricUnlockOutcome.Failure("Unexpected cipher for simple gate")
+                        BiometricUnlockOutcome.Failure(null)
             }
         }
 }

@@ -12,7 +12,8 @@ import kotlin.coroutines.suspendCoroutine
 sealed class BiometricUnlockResult {
     data class Success(val authenticatedCipher: Cipher) : BiometricUnlockResult()
     object SimpleSuccess : BiometricUnlockResult()
-    data class Failure(val message: String) : BiometricUnlockResult()
+    /** [message]: texto del sistema, ya traducido; null si el fallo es interno. */
+    data class Failure(val message: String?) : BiometricUnlockResult()
     object Cancelled : BiometricUnlockResult()
 }
 
@@ -43,7 +44,7 @@ object BiometricUnlock {
                     continuation.resume(BiometricUnlockResult.Success(authenticatedCipher))
                 } else {
                     continuation.resume(
-                        BiometricUnlockResult.Failure("No se recibió el cifrado autenticado")
+                        BiometricUnlockResult.Failure(null)
                     )
                 }
             }

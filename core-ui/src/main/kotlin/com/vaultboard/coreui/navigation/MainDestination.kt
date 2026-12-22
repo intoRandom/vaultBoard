@@ -2,12 +2,14 @@
 
 package com.vaultboard.coreui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 
 /**
  * Conector de pantallas de primer nivel de la Main App. Cada feature expone su destino y la app
@@ -16,7 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
  */
 class MainDestination(
     val id: String,
-    val label: String,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
     val content: @Composable () -> Unit
 )
@@ -32,8 +34,8 @@ fun BottomNavBar(
             NavigationBarItem(
                 selected = destination.id == selectedId,
                 onClick = { onSelected(destination.id) },
-                icon = { Icon(destination.icon, contentDescription = destination.label) },
-                label = { Text(destination.label) }
+                icon = { Icon(destination.icon, contentDescription = null) },
+                label = { Text(stringResource(destination.label)) }
             )
         }
     }

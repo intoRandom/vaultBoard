@@ -1,4 +1,4 @@
-// feature-ime/build.gradle.kts — teclado (IME), clipboard propio y panel cripto.
+// feature-ime/build.gradle.kts — teclado (IME) y clipboard propio. El panel cripto es otro módulo.
 
 plugins {
     id("vaultboard.android.library")
@@ -10,12 +10,13 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-i18n"))
     implementation(project(":core-domain"))
     implementation(project(":core-session"))
     implementation(project(":core-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.compose.material.icons.extended)
-    implementation(project(":core-messaging"))
+    implementation(project(":feature-cryptopanel"))
 
     implementation(libs.androidx.activity.compose) // owners del ComposeView dentro del Service
     implementation(libs.androidx.lifecycle.runtime.ktx)

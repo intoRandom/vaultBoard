@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.ui.unit.dp
+import com.vaultboard.corei18n.R
 import com.vaultboard.feature.ime.keyboard.KeyboardMode
 
 // --- Archivo de Configuración de Layouts ---
@@ -45,7 +46,7 @@ internal object LayoutDefinitions {
                     KeySpec.TextKey(",") { it.commitText(",") },
                     KeySpec.Space(weight = 4f),
                     KeySpec.TextKey(".") { it.commitText(".") },
-                    KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, "Enter", weight = 1.5f) { it.sendEnter() }
+                    KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, R.string.keyboard_enter, weight = 1.5f) { it.sendEnter() }
                 )
             )
         )
@@ -68,7 +69,7 @@ internal object LayoutDefinitions {
                 KeySpec.TextKey("123", weight = 1.2f, isFunctionKey = true) { onModeChange(KeyboardMode.NUMBERS) },
                 KeySpec.Space(weight = 3f),
                 KeySpec.TextKey(".") { it.commitText(".") },
-                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, "Enter", weight = 1f) { it.sendEnter() }
+                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, R.string.keyboard_enter, weight = 1f) { it.sendEnter() }
             )
         )
     )
@@ -90,7 +91,7 @@ internal object LayoutDefinitions {
                 KeySpec.TextKey("123", weight = 1.2f, isFunctionKey = true) { onModeChange(KeyboardMode.NUMBERS) },
                 KeySpec.Space(weight = 3f),
                 KeySpec.TextKey(">") { it.commitText(">") },
-                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, "Enter", weight = 1f) { it.sendEnter() }
+                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, R.string.keyboard_enter, weight = 1f) { it.sendEnter() }
             )
         )
     )
@@ -132,7 +133,7 @@ internal object LayoutDefinitions {
                 KeySpec.TextKey("=") { it.commitText("=") },
                 KeySpec.TextKey("0") { it.commitText("0") },
                 KeySpec.Space(weight = 2.5f),
-                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, "Enter", weight = 1.2f) { it.sendEnter() }
+                KeySpec.IconKey(Icons.AutoMirrored.Filled.KeyboardReturn, R.string.keyboard_enter, weight = 1.2f) { it.sendEnter() }
             )
         )
     )

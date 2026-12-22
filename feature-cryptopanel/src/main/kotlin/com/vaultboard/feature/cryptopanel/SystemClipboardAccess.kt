@@ -1,6 +1,6 @@
-// feature-ime/src/main/kotlin/com/vaultboard/feature/ime/clipboard/SystemClipboardAccess.kt
+// feature-cryptopanel/src/main/kotlin/com/vaultboard/feature/cryptopanel/SystemClipboardAccess.kt
 
-package com.vaultboard.feature.ime.clipboard
+package com.vaultboard.feature.cryptopanel
 
 import android.content.ClipData
 import android.content.ClipboardManager

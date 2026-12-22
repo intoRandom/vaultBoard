@@ -5,7 +5,7 @@ package com.vaultboard.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,21 +16,28 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.AppEntryDecision
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.keyboard.KeyboardGate
+import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
+import com.vaultboard.coresession.lifecycle.installSecureScreen
 import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.navigation.BottomNavBar
@@ -42,13 +49,14 @@ import com.vaultboard.feature.onboarding.OnboardingWizardScreen
 import com.vaultboard.feature.onboarding.WizardController
 import com.vaultboard.feature.settings.aboutDestination
 import com.vaultboard.feature.settings.settingsDestination
+import kotlinx.coroutines.Job
 
 private sealed class MainState {
     object Loading : MainState()
     object Wizard : MainState()
     data class NeedsPassphraseThenBiometric(val level: SecurityLevel) : MainState()
     object Ready : MainState()
-    data class Error(val message: String) : MainState()
+    data class Error(@param:StringRes val message: Int) : MainState()
 }
 
 /**
@@ -63,11 +71,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var wizardController: WizardController
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Obligatorio desde targetSdk 35; se activa siempre para igualar el layout en API 31+.
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         session = sessionComponents
+        installSecureScreen(onBackground = { session.sessionVault.releaseHost(packageName) })
         entryController = session.newEntryController()
         wizardController = WizardController(applicationContext, session.secureDataAccess)
 
@@ -79,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VaultBoardTheme {
-                MainScreen(session, entryController, wizardController, destinations)
+                KeyboardGate { MainScreen(session, entryController, wizardController, destinations) }
             }
         }
     }
@@ -103,17 +110,26 @@ private fun MainScreen(
     val mainDataController = session.mainDataController
     var state by remember { mutableStateOf<MainState>(MainState.Loading) }
     val scope = rememberCoroutineScope()
-    val isSessionActive by sessionVault.isSessionActive.collectAsState()
+    // Identifica cada paso por la entrada: lo que termine tras una invalidación ya no cuenta.
+    var entryAttempt by remember { mutableIntStateOf(0) }
+    var settingUp by remember { mutableStateOf(false) }
+    var entryJob by remember { mutableStateOf<Job?>(null) }
 
     fun showError(e: Exception) {
-        state = MainState.Error(e.message ?: "Unknown error")
+        state = MainState.Error(e.userMessage())
     }
 
-    fun resolveEntry() = scope.launchCatching(onError = ::showError) {
-        state = when (val decision = entryController.evaluateEntry()) {
-            is AppEntryDecision.NeedsWizard -> MainState.Wizard
-            is AppEntryDecision.NeedsPassphrase -> MainState.NeedsPassphraseThenBiometric(decision.level)
-            is AppEntryDecision.ReadyForBiometricGate -> MainState.NeedsPassphraseThenBiometric(decision.level)
+    fun resolveEntry() {
+        entryJob?.cancel()
+        state = MainState.Loading
+        entryJob = scope.launchCatching(onError = ::showError) {
+            state = if (sessionVault.isSessionActive.value) {
+                MainState.Ready // la actividad se recreó con la sesión de la Main App aún abierta
+            } else when (val decision = entryController.evaluateEntry()) {
+                is AppEntryDecision.NeedsWizard -> MainState.Wizard
+                is AppEntryDecision.NeedsPassphrase -> MainState.NeedsPassphraseThenBiometric(decision.level)
+                is AppEntryDecision.ReadyForBiometricGate -> MainState.NeedsPassphraseThenBiometric(decision.level)
+            }
         }
     }
 
@@ -122,10 +138,10 @@ private fun MainScreen(
 
     // Doc: on invalidation (timer or focus loss), simply restart the entry flow as if reopened —
     // no special-casing, no attempt to preserve prior context.
-    LaunchedEffect(isSessionActive) {
-        if (!isSessionActive && state is MainState.Ready) {
-            resolveEntry()
-        }
+    OnSessionInvalidated {
+        entryAttempt++
+        // Con la configuración inicial a medias, el wizard volvería a empezar sobre ella.
+        if (!settingUp) resolveEntry()
     }
 
     // Foreground timer only while the unlocked (Ready) screens are showing.
@@ -141,12 +157,17 @@ private fun MainScreen(
 
     Box(modifier = Modifier.fillMaxSize().then(insetsModifier), contentAlignment = Alignment.Center) {
         when (val current = state) {
-            is MainState.Loading -> LoadingBlock("Loading...")
+            is MainState.Loading -> LoadingBlock(stringResource(R.string.loading))
             is MainState.Wizard ->
                 OnboardingWizardScreen(
                     onCompleted = { level, passphrase, cipher ->
+                        val attempt = entryAttempt
                         state = MainState.Loading
-                        scope.launchCatching(onError = ::showError) {
+                        settingUp = true
+                        scope.launchCatching(onError = {
+                            settingUp = false
+                            showError(it)
+                        }) {
                             val rawDbKey = wizardController.completeSetup(cipher, passphrase, level)
                             sessionVault.setLevel(level)
                             if (level == SecurityLevel.HIGH) {
@@ -160,18 +181,25 @@ private fun MainScreen(
                                 sessionVault.adoptUnlockedDbKey(rawDbKey)
                                 entryController.syncLevelAndLoadMainData(mainDataController, null)
                             }
-                            state = MainState.Ready
+                            settingUp = false
+                            // Se salió de la app durante la configuración: queda hecha, pero bloqueada.
+                            if (attempt == entryAttempt) state = MainState.Ready
+                            else sessionVault.invalidate()
                         }
                     }
                 )
-            is MainState.NeedsPassphraseThenBiometric ->
-                LoginScreen(
-                    level = current.level,
-                    entryController = entryController,
-                    mainDataController = mainDataController,
-                    sessionVault = sessionVault,
-                    onUnlocked = { state = MainState.Ready }
-                )
+            is MainState.NeedsPassphraseThenBiometric -> {
+                val attempt = entryAttempt
+                key(attempt) { // formulario vacío en cada intento
+                    LoginScreen(
+                        level = current.level,
+                        entryController = entryController,
+                        mainDataController = mainDataController,
+                        sessionVault = sessionVault,
+                        onUnlocked = { if (attempt == entryAttempt) state = MainState.Ready }
+                    )
+                }
+            }
             is MainState.Ready -> {
                 var selectedId by remember { mutableStateOf(destinations.first().id) }
                 Scaffold(
@@ -183,7 +211,7 @@ private fun MainScreen(
                 }
             }
             is MainState.Error -> Box(modifier = Modifier.padding(24.dp)) {
-                ErrorBlock(current.message, actionLabel = "Retry", onAction = { resolveEntry() })
+                ErrorBlock(stringResource(current.message), actionLabel = stringResource(R.string.action_retry), onAction = { resolveEntry() })
             }
         }
     }

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos visibles de la app (inglés, idioma por defecto). "vaultBoard" es la marca: no se traduce. -->
+<resources>
+    <string name="app_title" translatable="false">vaultBoard</string>
+
+    <!-- Acciones comunes -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_done">Done</string>
+    <string name="action_retry">Retry</string>
+    <string name="loading">Loading…</string>
+
+    <!-- Errores -->
+    <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="error_key_invalidated">Your device lock or biometrics changed, so the key that protects your data can no longer be used.</string>
+    <string name="error_message_unreadable">This message couldn\'t be decrypted.</string>
+
+    <!-- Passphrase y autenticación -->
+    <string name="passphrase">Passphrase</string>
+    <string name="passphrase_current">Current passphrase</string>
+    <string name="passphrase_new">New passphrase</string>
+    <string name="passphrase_confirm">Confirm passphrase</string>
+    <string name="passphrase_show">Show passphrase</string>
+    <string name="passphrase_hide">Hide passphrase</string>
+    <string name="passphrase_requirements">At least %1$d characters, with uppercase, lowercase, a digit and a special character.</string>
+    <string name="passphrase_error_required">Enter your passphrase</string>
+    <string name="passphrase_error_incorrect">Incorrect passphrase</string>
+    <string name="passphrase_error_new_required">Enter a passphrase</string>
+    <string name="passphrase_error_confirm_required">Repeat the passphrase</string>
+    <string name="passphrase_error_mismatch">Passphrases don\'t match</string>
+    <string name="passphrase_error_missing">Missing: %1$s</string>
+    <string name="passphrase_missing_length">%1$d characters or more</string>
+    <string name="passphrase_missing_uppercase">an uppercase letter</string>
+    <string name="passphrase_missing_lowercase">a lowercase letter</string>
+    <string name="passphrase_missing_digit">a digit</string>
+    <string name="passphrase_missing_special">a special character</string>
+    <string name="auth_verifying">Verifying…</string>
+    <string name="biometric_unlock_title">Confirm identity</string>
+    <string name="biometric_confirm_title">Confirm it\'s you</string>
+    <string name="login_description">Unlock to see your contacts and settings.</string>
+
+    <!-- Niveles de seguridad -->
+    <string name="level_low">Low</string>
+    <string name="level_low_description">Biometrics only to unlock.</string>
+    <string name="level_medium">Medium</string>
+    <string name="level_medium_description">Biometrics + passphrase once per session.</string>
+    <string name="level_high">High</string>
+    <string name="level_high_description">Biometrics + passphrase for every critical action.</string>
+
+    <!-- Teclado obligatorio -->
+    <string name="keyboard_gate_title">Set up the keyboard</string>
+    <string name="keyboard_gate_description">vaultBoard only works with its own keyboard selected. This way no other keyboard can see your passphrase or your messages.</string>
+    <string name="keyboard_gate_enable">1. Turn on vaultBoard in the list of keyboards, then come back here.</string>
+    <string name="keyboard_gate_enable_action">Open keyboard settings</string>
+    <string name="keyboard_gate_enable_done">1. vaultBoard is turned on.</string>
+    <string name="keyboard_gate_select">2. Select vaultBoard as your current keyboard.</string>
+    <string name="keyboard_gate_select_action">Choose keyboard</string>
+
+    <!-- Wizard -->
+    <string name="wizard_biometrics_required">This app requires biometrics or a screen lock set up on this device to work.</string>
+    <string name="wizard_level_description">Choose how your encrypted messages are protected on this device. You can change it later in Settings.</string>
+    <string name="wizard_level_required">Choose a security level to continue</string>
+    <string name="wizard_low_description">Confirm your identity to finish the setup.</string>
+    <string name="wizard_passphrase_description">Create the passphrase that protects your data. It can\'t be recovered if you forget it.</string>
+
+    <!-- Contactos -->
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_description">Share an invitation to add a new contact, or scan theirs to finish one already in progress.</string>
+    <string name="contacts_new">New contact</string>
+    <string name="contacts_empty">No contacts yet.</string>
+    <string name="contact_delete_named">Delete %1$s</string>
+    <string name="contact_delete">Delete contact</string>
+    <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone.</string>
+    <string name="contact_deleting">Deleting…</string>
+    <string name="contact_labeled">Contact: %1$s</string>
+    <string name="contact_name">Contact name</string>
+    <string name="contact_name_error_required">Enter the contact\'s name</string>
+    <string name="contact_name_error_short">Minimum %1$d characters</string>
+    <string name="contact_name_error_duplicate">A contact with this name already exists</string>
+
+    <!-- QR -->
+    <string name="qr_scan">Scan QR</string>
+    <string name="qr_create_title">Add contact</string>
+    <string name="qr_invitation_image">Invitation QR code</string>
+    <string name="qr_invitation_description">Show this code to your contact, or send it to them.</string>
+    <string name="qr_share">Share</string>
+    <string name="qr_share_chooser">Share invitation</string>
+    <string name="qr_download">Download</string>
+    <string name="qr_saved">Saved to Downloads</string>
+    <string name="qr_save_failed">Couldn\'t save image</string>
+    <string name="qr_have_reply">Already have their reply? Scan it to finish adding them.</string>
+    <string name="qr_scan_description">Enter the contact\'s name, then scan their code.</string>
+    <string name="qr_passphrase_reason">Needed to use your identity key.</string>
+    <string name="qr_already_scanned">The code was already scanned.</string>
+    <string name="qr_open_camera">Open camera</string>
+    <string name="qr_from_gallery">From gallery</string>
+    <string name="qr_completing">Completing…</string>
+    <string name="qr_response_image">Response QR code</string>
+    <string name="qr_response_description">Contact added. Show this code back to complete their side too.</string>
+    <string name="qr_error_identity">Couldn\'t unlock your identity key</string>
+    <string name="qr_error_camera">Couldn\'t start the camera</string>
+    <string name="qr_error_image">Couldn\'t read the image</string>
+    <string name="qr_error_not_found">No QR code found</string>
+    <string name="qr_error_invalid">This is not a valid vaultBoard code</string>
+    <string name="camera_permission_required">Camera permission is required to scan a QR code.</string>
+    <string name="camera_permission_grant">Grant permission</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_current_level">Current security level: %1$s</string>
+    <string name="security_title">Security and passphrase</string>
+    <string name="settings_security_description">Change your security level, your passphrase, or both.</string>
+    <string name="security_description">Choose how vaultBoard is unlocked. To change only the passphrase, keep the current level and check the box below. You will need to unlock again afterwards.</string>
+    <string name="security_use_new_passphrase">Use a new passphrase</string>
+    <string name="security_nothing_to_change">Choose another level or use a new passphrase</string>
+    <string name="security_nothing_to_change_low">Choose another level</string>
+    <string name="security_applying">Applying changes…</string>
+
+    <!-- About -->
+    <string name="about_title">About</string>
+    <string name="about_description">vaultBoard is a privacy-focused Android keyboard that encrypts your messages before they reach any messaging app. Your keys never leave your device.</string>
+    <string name="about_source">Source code: %1$s</string>
+    <string name="about_support">Support</string>
+    <string name="about_support_description">If you find this app useful, consider supporting its development.</string>
+    <string name="about_support_action">Buy me a coffee</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_no_browser">No browser available</string>
+
+    <!-- Panel cripto -->
+    <string name="panel_unlock_description">Unlock to read or write encrypted messages.</string>
+    <string name="panel_needs_setup">Finish the setup in the vaultBoard app first.</string>
+    <string name="panel_compose_description">Write a message. It is encrypted and inserted in the app you came from.</string>
+    <string name="panel_unknown_sender">The copied message couldn\'t be matched to any of your contacts.</string>
+    <string name="panel_contact">Contact</string>
+    <string name="panel_contact_required">Select a contact</string>
+    <string name="panel_no_contacts">You have no contacts yet. Add one from the vaultBoard app.</string>
+    <string name="panel_message">Message</string>
+    <string name="panel_message_required">Write a message</string>
+    <string name="panel_encrypt">Encrypt and insert</string>
+    <string name="panel_received_description">Decrypted message. It is not saved.</string>
+    <string name="panel_reply">Reply</string>
+
+    <!-- Teclado -->
+    <string name="keyboard_open_panel">Encrypted messages</string>
+    <string name="keyboard_paste_encrypted">Paste encrypted message</string>
+    <string name="keyboard_clipboard">Clipboard</string>
+    <string name="keyboard_open_app">Open vaultBoard</string>
+    <string name="keyboard_enter">Enter</string>
+    <string name="keyboard_delete">Delete</string>
+    <string name="keyboard_space">Space</string>
+    <string name="keyboard_shift_off">Shift</string>
+    <string name="keyboard_shift_once">Shift on</string>
+    <string name="keyboard_shift_locked">Caps lock on</string>
+</resources>

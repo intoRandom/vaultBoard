@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-i18n"))
     implementation(libs.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose) // BackHandler en MenuScreen
     testImplementation(libs.junit4)

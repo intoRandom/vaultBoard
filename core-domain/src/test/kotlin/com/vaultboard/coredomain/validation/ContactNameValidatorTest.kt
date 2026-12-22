@@ -8,19 +8,19 @@ class ContactNameValidatorTest {
 
     @Test
     fun emptyOrBlank_asksForName() {
-        assertEquals("Enter the contact's name", ContactNameValidator.validate("", emptyList()))
-        assertEquals("Enter the contact's name", ContactNameValidator.validate("      ", emptyList()))
+        assertEquals(ContactNameError.REQUIRED, ContactNameValidator.validate("", emptyList()))
+        assertEquals(ContactNameError.REQUIRED, ContactNameValidator.validate("      ", emptyList()))
     }
 
     @Test
     fun shortName_countsOnlyTrimmedCharacters() {
-        assertEquals("Minimum 5 characters", ContactNameValidator.validate(" Ana  ", emptyList()))
+        assertEquals(ContactNameError.TOO_SHORT, ContactNameValidator.validate(" Ana  ", emptyList()))
     }
 
     @Test
     fun duplicate_ignoresCaseAndSpaces() {
         assertEquals(
-            "A contact with this name already exists",
+            ContactNameError.DUPLICATE,
             ContactNameValidator.validate(" maria ", listOf("Maria"))
         )
     }

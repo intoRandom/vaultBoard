@@ -16,9 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coreui.components.EmptyState
@@ -79,19 +81,19 @@ fun ContactsScreen(
     }
 
     MenuScreen(
-            title = "Contacts",
-            description = "Share an invitation to add a new contact, or scan theirs to finish one already in progress.",
+            title = stringResource(R.string.contacts_title),
+            description = stringResource(R.string.contacts_description),
             blocks =
                     listOf(
                             {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     PrimaryButton(
-                                            "New contact",
+                                            stringResource(R.string.contacts_new),
                                             onClick = { showCreateQr = true },
                                             modifier = Modifier.weight(1f)
                                     )
                                     SecondaryButton(
-                                            "Scan QR",
+                                            stringResource(R.string.qr_scan),
                                             onClick = { showScanQr = true },
                                             modifier = Modifier.weight(1f)
                                     )
@@ -99,7 +101,7 @@ fun ContactsScreen(
                             },
                             {
                                 if (mainData.contacts.isEmpty()) {
-                                    EmptyState("No contacts yet.")
+                                    EmptyState(stringResource(R.string.contacts_empty))
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         mainData.contacts.forEach { contact ->
@@ -109,7 +111,7 @@ fun ContactsScreen(
                                                         IconButton(onClick = { contactToDelete = contact }) {
                                                             Icon(
                                                                     Icons.Filled.Delete,
-                                                                    contentDescription = "Delete ${contact.name}"
+                                                                    contentDescription = stringResource(R.string.contact_delete_named, contact.name)
                                                             )
                                                         }
                                                     }

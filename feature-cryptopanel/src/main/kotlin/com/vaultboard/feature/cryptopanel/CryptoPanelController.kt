@@ -1,29 +1,26 @@
-// feature-ime/src/main/kotlin/com/vaultboard/feature/ime/cryptopanel/CryptoPanelController.kt
+// feature-cryptopanel/src/main/kotlin/com/vaultboard/feature/cryptopanel/CryptoPanelController.kt
 
-package com.vaultboard.feature.ime.cryptopanel
+package com.vaultboard.feature.cryptopanel
 
 import com.vaultboard.coremessaging.IncomingMatch
 import com.vaultboard.coremessaging.MessageEngine
 import com.vaultboard.coremessaging.content.MessageContent
 import com.vaultboard.coresession.data.SecureDataAccess
-import com.vaultboard.feature.ime.clipboard.ClipboardAccess
-import com.vaultboard.feature.ime.input.TextInserter
 
 /**
- * Orquesta las acciones del panel: clipboard → datos cifrados → MessageEngine → input del host.
+ * Orquesta las acciones del panel: clipboard → datos cifrados → MessageEngine.
  * No contiene lógica criptográfica (vive en core-messaging) ni acceso directo a la DB (todo pasa
  * por SecureDataAccess dentro de una única operación autenticada — requisito de High).
  */
 class CryptoPanelController(
         private val dataAccess: SecureDataAccess,
         private val clipboard: ClipboardAccess,
-        private val textInserter: TextInserter,
         private val engine: MessageEngine = MessageEngine()
 ) {
 
     /**
      * Punto de entrada tras el auth: lee clipboard, identifica al remitente y, si lo hay,
-     * descifra y persiste el avance del ratchet en la misma sesión de DB (definitions.md §5.4).
+     * descifra y persiste el avance del ratchet en la misma sesión de DB (definitions.md §7.3).
      */
     suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState {
             val clipboardText = clipboard.read() ?: ""
@@ -45,13 +42,13 @@ class CryptoPanelController(
             }
     }
 
-    /** Estado A: cifra texto nuevo y lo inserta en el input activo. */
-    suspend fun onEncryptAndSend(
+    /** Estado A: cifra texto nuevo y devuelve el texto a insertar en la app de origen. */
+    suspend fun encrypt(
             contactId: Long,
             plaintext: String,
             freshDbKeyForHigh: ByteArray? = null
-    ) {
-        val wireText = dataAccess.transaction(freshDbKeyForHigh) {
+    ): String =
+        dataAccess.transaction(freshDbKeyForHigh) {
             val contact = contacts.getById(contactId) ?: error("Contacto no encontrado: $contactId")
             val state = ratchetStates.getByContactId(contactId)
                     ?: error("Sin estado de ratchet para contacto: $contactId")
@@ -60,9 +57,6 @@ class CryptoPanelController(
             ratchetStates.save(encrypted.nextState)
             encrypted.wireText
         }
-        // Fuera de la transacción: InputConnection se usa desde el hilo principal.
-        textInserter.commitText(wireText)
-    }
 
     /** Estado B -> Responder: limpia clipboard, UI pasa a Estado A preseteado. */
     fun onReply() {

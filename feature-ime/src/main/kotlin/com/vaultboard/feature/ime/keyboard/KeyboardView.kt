@@ -3,7 +3,6 @@
 package com.vaultboard.feature.ime.keyboard
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,13 +32,15 @@ private val PANEL_HEIGHT_MAX = 320.dp
 private val MIN_KEY_FONT_SIZE = 14.sp
 private val MAX_KEY_FONT_SIZE = 20.sp
 private const val DOUBLE_TAP_WINDOW_MS = 300L
-private const val OVERLAY_HEIGHT_PERCENT_OF_SCREEN = 0.85f
 
 /** Acciones que el teclado dispara hacia el Service. */
 class KeyboardActions(
-    val onOpenCryptoPanel: () -> Unit,
+    /** null oculta el botón (dentro de las pantallas de vaultBoard). */
+    val onOpenCryptoPanel: (() -> Unit)?,
     val onOpenClipboard: () -> Unit,
-    val onOpenMainApp: () -> Unit,
+    val onOpenMainApp: (() -> Unit)?,
+    /** Hay un mensaje cifrado que no se pudo insertar solo; null si no hay ninguno. */
+    val onPasteEncrypted: (() -> Unit)?,
     val onMoveCursor: (deltaChars: Int) -> Unit
 )
 
@@ -50,16 +51,6 @@ class ClipboardPanelData(
     val onEntrySelected: () -> Unit
 )
 
-/**
- * Panel que se superpone sobre las teclas (hoy el panel cripto; mañana cualquier otro, p. ej. el
- * vault). Mientras está presente, toda pulsación y pegado del clipboard propio va a [inputTarget],
- * nunca al input del host.
- */
-class KeyboardOverlay(
-    val inputTarget: KeyboardInputConnection,
-    val content: @Composable () -> Unit
-)
-
 @Composable
 fun KeyboardView(
     connection: KeyboardInputConnection,
@@ -67,8 +58,7 @@ fun KeyboardView(
     resetSignal: Int,
     panelDisplay: PanelDisplay,
     actions: KeyboardActions,
-    clipboard: ClipboardPanelData,
-    overlay: KeyboardOverlay?
+    clipboard: ClipboardPanelData
 ) {
     var currentMode by remember { mutableStateOf(mode) }
     var shiftState by remember { mutableStateOf(ShiftState.OFF) }
@@ -82,8 +72,6 @@ fun KeyboardView(
     val panelHeight = (screenHeightDp * PANEL_HEIGHT_PERCENT_OF_SCREEN).dp
         .coerceIn(PANEL_HEIGHT_MIN, PANEL_HEIGHT_MAX)
 
-    val effectiveConnection = overlay?.inputTarget ?: connection
-
     val density = LocalDensity.current
     val keyFontSizeSp = remember(panelHeight, density) {
         with(density) {
@@ -94,21 +82,12 @@ fun KeyboardView(
     }
     val keyIconSize = remember(panelHeight) { panelHeight / 10 }
 
-    val totalHeight =
-        if (overlay != null) (screenHeightDp * OVERLAY_HEIGHT_PERCENT_OF_SCREEN).dp else panelHeight
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(totalHeight)
+            .height(panelHeight)
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        if (overlay != null) {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                overlay.content()
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -118,7 +97,8 @@ fun KeyboardView(
             TopActionRow(
                 onOpenCryptoPanel = actions.onOpenCryptoPanel,
                 onOpenClipboard = actions.onOpenClipboard,
-                onOpenMainApp = actions.onOpenMainApp
+                onOpenMainApp = actions.onOpenMainApp,
+                onPasteEncrypted = actions.onPasteEncrypted
             )
 
             Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -126,7 +106,7 @@ fun KeyboardView(
                     PanelDisplay.CLIPBOARD -> ClipboardPanelView(
                         currentValue = clipboard.currentValue,
                         historyEntries = clipboard.historyEntries,
-                        connection = effectiveConnection,
+                        connection = connection,
                         onEntrySelected = clipboard.onEntrySelected
                     )
                     PanelDisplay.KEYBOARD -> {
@@ -149,7 +129,7 @@ fun KeyboardView(
 
                         KeyboardLayoutRenderer(
                             layoutSpec = layoutSpec,
-                            connection = effectiveConnection,
+                            connection = connection,
                             isShiftActive = shiftState != ShiftState.OFF,
                             shiftState = shiftState,
                             onShiftTap = {

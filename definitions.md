@@ -28,17 +28,18 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 
 | Feature | Estado |
 | --- | --- |
-| Teclado de uso diario (basado en FlorisBoard) con panel cripto integrado | [pendiente] — hoy teclado propio básico en Compose |
+| Teclado de uso diario (basado en FlorisBoard) con un botón que abre el panel cripto | [pendiente] — hoy teclado propio básico en Compose |
 | Cifrado de mensajes de texto + detección y descifrado automático | [implementado] |
 | Identidad criptográfica X25519, doble capa (Keystore + passphrase) | [implementado] |
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
 | Verificación de fingerprint con el contacto | [pendiente] |
-| Clipboard propio con historial (memoria + 4 entradas); listener solo con teclado visible | [implementado] |
-| Sesión unificada (`SessionVault`) con matriz de invalidación (4.7) | parcial — falta corregir cambios de configuración y segundo plano |
+| Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
+| Clipboard propio con historial (memoria + 4 entradas); listener solo con teclado visible | [implementado]; se elimina en la fase 3 (6.1) |
+| Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS y pánico pendientes |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
 | Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
-| Onboarding guiado para activar el teclado | [pendiente] |
+| Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
 | Sistema de componentes UI con descripciones de contenido | parcial — base existente (sección 13) |
 | Modo pánico: borrado total desde Settings | [pendiente] — hoy botón deshabilitado |
 | IDS local: detección, bloqueo y desbloqueo reforzado | [pendiente] |
@@ -161,7 +162,7 @@ class SessionVault(private val guard: SessionGuard) {
 
 - **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
 - **High**: `SessionVault` nunca cachea nada; `isSessionActive` nunca queda `true`. El caller deriva la key una vez por flujo completo y la zeroiza al terminar.
-- **High en el panel cripto [pendiente]**: el panel abierto se trata como un único flujo. `CryptoPanelStateHolder` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrar el panel, al cambiar de host, al vencer el timer o al invalidarse la sesión.
+- **High en el panel cripto [implementado]**: el panel abierto se trata como un único flujo. `CryptoPanelViewModel` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrarse. Como en High `isSessionActive` nunca cambia, `SessionVault.invalidations` emite un aviso en cada `invalidate()` y el panel se cierra al recibirlo.
 - `adoptUnlockedDbKey` debe zeroizar cualquier key previa antes de reemplazarla. **[pendiente]** — hoy la sobrescribe sin zeroizar.
 - Ningún consumidor toca la DB directamente: todos pasan por `SecureDataAccess.transaction(freshKeyForHigh) { … }` (`core-session`), que abre la DB, expone los repositorios de `core-domain` dentro del bloque y la cierra al terminar. Los flujos con DB_KEY propia fuera de la sesión (wizard, cambio de seguridad) usan `withRawKey(dbKey) { … }`. Nunca se mantiene una conexión ni repositorios como estado entre llamadas.
 - Entidades Room, DAOs y `SecureDatabase` son `internal` a `core-storage`; su única puerta pública es `RoomSecureStoreOpener`.
@@ -172,8 +173,8 @@ class SessionVault(private val guard: SessionGuard) {
 
 Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, `CHANGE_SECURITY`, `CRITICAL_ACTION`).
 
-- El campo de passphrase admite un puente de estado externo (`externalCurrentPassphrase` / `onExternalCurrentPassphraseChange`), necesario porque las pulsaciones vienen de un teclado propio y no del IME del sistema.
-- **Teclado seguro interno [pendiente]**: los campos de passphrase de la Main App tampoco abren ningún IME (ni el del sistema ni el nuestro). Usan el mismo componente de teclado interno que el panel cripto, conectado por el puente externo. Así se elimina la exposición de la passphrase a IMEs de terceros y el caso ambiguo de usar nuestro IME dentro de nuestra propia app (mismo paquete).
+- Los campos son inputs nativos. En `CHANGE_SECURITY`, la pantalla decide si se pide una passphrase nueva (`SecurityChange`): sin marcar la casilla se conserva la actual.
+- **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)`.
 
 ### 5.6 Flujo de biometría **[pendiente]**
@@ -189,12 +190,12 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 
 | Evento | ¿Invalida? | Mecanismo / estado |
 | --- | --- | --- |
-| Rotación, tema, idioma, tamaño de fuente, multiventana, plegable | **No** | `ViewModel` — [pendiente]; hoy la UI vuelve al login (bug) |
+| Rotación, tema, idioma, tamaño de fuente, multiventana, plegable | **No** | `android:configChanges`: la actividad no se recrea y Compose se redibuja — [implementado] |
 | Prompt biométrico (`BiometricGateActivity`, actividad propia) | **No** | [implementado] |
 | Diálogo de permiso del sistema (cámara) | **No** | Solo pausa la actividad |
-| Selector de imágenes (QR desde galería), menú Compartir / SAF | **No**, si se vuelve antes del timer | Excepción marcada: antes de lanzar un flujo externo esperado se marca `expectingExternalFlow`; esa salida no invalida — [pendiente] |
+| Selector de imágenes (QR desde galería), menú Compartir | **No**, si se vuelve antes del timer | `ExternalFlow.launch { }` marca la salida como esperada — [implementado] |
 | Cortina de notificaciones | **No** | |
-| Main App pasa a segundo plano (Home / Recientes) | **Sí, inmediato** | `MainActivity.onStop()` con `!isChangingConfigurations` y sin flujo externo marcado — [pendiente]. No se usa `ProcessLifecycleOwner`: da falsos `ON_STOP` con `BiometricGateActivity` lanzada desde el IME |
+| Main App o panel cripto pasan a segundo plano (Home / Recientes / Atrás) | **Sí, inmediato** | `installSecureScreen` (`onStop`) — [implementado]. No se usa `ProcessLifecycleOwner`: da falsos `ON_STOP` con `BiometricGateActivity` |
 | Timer de inactividad vencido | **Sí** | `AlarmManager` → `SessionTimeoutReceiver` |
 | Cambio de host (Main ↔ IME, app A ↔ app B en el IME) | **Sí** | `SessionVault.registerHost(packageName)` |
 | Bloqueo real de pantalla | **Sí** | `ACTION_SCREEN_OFF` |
@@ -203,28 +204,45 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 | Modo pánico | **Sí** (y borrado total) | [pendiente], sección 12 |
 | Muerte del proceso | **Sí** | Implícito (nada persiste en memoria) |
 
+**Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles llama a `installSecureScreen(onBackground)` y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
+
 ## 6. Teclado (IME)
 
 ### 6.1 Base: FlorisBoard **[pendiente — fase 3]**
 
 El teclado de uso diario se basa en un fork de **FlorisBoard** (Apache-2.0, Kotlin/Compose, el mismo stack del proyecto), para cubrir el uso común (acentos, símbolos, mayúsculas, emojis, predicción) y que la app pueda adoptarse como teclado principal. Sobre esa base se integran solo nuestras funciones: el panel cripto y el clipboard propio.
 
-- La integración respeta la arquitectura actual: `KeyboardOverlay(inputTarget, content)`. Mientras hay overlay, toda pulsación va a su `inputTarget` y nunca al input del host.
+- La estructura y el layout del fork no se tocan: se le agrega un botón en la cinta superior y el contrato de 7.1. Así se puede actualizar o cambiar de teclado con poco esfuerzo.
+- El clipboard propio se elimina y se usa el del fork, tras revisar que su historial no guarde datos sensibles en disco.
 - **Predicción**: activa en el uso normal y **desactivada mientras el panel cripto está abierto** (ni sugerencias ni aprendizaje de lo que se escribe en el panel).
-- El teclado propio actual (`feature-ime/keyboard/`) se conserva como teclado seguro interno (5.5) y se reemplaza como teclado de uso diario.
+- El teclado propio actual (`feature-ime/keyboard/`) se reemplaza por completo.
 - El uso diario mantiene el IME abierto mucho tiempo: los timers (5.7) y la regla de cambio de host (5.8) siguen aplicando solo a la sesión cripto, no al uso del teclado.
 
-### 6.2 Activación del teclado **[pendiente — fase 2]**
+### 6.2 Teclado obligatorio **[implementado]**
 
-Android no permite habilitar ni seleccionar un IME por código. El onboarding guía al usuario:
+`KeyboardGate` (`core-session/keyboard`) envuelve la Main App completa y el panel cripto: si vaultBoard no es el teclado seleccionado, solo se ve la guía para activarlo. Es, por tanto, el primer paso del wizard, antes de crear la primera passphrase.
 
-1. Si el IME no está habilitado → explicar el paso y abrir `Settings.ACTION_INPUT_METHOD_SETTINGS`.
+Android no permite habilitar ni seleccionar un IME por código. La guía:
+
+1. Si el IME no está habilitado → abre `Settings.ACTION_INPUT_METHOD_SETTINGS`.
 2. Si está habilitado pero no seleccionado → `InputMethodManager.showInputMethodPicker()`.
-3. Detectar el estado al volver a la app y mostrar el progreso.
+3. Detecta el estado en vivo. Si se cambia de teclado con la app abierta, el contenido se retira y los campos se pierden.
 
-## 7. Panel cripto del IME
+Límites: no protege frente a servicios de accesibilidad ni a un dispositivo con root (sección 11). Algunos fabricantes sustituyen el teclado en campos de contraseña; hay que comprobarlo por dispositivo.
 
-### 7.1 Flujo general
+## 7. Panel cripto
+
+### 7.1 Pantalla independiente y contrato con el teclado **[implementado]**
+
+El panel es `CryptoPanelActivity` (`feature-cryptopanel`): pantalla completa, inputs nativos, tarea propia, fuera de Recientes y con `FLAG_SECURE`. Se cierra y olvida todo al pasar a segundo plano; una rotación no lo cierra. El teclado, sea cual sea, solo necesita:
+
+1. Un botón que llame a `CryptoPanel.open(context, hostPackage)`.
+2. Al recuperar el campo la app de origen, insertar `CryptoPanel.pendingInsertion` (automático durante 2 s tras cerrarse el panel).
+3. Si no se pudo comprobar la inserción, mostrar "Paste encrypted message" solo en esa app, hasta usarlo o cifrar otro mensaje.
+
+El texto cifrado pendiente vive en memoria y no pasa por el clipboard del sistema. Las pantallas propias no cuentan como host ni cambian los timers del teclado.
+
+**Flujo**
 
 **Texto**: seleccionar texto → copiar → activar el teclado sobre un input activo → presionar el botón cripto. El panel lee el clipboard del sistema de forma fresca cada vez que se abre, sin listener persistente.
 
@@ -240,15 +258,15 @@ Android no permite habilitar ni seleccionar un IME por código. El onboarding gu
 
 ### 7.3 `CryptoPanelController` — batch orquestador
 
-Orquestador fino: clipboard → `SecureDataAccess.transaction` → `MessageEngine` → `TextInserter`. Sin lógica criptográfica ni acceso directo a la DB.
+Orquestador fino: clipboard → `SecureDataAccess.transaction` → `MessageEngine`. Sin lógica criptográfica ni acceso directo a la DB.
 
 - `inspectClipboard`: lee clipboard, trae contactos + estados en una sola sesión de DB, matchea y, si hay match, descifra y persiste en la misma transacción.
-- `onEncryptAndSend`: cifra, avanza y persiste `chainKeySend`/`counterSend`, e inserta vía `TextInserter`. Con el diseño de 4.1, un envío no confirmado no debe desincronizar al receptor.
-- **Envío en High [pendiente]**: usa la key que el holder conserva mientras el panel está abierto (5.4). Hoy se invoca con `freshDbKeyForHigh = null` y falla en High.
+- `encrypt`: cifra, avanza y persiste `chainKeySend`/`counterSend`, y devuelve el texto, que queda en `PendingInsertion`. Con el diseño de 4.1, un envío no confirmado no debe desincronizar al receptor.
+- **Envío en High [implementado]**: usa la key que el panel conserva mientras está abierto (5.4).
 
-### 7.4 Redirección de teclado dentro del panel
+### 7.4 Escritura dentro del panel
 
-Mientras el panel está abierto, toda pulsación y acción de clipboard se redirige a uno de dos campos (passphrase o mensaje), nunca al input del host. El estado vive en `CryptoPanelStateHolder`, propiedad del Service, porque el `ComposeView` puede recrearse durante el prompt biométrico. Enter inserta salto de línea; el envío siempre pasa por un botón dedicado.
+Los campos son nativos y se escriben con el propio teclado vaultBoard, garantizado por `KeyboardGate`. La autocorrección está desactivada. Escribir cuenta como actividad para el timer. Enter nunca envía; el envío siempre pasa por un botón.
 
 ### 7.5 Datos de contacto disponibles al panel
 
@@ -283,14 +301,14 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 
 | Área | Mecanismo | Estado |
 | --- | --- | --- |
-| Capturas y grabación de pantalla | `FLAG_SECURE` en las ventanas de Main App y en la ventana del IME | **[pendiente]** — no existe en el código actual |
-| Recientes | Sin snapshot de contenido (`FLAG_SECURE` / `setRecentsScreenshotEnabled(false)`) | [pendiente] |
+| Capturas y grabación de pantalla | `FLAG_SECURE` en las ventanas de la Main App, la biometría, el panel y el IME | Panel cripto [implementado]; el resto [pendiente] |
+| Recientes | La miniatura nunca muestra la última pantalla, ni al minimizar ni al bloquear: en su lugar, fondo sólido con el icono de la app (o blur, si el sistema lo permite). Base técnica: `FLAG_SECURE` / `setRecentsScreenshotEnabled(false)` (API 33+) | [pendiente] — junto con el paso 6 de 18.1 |
 | Accesibilidad de terceros | `setAccessibilityDataSensitive` (API 34+) en vistas sensibles; en API 31-33, detección de `AccessibilityService` habilitados + alerta | [pendiente] — el bloqueo total no es posible en Android |
 | Overlays / tapjacking | `filterTouchesWhenObscured` en controles sensibles | [pendiente] |
-| Passphrase | Teclado seguro interno, nunca un IME (5.5) | [pendiente] |
-| Predicción | Desactivada con el panel cripto abierto (6.1) | [pendiente] |
+| Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
+| Predicción | Desactivada en los campos del panel cripto (6.1) | Campos [implementado]; el fork debe respetarlo [pendiente] |
 | Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
-| Segundo plano | Invalidación inmediata al salir de la Main App (5.8) | [pendiente] |
+| Segundo plano | Bloqueo inmediato al salir de la Main App o del panel (5.8) | [implementado] |
 | Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"` sobre ML Kit) | [implementado] |
 | Backups | `allowBackup=false` (nube) + `dataExtractionRules` que excluye todo, incluida la transferencia entre dispositivos (Android 12+) | [implementado] |
 
@@ -320,14 +338,15 @@ Opción en Settings, gateada por `SecurityAuthBlock(CRITICAL_ACTION)`. Borra tod
 
 - **`MenuScreen`**: shell único para pantallas y subpantallas, con título, descripción opcional, `blocks` con espaciado fijo, scroll y `onDispose`.
 - **`SecurityAuthBlock`**: sección 5.5.
-- **Campos** (`Fields.kt`): `VaultTextField` (único input de texto; muestra error o descripción debajo) y `PassphraseField` (máscara y toggle de visibilidad).
+- **Campos** (`Fields.kt`): `VaultTextField` (único input de texto; muestra error o descripción debajo), `PassphraseField` (máscara y toggle de visibilidad) y `SelectField` (select nativo).
 - **Validación** (`FieldValidation.kt`): el botón de acción queda siempre habilitado; al pulsarlo se validan todos los campos y cada error aparece bajo el suyo, actualizado en vivo hasta corregirlo. No se usan botones deshabilitados ni mudos para señalar datos faltantes. Las reglas viven fuera de la UI, con tests (`ContactNameValidator`, `PassphraseValidator`).
 - **Acciones y estados**: `PrimaryButton` / `SecondaryButton` / `DestructiveButton`, `ErrorText` / `ErrorBlock` (siempre con salida), `LoadingBlock`, `EmptyState`, `DescriptionText`.
-- **Listas y selección**: `ItemCard`, `OptionSelector`, `SecurityLevelSelector` (compartido por el wizard y el cambio de seguridad).
+- **Listas y selección**: `ItemCard`, `OptionSelector`, `CheckboxRow`, `SecurityLevelSelector` (compartido por el wizard y el cambio de seguridad).
+- **Textos** (`core-i18n`): todos los textos visibles están en `strings.xml`, por ahora en inglés. Agregar un idioma es agregar `values-xx/`. Los validadores devuelven tipos, no texto, y `Throwable.userMessage()` es el único paso de excepción a mensaje: nunca se muestra `e.message`.
 - **`MainDestination` + `BottomNavBar`**: Contacts / Settings / About.
 - **`VaultBoardTheme`**: contraste en modo oscuro, sin `fillMaxSize()` dentro del IME.
 
-**Pendiente [fase 2]**: las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: onboarding del IME, verificación de fingerprint, alertas del IDS y modo pánico. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
+**Pendiente [fase 2]**: las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: verificación de fingerprint, alertas del IDS y modo pánico. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
 
 ## 14. Archivos cifrados **[a definir — fase 6]**
 
@@ -361,13 +380,15 @@ vaultBoard/
 │                                   DbKeyProvider, IdentityKeyProvider, PassphraseEnvelopeCipher · schemas/
 ├── core-session/         (Android) SessionComponents · vault/ · auth/ · data/ · ui/ (SecurityAuthBlock)
 ├── core-ui/              (Android) theme/, components/, navigation/
+├── core-i18n/            (Android) textos visibles (solo recursos)
 ├── core-panic/           (JVM)     borrado total (pendiente)
 │
 ├── feature-onboarding/   OnboardingWizardScreen, WizardController
 ├── feature-auth/         LoginScreen
 ├── feature-contacts/     ContactsScreen, DeleteContactScreen, handshake/
 ├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AboutScreen
-├── feature-ime/          service/ · keyboard/ · cryptopanel/ · clipboard/ · input/
+├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
+├── feature-ime/          service/ · keyboard/ · clipboard/
 │
 └── app/                  shell: VaultBoardApplication, MainActivity
                           src/debug/: CryptoTestActivity, StorageTestActivity
@@ -382,7 +403,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 1. **Datos**: en `core-domain`, el modelo y su repositorio; exponerlo en `SecureTransaction`. En `core-storage`, la entidad + DAO (`internal`), la implementación Room y **una migración de Room** (obligatoria desde la primera versión pública; esquema en `core-storage/schemas/`).
 2. **Lógica pura**: módulo JVM propio o dentro de `core-messaging` si viaja como mensaje.
 3. **UI**: módulo `feature-*` que depende de `core-session` + `core-ui` + `core-domain`, accede a datos solo vía `context.sessionComponents.secureDataAccess.transaction { … }` y expone su `MainDestination`.
-4. **Conectar**: sumar el destino a `MainActivity` y la dependencia en `app`. Si debe aparecer en el teclado, el Service le pasa un `KeyboardOverlay`.
+4. **Conectar**: sumar el destino a `MainActivity` y la dependencia en `app`. Si debe abrirse desde el teclado, es una pantalla propia que el teclado lanza con un botón (7.1).
 
 ## 17. Seguridad — mecanismos
 
@@ -414,8 +435,8 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | --- | --- |
 | **0** | Alinear este documento con la etapa pública. **[hecho]** |
 | **1. Estabilidad y auth** | Ver 18.1 |
-| **2. UI y UX** | Sistema de componentes con descripciones · onboarding de activación del IME · verificación de fingerprint · modo pánico · plantillas de issues · LICENSE/NOTICE |
-| **3. Teclado** | Fork de FlorisBoard + overlay cripto + predicción apagada en el panel |
+| **2. UI y UX** | Sistema de componentes con descripciones · verificación de fingerprint · modo pánico · plantillas de issues · LICENSE/NOTICE |
+| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto (7.1) + clipboard del fork + predicción apagada en el panel |
 | **4. Privacidad / IDS** | Sección 10 completa + IDS (sección 11) |
 | **5. Post-cuántico** | Diseño y consenso (sección 9), luego implementación |
 | **6. Archivos + vault** | Diseño y consenso (secciones 14 y 15), luego implementación |
@@ -425,13 +446,13 @@ Cada fase se detalla y se acuerda antes de escribir código.
 ### 18.1 Fase 1 — orden de implementación (acordado)
 
 1. **Toolchain y SDK** (commit aislado) — **[hecho; validado en Android 12, falta Android 16/17]**: Gradle 9.9, AGP 9.5 y Kotlin 2.5 (plugin de compilador de Compose), `minSdk 31`, `targetSdk`/`compileSdk` a la última estable, edge-to-edge, eliminar `WRITE_EXTERNAL_STORAGE`.
-2. **Estabilidad**: KDF y apertura de DB fuera del hilo principal, captura de excepciones en todas las corrutinas, StrictMode en debug, SQLCipher con key raw (reinstalación limpia).
-3. **Sesión**: `ViewModel` de entrada, `evaluateEntry` respeta la sesión activa, zeroizar la key previa, invalidación en `MainActivity.onStop()` con excepción marcada para flujos externos.
+2. **Estabilidad** — **[hecho]**: KDF y apertura de DB fuera del hilo principal, captura de excepciones en todas las corrutinas, StrictMode en debug, SQLCipher con key raw (reinstalación limpia).
+3. **Sesión** — **[hecho]**: regla de ciclo de vida compartida por la Main App y el panel (5.8), entrada que respeta la sesión activa e invalidación al ir a segundo plano, con excepción para flujos externos.
 4. **Auth**: KDF de LOW precalculado, biometría directa en LOW y loading en Medium/High.
-5. **Teclado interno** para los campos de passphrase de la Main App.
-6. **`FLAG_SECURE`** en `MainActivity`, `BiometricGateActivity` y la ventana del IME.
+5. **Teclado obligatorio** — **[hecho; sustituye al teclado interno]** (6.2).
+6. **`FLAG_SECURE`** en `MainActivity`, `BiometricGateActivity` y la ventana del IME (el panel ya lo tiene), y miniatura de Recientes sin contenido (sección 10).
 7. **Ratchet**: ventana de 50, claves saltadas (100), tags consumidos (50), estado "mensaje ya leído" en el panel.
-8. **High en el panel**: key viva mientras el panel está abierto; envío funcional en High.
+8. **High en el panel** — **[hecho]**: key viva mientras el panel está abierto; envío funcional en High.
 9. **Room**: congelar el esquema v1 como base pública y preparar `MigrationTestHelper`.
 
 Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, envío no confirmado), StrictMode sin violaciones y pruebas en dispositivo en los 3 niveles (rotación, segundo plano, galería, pantalla apagada, cambio de host, envío en High).

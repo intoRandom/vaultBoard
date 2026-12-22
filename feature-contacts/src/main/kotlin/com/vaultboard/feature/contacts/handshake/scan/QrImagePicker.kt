@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.lifecycle.ExternalFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,10 +35,10 @@ fun rememberQrImagePickerLauncher(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
 
-        scope.launchCatching(onError = { onResult(QrScanResult.Failure("Couldn't read the image")) }) {
+        scope.launchCatching(onError = { onResult(QrScanResult.Failure(R.string.qr_error_image)) }) {
             val bitmap = decodeBitmapFromUri(uri, context)
             if (bitmap == null) {
-                onResult(QrScanResult.Failure("Couldn't read the image"))
+                onResult(QrScanResult.Failure(R.string.qr_error_image))
                 return@launchCatching
             }
             onResult(QrCodeReader.decodeFromBitmap(bitmap))
@@ -44,7 +46,7 @@ fun rememberQrImagePickerLauncher(
     }
 
     return remember {
-        { launcher.launch("image/*") }
+        { ExternalFlow.launch { launcher.launch("image/*") } }
     }
 }
 

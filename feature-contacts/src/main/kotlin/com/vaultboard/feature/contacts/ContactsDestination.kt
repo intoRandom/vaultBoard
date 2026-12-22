@@ -6,13 +6,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RecentActors
 import androidx.compose.runtime.remember
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coreui.navigation.MainDestination
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 
 fun contactsDestination(session: SessionComponents, entryController: EntryController) =
-    MainDestination(id = "contacts", label = "Contacts", icon = Icons.Filled.RecentActors) {
+    MainDestination(id = "contacts", label = R.string.contacts_title, icon = Icons.Filled.RecentActors) {
         ContactsScreen(
             level = session.sessionVault.currentLevel ?: SecurityLevel.LOW,
             entryController = entryController,

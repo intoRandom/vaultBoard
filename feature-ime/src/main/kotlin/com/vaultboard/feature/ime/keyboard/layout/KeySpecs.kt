@@ -2,7 +2,7 @@
 
 package com.vaultboard.feature.ime.keyboard.layout
 
-import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -24,7 +24,7 @@ sealed interface KeySpec {
 
     data class IconKey(
         val icon: ImageVector,
-        val contentDescription: String,
+        @param:StringRes val contentDescription: Int,
         override val weight: Float = 1.5f,
         val isFunctionKey: Boolean = true,
         val onClick: (connection: KeyboardInputConnection) -> Unit

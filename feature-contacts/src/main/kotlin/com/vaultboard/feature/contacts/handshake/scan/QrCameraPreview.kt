@@ -26,6 +26,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
+import com.vaultboard.corei18n.R
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -100,7 +101,7 @@ fun QrCameraPreview(
                             analysis
                         )
                     } catch (e: Exception) {
-                        onResult(QrScanResult.Failure("Couldn't start the camera"))
+                        onResult(QrScanResult.Failure(R.string.qr_error_camera))
                     }
                 }, ContextCompat.getMainExecutor(ctx))
 

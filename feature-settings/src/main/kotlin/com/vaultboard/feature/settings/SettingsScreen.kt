@@ -2,16 +2,20 @@ package com.vaultboard.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coresession.ui.label
 import com.vaultboard.coresession.vault.SessionVault
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.MenuScreen
@@ -41,12 +45,14 @@ fun SettingsScreen(
     }
 
     MenuScreen(
-        title = "Settings",
+        title = stringResource(R.string.settings_title),
         blocks = listOf(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DescriptionText("Choose what is required to unlock vaultBoard and to approve critical actions, or set a new passphrase.")
-                    PrimaryButton("Change security level", onClick = { showChangeSecurity = true })
+                    val level = sessionVault.currentLevel ?: SecurityLevel.LOW
+                    Text(stringResource(R.string.settings_current_level, stringResource(level.label())))
+                    DescriptionText(stringResource(R.string.settings_security_description))
+                    PrimaryButton(stringResource(R.string.security_title), onClick = { showChangeSecurity = true })
                 }
             }
         )

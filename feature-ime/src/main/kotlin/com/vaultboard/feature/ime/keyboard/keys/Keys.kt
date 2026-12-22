@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardControlKey
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.MailLock
 import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,11 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.vaultboard.corei18n.R
 import com.vaultboard.feature.ime.keyboard.KeyboardInputConnection
 import com.vaultboard.feature.ime.keyboard.layout.KeyRowSpec
 import com.vaultboard.feature.ime.keyboard.layout.KeySpec
@@ -93,7 +97,7 @@ internal fun KeyboardLayoutRenderer(
                         is KeySpec.IconKey -> {
                             IconKeyButton(
                                 icon = keySpec.icon,
-                                contentDescription = keySpec.contentDescription,
+                                contentDescription = stringResource(keySpec.contentDescription),
                                 iconSize = iconSize,
                                 onClick = { keySpec.onClick(connection) },
                                 modifier = modifier,
@@ -126,20 +130,31 @@ internal fun KeyboardLayoutRenderer(
 
 @Composable
 internal fun TopActionRow(
-    onOpenCryptoPanel: () -> Unit,
+    onOpenCryptoPanel: (() -> Unit)?,
     onOpenClipboard: () -> Unit,
-    onOpenMainApp: () -> Unit
+    onOpenMainApp: (() -> Unit)?,
+    onPasteEncrypted: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            IconActionKey(Icons.Filled.ContentPaste, "Clipboard", onOpenClipboard)
+            IconActionKey(Icons.Filled.ContentPaste, stringResource(R.string.keyboard_clipboard), onOpenClipboard)
+        }
+        if (onPasteEncrypted != null) {
+            FilledTonalButton(onClick = onPasteEncrypted, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(stringResource(R.string.keyboard_paste_encrypted), maxLines = 1)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            IconActionKey(Icons.Filled.AppRegistration, "Main App", onOpenMainApp)
-            IconActionKey(Icons.Filled.MailLock, "Panel cripto", onOpenCryptoPanel)
+            if (onOpenMainApp != null) {
+                IconActionKey(Icons.Filled.AppRegistration, stringResource(R.string.keyboard_open_app), onOpenMainApp)
+            }
+            if (onOpenCryptoPanel != null) {
+                IconActionKey(Icons.Filled.MailLock, stringResource(R.string.keyboard_open_panel), onOpenCryptoPanel)
+            }
         }
     }
 }
@@ -253,7 +268,13 @@ private fun ShiftKey(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
-                contentDescription = "Mayúsculas: $state",
+                contentDescription = stringResource(
+                    when (state) {
+                        ShiftState.OFF -> R.string.keyboard_shift_off
+                        ShiftState.ONCE -> R.string.keyboard_shift_once
+                        ShiftState.LOCKED -> R.string.keyboard_shift_locked
+                    }
+                ),
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -292,7 +313,7 @@ private fun BackspaceKey(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Backspace,
-                contentDescription = "Borrar",
+                contentDescription = stringResource(R.string.keyboard_delete),
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -338,7 +359,7 @@ private fun SpaceKey(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Filled.SpaceBar,
-                contentDescription = "Espacio",
+                contentDescription = stringResource(R.string.keyboard_space),
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )

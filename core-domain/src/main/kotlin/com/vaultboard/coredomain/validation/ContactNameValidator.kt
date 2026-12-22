@@ -2,16 +2,18 @@
 
 package com.vaultboard.coredomain.validation
 
-object ContactNameValidator {
-    private const val MIN_LENGTH = 5
+enum class ContactNameError { REQUIRED, TOO_SHORT, DUPLICATE }
 
-    /** Mensaje de error, o null si el nombre es válido. Ignora espacios en los extremos y mayúsculas. */
-    fun validate(name: String, existingNames: List<String>): String? {
+object ContactNameValidator {
+    const val MIN_LENGTH = 5
+
+    /** null si el nombre es válido. Ignora espacios en los extremos y mayúsculas. */
+    fun validate(name: String, existingNames: List<String>): ContactNameError? {
         val trimmed = name.trim()
         return when {
-            trimmed.isEmpty() -> "Enter the contact's name"
-            trimmed.length < MIN_LENGTH -> "Minimum $MIN_LENGTH characters"
-            existingNames.any { it.equals(trimmed, ignoreCase = true) } -> "A contact with this name already exists"
+            trimmed.isEmpty() -> ContactNameError.REQUIRED
+            trimmed.length < MIN_LENGTH -> ContactNameError.TOO_SHORT
+            existingNames.any { it.equals(trimmed, ignoreCase = true) } -> ContactNameError.DUPLICATE
             else -> null
         }
     }

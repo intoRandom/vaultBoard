@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-i18n"))
     implementation(project(":core-domain"))
     implementation(project(":core-session"))
     implementation(project(":core-ui"))

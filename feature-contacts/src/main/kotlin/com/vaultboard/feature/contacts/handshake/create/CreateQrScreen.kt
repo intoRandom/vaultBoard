@@ -7,28 +7,36 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.data.MainDataController
+import com.vaultboard.coresession.lifecycle.ExternalFlow
+import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.MenuScreen
@@ -56,7 +64,7 @@ private class CreateQrFlowState {
 private sealed class CreateQrStep {
     object Authorizing : CreateQrStep()
     object ShowingQr : CreateQrStep()
-    data class Error(val message: String) : CreateQrStep()
+    data class Error(@param:StringRes val message: Int) : CreateQrStep()
 }
 
 /**
@@ -81,7 +89,7 @@ fun CreateQrScreen(
     var exporting by remember { mutableStateOf(false) }
 
     fun fail(e: Exception) {
-        step = CreateQrStep.Error(e.message ?: "Unknown error")
+        step = CreateQrStep.Error(e.userMessage())
     }
 
     /** Guarda o comparte el QR (E/S fuera del hilo principal) y cierra el flujo al terminar. */
@@ -107,8 +115,11 @@ fun CreateQrScreen(
         return
     }
 
+    // En segundo plano Compose no se redibuja: la key se borra ya, sin esperar a onDispose.
+    OnSessionInvalidated { flowState.clear() }
+
     MenuScreen(
-        title = "Add contact",
+        title = stringResource(R.string.qr_create_title),
         onBack = onCancel,
         onDispose = { flowState.clear() },
         blocks = listOf(
@@ -135,31 +146,31 @@ fun CreateQrScreen(
                                     step = CreateQrStep.ShowingQr
                                 }
                             },
-                            onError = { message -> step = CreateQrStep.Error(message) },
                             onCancelled = onCancel
                         )
                     }
 
                     is CreateQrStep.ShowingQr -> {
                         val bitmap = flowState.qrBitmap
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             if (bitmap != null) {
                                 Image(
                                     bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = "Invitation QR code"
+                                    contentDescription = stringResource(R.string.qr_invitation_image),
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
                                 )
                             }
-                            DescriptionText("Show this code to your contact, or send it to them.")
+                            DescriptionText(stringResource(R.string.qr_invitation_description))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PrimaryButton("Share", modifier = Modifier.weight(1f), enabled = !exporting, onClick = {
+                                PrimaryButton(stringResource(R.string.qr_share), modifier = Modifier.weight(1f), enabled = !exporting, onClick = {
                                     export { qr -> shareQrImage(context, qr) }
                                 })
-                                SecondaryButton("Download", modifier = Modifier.weight(1f), enabled = !exporting, onClick = {
+                                SecondaryButton(stringResource(R.string.qr_download), modifier = Modifier.weight(1f), enabled = !exporting, onClick = {
                                     export { qr ->
                                         val ok = saveQrToDownloads(context, qr)
                                         val toast = android.widget.Toast.makeText(
                                             context,
-                                            if (ok) "Saved to Downloads" else "Couldn't save image",
+                                            if (ok) R.string.qr_saved else R.string.qr_save_failed,
                                             android.widget.Toast.LENGTH_SHORT
                                         )
                                         toast.setGravity(android.view.Gravity.TOP, 0, 100)
@@ -168,8 +179,8 @@ fun CreateQrScreen(
                                 })
                             }
 
-                            DescriptionText("Already have their reply? Scan it to finish adding them.")
-                            SecondaryButton("Scan QR", onClick = {
+                            DescriptionText(stringResource(R.string.qr_have_reply))
+                            SecondaryButton(stringResource(R.string.qr_scan), onClick = {
                                 flowState.clear()
                                 showScanQr = true
                             })
@@ -177,7 +188,7 @@ fun CreateQrScreen(
                     }
 
                     is CreateQrStep.Error -> {
-                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
+                        ErrorBlock(stringResource(current.message), actionLabel = stringResource(R.string.action_cancel), onAction = onCancel)
                     }
                 }
             }
@@ -213,5 +224,7 @@ private suspend fun shareQrImage(context: android.content.Context, bitmap: Bitma
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Share invitation"))
+    ExternalFlow.launch {
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.qr_share_chooser)))
+    }
 }

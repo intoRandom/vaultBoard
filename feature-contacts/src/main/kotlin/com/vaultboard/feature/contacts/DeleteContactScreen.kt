@@ -2,6 +2,7 @@
 
 package com.vaultboard.feature.contacts
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
@@ -12,14 +13,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DestructiveButton
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.LoadingBlock
@@ -40,7 +44,7 @@ private sealed class DeleteContactStep {
     object Authorizing : DeleteContactStep()
     object Ready : DeleteContactStep()
     object Deleting : DeleteContactStep()
-    data class Error(val message: String) : DeleteContactStep()
+    data class Error(@param:StringRes val message: Int) : DeleteContactStep()
 }
 
 @Composable
@@ -57,7 +61,7 @@ fun DeleteContactScreen(
     var step by remember { mutableStateOf<DeleteContactStep>(DeleteContactStep.Authorizing) }
 
     MenuScreen(
-        title = "Delete contact",
+        title = stringResource(R.string.contact_delete),
         onBack = onCancel,
         onDispose = { flowState.clear() },
         blocks = listOf(
@@ -72,19 +76,18 @@ fun DeleteContactScreen(
                                 flowState.freshDbKey = result.freshDbKey
                                 step = DeleteContactStep.Ready
                             },
-                            onError = { message -> step = DeleteContactStep.Error(message) },
                             onCancelled = onCancel
                         )
                     }
 
                     is DeleteContactStep.Ready -> {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("This will permanently delete this contact and its encryption state. This cannot be undone.")
-                            Text("Contact: ${contact.name}", style = MaterialTheme.typography.titleMedium)
-                            DestructiveButton("Delete contact", onClick = {
+                            Text(stringResource(R.string.contact_delete_warning))
+                            Text(stringResource(R.string.contact_labeled, contact.name), style = MaterialTheme.typography.titleMedium)
+                            DestructiveButton(stringResource(R.string.contact_delete), onClick = {
                                 step = DeleteContactStep.Deleting
                                 scope.launchCatching(
-                                    onError = { step = DeleteContactStep.Error(it.message ?: "Unknown error") }
+                                    onError = { step = DeleteContactStep.Error(it.userMessage()) }
                                 ) {
                                     mainDataController.deleteContact(
                                         contactId = contact.id,
@@ -94,16 +97,16 @@ fun DeleteContactScreen(
                                     onFinished()
                                 }
                             })
-                            SecondaryButton("Cancel", onClick = onCancel)
+                            SecondaryButton(stringResource(R.string.action_cancel), onClick = onCancel)
                         }
                     }
 
                     is DeleteContactStep.Deleting -> {
-                        LoadingBlock("Deleting...")
+                        LoadingBlock(stringResource(R.string.contact_deleting))
                     }
 
                     is DeleteContactStep.Error -> {
-                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
+                        ErrorBlock(stringResource(current.message), actionLabel = stringResource(R.string.action_cancel), onAction = onCancel)
                     }
                 }
             }

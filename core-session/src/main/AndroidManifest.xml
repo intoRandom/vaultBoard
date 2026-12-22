@@ -8,6 +8,7 @@
 
         <activity
             android:name="com.vaultboard.coresession.auth.BiometricGateActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|uiMode|colorMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc"
             android:exported="false"
             android:theme="@style/Theme.Transparent"
             android:taskAffinity=""

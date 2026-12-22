@@ -14,8 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.vaultboard.corei18n.R
 import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
@@ -46,9 +48,9 @@ fun CameraPermissionGate(onDenied: () -> Unit, content: @Composable () -> Unit) 
         granted -> content()
         permanentlyDenied -> {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                ErrorText("Camera permission is required to scan a QR code.")
-                PrimaryButton("Grant permission", onClick = { launcher.launch(Manifest.permission.CAMERA) })
-                SecondaryButton("Cancel", onClick = onDenied)
+                ErrorText(stringResource(R.string.camera_permission_required))
+                PrimaryButton(stringResource(R.string.camera_permission_grant), onClick = { launcher.launch(Manifest.permission.CAMERA) })
+                SecondaryButton(stringResource(R.string.action_cancel), onClick = onDenied)
             }
         }
         else -> {

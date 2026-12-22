@@ -3,26 +3,33 @@
 package com.vaultboard.feature.contacts.handshake.scan
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
-import com.vaultboard.coredomain.validation.ContactNameValidator
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
+import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.ErrorText
@@ -34,6 +41,7 @@ import com.vaultboard.coreui.components.SecondaryButton
 import com.vaultboard.coreui.components.VaultTextField
 import com.vaultboard.coreui.components.rememberFieldValidation
 import com.vaultboard.coreui.components.validateAll
+import com.vaultboard.feature.contacts.contactNameError
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
 import kotlinx.coroutines.CancellationException
@@ -55,7 +63,7 @@ private sealed class ScanQrStep {
     object EnteringDetails : ScanQrStep()
     object Completing : ScanQrStep()
     data class RespondingAsSecondary(val responseQr: Bitmap) : ScanQrStep()
-    data class Error(val message: String) : ScanQrStep()
+    data class Error(@param:StringRes val message: Int) : ScanQrStep()
 }
 
 /**
@@ -81,16 +89,17 @@ fun ScanQrScreen(
 
     val needsPassphraseInput = level == SecurityLevel.MEDIUM
     var scanning by remember { mutableStateOf(false) }
-    var scanError by remember { mutableStateOf<String?>(null) }
+    var scanError by remember { mutableStateOf<Int?>(null) }
 
+    val resources = LocalResources.current
     val nameValidation = rememberFieldValidation(contactName) { name ->
-        ContactNameValidator.validate(name, mainDataController.data.value.contacts.map { it.name })
+        resources.contactNameError(name, mainDataController.data.value.contacts.map { it.name })
     }
     val passphraseValidation = rememberFieldValidation(mediumPassphrase) {
-        if (needsPassphraseInput && it.isEmpty()) "Enter your passphrase" else null
+        if (needsPassphraseInput && it.isEmpty()) resources.getString(R.string.passphrase_error_required) else null
     }
 
-    fun fail(message: String) {
+    fun fail(@StringRes message: Int) {
         step = ScanQrStep.Error(message)
     }
 
@@ -100,8 +109,11 @@ fun ScanQrScreen(
         SecurityLevel.HIGH -> flowState.passphrase
     }
 
+    // En segundo plano Compose no se redibuja: la key se borra ya, sin esperar a onDispose.
+    OnSessionInvalidated { flowState.clear() }
+
     MenuScreen(
-        title = "Scan QR",
+        title = stringResource(R.string.qr_scan),
         onBack = onCancel,
         onDispose = { flowState.clear() },
         blocks = listOf(
@@ -119,7 +131,6 @@ fun ScanQrScreen(
                                 }
                                 step = ScanQrStep.EnteringDetails
                             },
-                            onError = { message -> fail(message) },
                             onCancelled = onCancel
                         )
                     }
@@ -149,12 +160,12 @@ fun ScanQrScreen(
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                DescriptionText("Enter the contact's name, then scan their code.")
+                                DescriptionText(stringResource(R.string.qr_scan_description))
 
                                 VaultTextField(
                                     value = contactName,
                                     onValueChange = { contactName = it },
-                                    label = "Contact name",
+                                    label = stringResource(R.string.contact_name),
                                     error = nameValidation.error
                                 )
 
@@ -163,27 +174,27 @@ fun ScanQrScreen(
                                         value = mediumPassphrase,
                                         onValueChange = { mediumPassphrase = it },
                                         error = passphraseValidation.error,
-                                        description = "Needed to use your identity key."
+                                        description = stringResource(R.string.qr_passphrase_reason)
                                     )
                                 }
 
-                                scanError?.let { ErrorText(it) }
+                                scanError?.let { ErrorText(stringResource(it)) }
 
                                 if (scannedPayload != null) {
                                     // Se volvió aquí a corregir un dato: el código ya leído sigue siendo válido.
-                                    DescriptionText("The code was already scanned.")
-                                    PrimaryButton("Continue", onClick = {
+                                    DescriptionText(stringResource(R.string.qr_already_scanned))
+                                    PrimaryButton(stringResource(R.string.action_continue), onClick = {
                                         startScan { step = ScanQrStep.Completing }
                                     })
                                 } else {
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         PrimaryButton(
-                                            "Open camera",
+                                            stringResource(R.string.qr_open_camera),
                                             onClick = { startScan { scanning = true } },
                                             modifier = Modifier.weight(1f)
                                         )
                                         SecondaryButton(
-                                            "From gallery",
+                                            stringResource(R.string.qr_from_gallery),
                                             onClick = { startScan(pickImage) },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -194,11 +205,11 @@ fun ScanQrScreen(
                     }
 
                     is ScanQrStep.Completing -> {
-                        LoadingBlock("Completing...")
+                        LoadingBlock(stringResource(R.string.qr_completing))
                         val payload = scannedPayload
                         LaunchedEffect(Unit) {
                             if (payload == null) {
-                                fail("Missing scanned code")
+                                fail(R.string.error_generic)
                                 return@LaunchedEffect
                             }
                             try {
@@ -234,25 +245,26 @@ fun ScanQrScreen(
                             } catch (e: javax.crypto.AEADBadTagException) {
                                 if (needsPassphraseInput) {
                                     // Vuelve al formulario sin perder el nombre ni el código leído.
-                                    passphraseValidation.reject("Incorrect passphrase")
+                                    passphraseValidation.reject(resources.getString(R.string.passphrase_error_incorrect))
                                     step = ScanQrStep.EnteringDetails
                                 } else {
-                                    fail("Couldn't unlock your identity key")
+                                    fail(R.string.qr_error_identity)
                                 }
                             } catch (e: Exception) {
-                                fail(e.message ?: "Unknown error")
+                                fail(e.userMessage())
                             }
                         }
                     }
 
                     is ScanQrStep.RespondingAsSecondary -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Image(
                                 bitmap = current.responseQr.asImageBitmap(),
-                                contentDescription = "Response QR code"
+                                contentDescription = stringResource(R.string.qr_response_image),
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
                             )
-                            DescriptionText("Contact added. Show this code back to complete their side too.")
-                            PrimaryButton("Done", onClick = {
+                            DescriptionText(stringResource(R.string.qr_response_description))
+                            PrimaryButton(stringResource(R.string.action_done), onClick = {
                                 flowState.clear()
                                 onFinished()
                             })
@@ -260,7 +272,7 @@ fun ScanQrScreen(
                     }
 
                     is ScanQrStep.Error -> {
-                        ErrorBlock(current.message, actionLabel = "Cancel", onAction = onCancel)
+                        ErrorBlock(stringResource(current.message), actionLabel = stringResource(R.string.action_cancel), onAction = onCancel)
                     }
                 }
             }

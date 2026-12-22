@@ -2,6 +2,7 @@
 
 package com.vaultboard.coresession.coroutines
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -18,6 +19,8 @@ fun CoroutineScope.launchCatching(onError: (Exception) -> Unit, block: suspend C
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Solo el tipo: el mensaje podría contener datos del usuario.
+            Log.w("vaultBoard", "Error: ${e.javaClass.name}")
             onError(e)
         }
     }

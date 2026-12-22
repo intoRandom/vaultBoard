@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -50,7 +52,8 @@ fun <T> OptionSelector(
     options: List<SelectorOption<T>>,
     selected: T?,
     onSelected: (T) -> Unit,
-    error: String? = null
+    error: String? = null,
+    enabled: Boolean = true
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(modifier = Modifier.selectableGroup()) {
@@ -62,12 +65,13 @@ fun <T> OptionSelector(
                         .fillMaxWidth()
                         .selectable(
                             selected = selected == option.value,
+                            enabled = enabled,
                             role = Role.RadioButton,
                             onClick = { onSelected(option.value) }
                         )
                         .padding(vertical = 12.dp)
                 ) {
-                    RadioButton(selected = selected == option.value, onClick = null)
+                    RadioButton(selected = selected == option.value, onClick = null, enabled = enabled)
                     Column {
                         Text(option.title)
                         DescriptionText(option.description)
@@ -76,5 +80,21 @@ fun <T> OptionSelector(
             }
         }
         if (error != null) ErrorText(error)
+    }
+}
+
+/** Casilla con texto; toda la fila es pulsable. */
+@Composable
+fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(vertical = 12.dp)
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(text)
     }
 }

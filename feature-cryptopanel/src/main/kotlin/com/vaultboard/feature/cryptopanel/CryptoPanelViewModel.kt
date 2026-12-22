@@ -1,0 +1,211 @@
+// feature-cryptopanel/src/main/kotlin/com/vaultboard/feature/cryptopanel/CryptoPanelViewModel.kt
+
+package com.vaultboard.feature.cryptopanel
+
+import android.os.SystemClock
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.corei18n.R
+import com.vaultboard.coresession.SessionComponents
+import com.vaultboard.coresession.auth.AppEntryDecision
+import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coresession.ui.AuthBlockResult
+import com.vaultboard.coresession.ui.userMessage
+import javax.crypto.AEADBadTagException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Escribir cuenta como actividad, pero sin reprogramar la alarma en cada tecla. */
+private const val TIMER_RESET_INTERVAL_MS = 10_000L
+
+/** Qué muestra el panel cripto (definitions.md §7.2). */
+sealed class CryptoPanelUiState {
+    object Loading : CryptoPanelUiState()
+    data class Locked(val level: SecurityLevel) : CryptoPanelUiState()
+    data class Unlocked(val panelState: CryptoPanelState) : CryptoPanelUiState()
+    object NeedsSetup : CryptoPanelUiState()
+    data class Error(@param:StringRes val message: Int) : CryptoPanelUiState()
+}
+
+/**
+ * Estado y acciones del panel. Sobrevive a cambios de configuración; al cerrarse el panel se
+ * destruye y con él la key de High, el mensaje y lo descifrado.
+ */
+class CryptoPanelViewModel(
+    private val session: SessionComponents,
+    private val controller: CryptoPanelController,
+    private val pendingInsertion: PendingInsertion
+) : ViewModel() {
+
+    val entryController = session.newEntryController()
+
+    var uiState by mutableStateOf<CryptoPanelUiState>(CryptoPanelUiState.Loading)
+        private set
+    var message by mutableStateOf("")
+        private set
+    var selectedContactId by mutableStateOf<Long?>(null)
+        private set
+
+    /** Al responder, el destinatario es quien escribió y no se puede cambiar. */
+    var contactLocked by mutableStateOf(false)
+        private set
+
+    val contacts: List<ContactSummary>
+        get() = session.mainDataController.data.value.contacts
+
+    /** App a la que vuelve el texto cifrado. */
+    var hostPackage: String? = null
+
+    private val _closed = MutableStateFlow(false)
+    val closed: StateFlow<Boolean> = _closed
+
+    /** Solo High: key del login, viva mientras el panel está abierto (definitions.md §5.4). */
+    private var highKey: ByteArray? = null
+
+    private var started = false
+    private var job: Job? = null
+    private var lastTimerReset = 0L
+
+    init {
+        viewModelScope.launch { session.sessionVault.invalidations.collect { close() } }
+    }
+
+    fun start() {
+        if (started) return
+        started = true
+        session.sessionGuard.enterForegroundContext()
+        resolve()
+    }
+
+    private fun resolve() {
+        uiState = CryptoPanelUiState.Loading
+        launchWork {
+            if (highKey != null || session.sessionVault.isSessionActive.value) {
+                uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(highKey))
+                return@launchWork
+            }
+            uiState = when (val decision = entryController.evaluateEntry()) {
+                is AppEntryDecision.NeedsWizard -> CryptoPanelUiState.NeedsSetup
+                is AppEntryDecision.NeedsPassphrase -> CryptoPanelUiState.Locked(decision.level)
+                is AppEntryDecision.ReadyForBiometricGate -> CryptoPanelUiState.Locked(decision.level)
+            }
+        }
+    }
+
+    fun onAuthReady(level: SecurityLevel, result: AuthBlockResult.Ready) {
+        uiState = CryptoPanelUiState.Loading
+        launchWork {
+            val key = entryController.completeUnlock(
+                level,
+                requireNotNull(result.authenticatedCipher),
+                requireNotNull(result.currentInnerWrapped)
+            )
+            replaceHighKey(key)
+            session.sessionGuard.enterForegroundContext()
+            entryController.syncLevelAndLoadMainData(session.mainDataController, key)
+            uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(key))
+        }
+    }
+
+    fun onMessageChange(value: String) {
+        message = value
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTimerReset > TIMER_RESET_INTERVAL_MS) {
+            lastTimerReset = now
+            session.sessionGuard.resetTimer()
+        }
+    }
+
+    fun onContactSelected(contact: ContactSummary) {
+        selectedContactId = contact.id
+    }
+
+    fun encrypt() {
+        val contactId = selectedContactId ?: return
+        val host = hostPackage ?: return
+        // Un segundo toque mientras se cifra generaría dos mensajes.
+        if (uiState !is CryptoPanelUiState.Unlocked) return
+        uiState = CryptoPanelUiState.Loading
+        launchWork {
+            // El ratchet ya avanzó al cifrar: aunque el panel se cierre, el texto no debe perderse.
+            withContext(NonCancellable) {
+                pendingInsertion.put(controller.encrypt(contactId, message, highKey), host)
+            }
+            close()
+        }
+    }
+
+    fun reply(contact: Contact) {
+        controller.onReply()
+        selectedContactId = contact.id
+        contactLocked = true
+        uiState = CryptoPanelUiState.Unlocked(CryptoPanelState.Init(CryptoPanelState.WarningType.NONE))
+    }
+
+    fun exitMessage() {
+        controller.onExit()
+        close()
+    }
+
+    fun retry() = resolve()
+
+    fun close() {
+        _closed.value = true
+    }
+
+    private fun launchWork(block: suspend CoroutineScope.() -> Unit) {
+        job?.cancel()
+        job = viewModelScope.launchCatching(
+            onError = { e ->
+                uiState = CryptoPanelUiState.Error(
+                    // La passphrase ya se validó en SecurityAuthBlock: aquí solo puede fallar el mensaje.
+                    if (e is AEADBadTagException) R.string.error_message_unreadable else e.userMessage()
+                )
+            },
+            block = block
+        )
+    }
+
+    private fun replaceHighKey(key: ByteArray?) {
+        highKey?.fill(0)
+        highKey = key
+    }
+
+    override fun onCleared() {
+        replaceHighKey(null)
+        message = ""
+        // Low/Medium: la sesión sigue viva con el plazo del teclado en segundo plano.
+        if (session.sessionVault.isSessionActive.value) session.sessionGuard.enterImeBackgroundContext()
+        else session.sessionGuard.cancel()
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val context = checkNotNull(this[APPLICATION_KEY])
+                val session = context.sessionComponents
+                CryptoPanelViewModel(
+                    session,
+                    CryptoPanelController(session.secureDataAccess, SystemClipboardAccess(context)),
+                    CryptoPanel.pendingInsertion
+                )
+            }
+        }
+    }
+}

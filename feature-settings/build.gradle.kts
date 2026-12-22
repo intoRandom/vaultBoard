@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-i18n"))
     implementation(project(":core-domain"))
     implementation(project(":core-session"))
     implementation(project(":core-ui"))
@@ -17,4 +18,5 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(project(":core-keystore"))
     implementation(project(":core-storage"))
+    testImplementation(libs.junit4)
 }
