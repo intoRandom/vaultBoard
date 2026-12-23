@@ -2,6 +2,7 @@
 
 package com.vaultboard.corestorage.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -19,7 +20,8 @@ internal data class ContactEntity(
         val name: String,
         val publicKey: ByteArray,
         val fingerprint: String,
-        val ratchetMode: Int = RATCHET_MODE_SYMMETRIC
+        val ratchetMode: Int = RATCHET_MODE_SYMMETRIC,
+        @ColumnInfo(defaultValue = "0") val verified: Boolean = false
 ) {
     companion object {
         const val RATCHET_MODE_SYMMETRIC = 0
@@ -35,7 +37,8 @@ internal data class ContactEntity(
                 name == other.name &&
                 publicKey.contentEquals(other.publicKey) &&
                 fingerprint == other.fingerprint &&
-                ratchetMode == other.ratchetMode
+                ratchetMode == other.ratchetMode &&
+                verified == other.verified
     }
 
     override fun hashCode(): Int {
@@ -44,6 +47,7 @@ internal data class ContactEntity(
         result = 31 * result + publicKey.contentHashCode()
         result = 31 * result + fingerprint.hashCode()
         result = 31 * result + ratchetMode
+        result = 31 * result + verified.hashCode()
         return result
     }
 }

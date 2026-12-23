@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -100,6 +101,23 @@ class MigrationTest {
             assertEquals(9L, state.counterReceive)
             assertEquals(7L, state.skippedKeys.single().position)
             assertNull(state.answered)
+        }
+    }
+
+    @Test
+    fun from3_keepsContactsAndSessions_asNotVerified() {
+        createDatabase(
+            3,
+            "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 0)",
+            "INSERT INTO ratchet_states VALUES (1, x'01', x'02', x'03', x'04', 5, 9, x'0A', x'0B')"
+        )
+        openMigrated {
+            val contact = contacts.getAll().single()
+            assertEquals("Ana", contact.name)
+            assertFalse(contact.verified)
+            val state = ratchetStates.getByContactId(1)!!
+            assertEquals(5L, state.counterSend)
+            assertEquals(0x0B, state.answered!!.responseNonceFor(byteArrayOf(0x0A))!!.single().toInt())
         }
     }
 }

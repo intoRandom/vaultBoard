@@ -39,8 +39,15 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** Contactos verificados (definitions.md §4). Los existentes quedan sin verificar. */
+internal val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `contacts` ADD COLUMN `verified` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

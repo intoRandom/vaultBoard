@@ -18,6 +18,9 @@ fun contactsDestination(session: SessionComponents, entryController: EntryContro
             level = session.sessionVault.currentLevel ?: SecurityLevel.LOW,
             entryController = entryController,
             handshakeController = remember { HandshakeCompletionController(session.secureDataAccess) },
+            verificationController = remember {
+                ContactVerificationController(session.secureDataAccess, session.mainDataController)
+            },
             mainDataController = session.mainDataController
         )
     }

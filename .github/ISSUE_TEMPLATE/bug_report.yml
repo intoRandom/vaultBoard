@@ -1,0 +1,58 @@
+name: Bug report
+description: Report something that doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Never include your passphrase, QR codes, safety codes, contact names or messages (not even encrypted ones). vaultBoard never sends reports on its own: only what you write here is shared.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: vaultBoard version
+      description: Shown in the About screen.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Phone model, Android 13
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Security level
+      description: Shown in Settings.
+      options:
+        - Low
+        - Medium
+        - High
+        - Prefer not to say
+    validations:
+      required: true
+  - type: checkboxes
+    id: private-data
+    attributes:
+      label: Private data
+      options:
+        - label: This report contains no passphrases, codes, contact names or messages.
+          required: true

@@ -37,11 +37,13 @@ fun ContactsScreen(
         level: SecurityLevel,
         entryController: EntryController,
         handshakeController: HandshakeCompletionController,
+        verificationController: ContactVerificationController,
         mainDataController: MainDataController,
 ) {
     val mainData by mainDataController.data.collectAsState()
     var showCreateQr by remember { mutableStateOf(false) }
     var showScanQr by remember { mutableStateOf(false) }
+    var contactToVerify by remember { mutableStateOf<ContactSummary?>(null) }
     var contactToDelete by remember { mutableStateOf<ContactSummary?>(null) }
 
     if (showCreateQr) {
@@ -80,6 +82,21 @@ fun ContactsScreen(
         return
     }
 
+    contactToVerify?.let { contact ->
+        VerifyContactScreen(
+                contact = contact,
+                level = level,
+                entryController = entryController,
+                verificationController = verificationController,
+                onDelete = {
+                    contactToVerify = null
+                    contactToDelete = contact
+                },
+                onClose = { contactToVerify = null }
+        )
+        return
+    }
+
     MenuScreen(
             title = stringResource(R.string.contacts_title),
             description = stringResource(R.string.contacts_description),
@@ -107,6 +124,11 @@ fun ContactsScreen(
                                         mainData.contacts.forEach { contact ->
                                             ItemCard(
                                                     title = contact.name,
+                                                    description = stringResource(
+                                                            if (contact.verified) R.string.contact_verified
+                                                            else R.string.contact_not_verified
+                                                    ),
+                                                    onClick = { contactToVerify = contact },
                                                     trailing = {
                                                         IconButton(onClick = { contactToDelete = contact }) {
                                                             Icon(

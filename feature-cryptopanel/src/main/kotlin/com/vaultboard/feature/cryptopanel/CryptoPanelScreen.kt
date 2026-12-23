@@ -112,6 +112,7 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
             onSelected = viewModel::onContactSelected,
             error = contactValidation.error
         )
+        if (selected?.verified == false) NotVerifiedWarning(selected.name)
         VaultTextField(
             value = viewModel.message,
             onValueChange = viewModel::onMessageChange,
@@ -130,6 +131,12 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
     }
 }
 
+/** Solo avisa: nunca impide leer ni enviar. */
+@Composable
+private fun NotVerifiedWarning(contactName: String) {
+    ErrorText(stringResource(R.string.panel_not_verified, contactName))
+}
+
 @Composable
 private fun ReceivedMessage(
     contact: Contact,
@@ -142,6 +149,7 @@ private fun ReceivedMessage(
             stringResource(R.string.contact_labeled, contact.name),
             style = MaterialTheme.typography.titleMedium
         )
+        if (!contact.verified) NotVerifiedWarning(contact.name)
         DescriptionText(stringResource(R.string.panel_received_description))
         SelectionContainer { Text(plaintext) }
         PrimaryButton(stringResource(R.string.panel_reply), onClick = { onReply(contact) })

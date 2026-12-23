@@ -20,9 +20,9 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 
 ## 2. Licencia y distribución
 
-- **Licencia**: Apache-2.0 (`LICENSE` + `NOTICE`). Exige conservar el crédito en forks y redistribuciones. **[pendiente]**
+- **Licencia**: Apache-2.0 (`LICENSE` + `NOTICE`). Exige conservar el crédito en forks y redistribuciones. **[implementado]**
 - **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es FlorisBoard (Apache-2.0); su aviso de copyright se conserva en `NOTICE`.
-- **Reportes de errores**: plantillas de issues en GitHub (pasos, versión, dispositivo, nivel de seguridad). No hay reportes automáticos. **[pendiente]**
+- **Reportes de errores**: plantilla de issues en `.github/ISSUE_TEMPLATE` (pasos, versión, dispositivo, nivel de seguridad), con aviso de no incluir datos privados. No hay reportes automáticos. **[implementado]**
 - **SDK**: `minSdk = 31` (Android 12). `targetSdk`/`compileSdk` en la última versión estable, siempre que no rompa el funcionamiento en Android 12 (hoy `targetSdk 37`, `compileSdk 37.2`; edge-to-edge en Main App e IME). **[implementado]**, validado en Android 12 y 13; falta validar en Android 16/17 antes de publicar.
 
 ## 3. Features
@@ -34,15 +34,15 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Identidad criptográfica X25519, doble capa (Keystore + passphrase) | [implementado] |
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
-| Verificación de fingerprint con el contacto | [pendiente] — fase 2 |
+| Verificación de contacto con código de seguridad | [implementado] (sección 4) |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
 | Clipboard propio con historial (memoria + 4 entradas); listener solo con teclado visible | [implementado]; se elimina en la fase 3 (6.1) |
-| Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS y pánico pendientes |
+| Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS pendiente |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
 | Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
 | Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
-| Modo pánico: borrado total desde Settings | [pendiente] — hoy botón deshabilitado |
+| Modo pánico: borrado total desde Settings | Descartado (sección 12) |
 | IDS local: detección, bloqueo y desbloqueo reforzado | [pendiente] |
 | Protección post-cuántica (híbrida) | [a definir] |
 | Envío de archivos cifrados (`.vbx`) | [a definir] |
@@ -101,7 +101,17 @@ Identificar un mensaje es independiente de la cadena; solo descifrarlo la avanza
 
 Distinto de `MessageLocator`. `Fingerprint.of(publicKey)` deriva SHA-256 de la public key del contacto, truncado a 16 bytes, hex — identificador estático para lookup/display.
 
-**Verificación de fingerprint [pendiente, fase 2]**: pantalla en el detalle del contacto que muestra un código corto derivado de ambas claves públicas, para compararlo con el contacto por otro canal (por ejemplo, una llamada). Si el QR se intercambió en persona, la verificación es implícita. Si el QR llegó por otro medio (sección 8), la comparación detecta una sustitución (MITM). El contacto queda marcado como "verificado".
+### Verificación de contacto **[implementado]**
+
+Detecta que alguien haya **sustituido los QR** durante un intercambio a distancia. Leer un QR no sirve de nada (solo lleva claves públicas), pero quien controle el chat puede cambiarlos por los suyos y leer y reenviar cada mensaje sin que se note.
+
+- **Código** (`SafetyNumber`): 40 dígitos en 8 grupos de 5, derivados con SHA-512 de una etiqueta de versión y las dos claves públicas ordenadas. Sale igual en ambos teléfonos; si hubo sustitución, cada uno ve uno distinto. No es secreto.
+- **Cómo compararlo**: en una llamada, reconociendo a la persona, o en persona. **Nunca por el mismo chat**: quien cambió el QR también puede cambiar el número. El canal no tiene que ser secreto, solo difícil de suplantar.
+- **Pantalla** (`VerifyContactScreen`): se abre al tocar un contacto, tras `CRITICAL_ACTION`. "Coincide" lo marca como verificado; "No coincide" lo deja sin verificar y propone eliminarlo y repetir el intercambio. La marca se puede quitar. Cada persona confirma en su teléfono.
+- **Siempre explícita**: escanear con la cámara no verifica, porque la app no distingue el teléfono de la persona de otra pantalla.
+- **Una vez por contacto**: renovar la sesión conserva la clave pública y, por tanto, la verificación. Si la persona reinstala, tiene otra clave y aparece como contacto nuevo sin verificar.
+- **Avisos**: en la lista y en el panel cripto, al elegir el contacto y al leer un mensaje suyo. Nunca impiden enviar.
+- **Límites**: no protege si imitan la voz de forma convincente, si el teléfono está comprometido o si se pulsa "Coincide" sin comparar.
 
 ### Formato de mensaje SK1 (`core-format`)
 
@@ -199,14 +209,13 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 | Bloqueo real de pantalla | **Sí** | `ACTION_SCREEN_OFF` |
 | Cambio de nivel / passphrase | **Sí** | `SecurityUpdateController` |
 | Detección del IDS | **Sí** | [pendiente], sección 11 |
-| Modo pánico | **Sí** (y borrado total) | [pendiente], sección 12 |
 | Muerte del proceso | **Sí** | Implícito (nada persiste en memoria) |
 
 **Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles llama a `installSecureScreen(onBackground)` y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
 
 ### 5.9 Esquema de la DB y migraciones **[implementado]**
 
-- El esquema **v3 es la base pública**. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- El esquema actual es **v4** (v3 fue el primero congelado; v4 agrega `contacts.verified`). Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
 - Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
 - `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
 - Excepción anterior a la publicación: 1→2 elimina los contactos.
@@ -290,7 +299,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 - Escanear a un contacto que ya existe (misma clave pública) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
 - Se rechazan con su propio aviso: el QR propio, la respuesta a la invitación de otra persona y los códigos de otra versión.
 
-El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso aplica la verificación de fingerprint (sección 4). El intercambio ya funciona de forma asíncrona; solo queda en backlog mostrar las invitaciones en curso.
+El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso conviene verificar el contacto (sección 4). El intercambio ya funciona de forma asíncrona; solo queda en backlog mostrar las invitaciones en curso.
 
 Con la protección post-cuántica (sección 9) el payload del QR crece notablemente; el diseño del QR debe contemplarlo.
 
@@ -340,9 +349,9 @@ Detección local (sin Internet, sin Play Integrity) de condiciones que compromet
 
 Limitación aceptada: las detecciones locales son evadibles por un atacante con control total del dispositivo. El IDS eleva el costo y alerta al usuario; no garantiza la detección.
 
-## 12. Modo pánico **[pendiente — fase 2]**
+## 12. Modo pánico **[descartado]**
 
-Opción en Settings, gateada por `SecurityAuthBlock(CRITICAL_ACTION)`. Borra todo: DB (SQLCipher), alias de Keystore, DataStore (`level_app`, envelopes), vault de archivos y textos, y cachés. Invalida la sesión y devuelve la app al wizard. `core-panic` contiene la lógica.
+Un borrado total desde Settings, tras autenticarse, equivale a "Borrar almacenamiento" en los ajustes de Android o a desinstalar: elimina la DB, las claves de Keystore, los ajustes y la caché. No aportaba una protección propia, así que se retiró junto con el módulo vacío `core-panic`. La variante que sí la aportaría, una passphrase de coacción, está en el backlog.
 
 ## 13. Sistema de UI compartido
 
@@ -358,7 +367,7 @@ Opción en Settings, gateada por `SecurityAuthBlock(CRITICAL_ACTION)`. Borra tod
 - **`MainDestination` + `BottomNavBar`**: Contacts / Settings / About.
 - **`VaultBoardTheme`**: contraste en modo oscuro, sin `fillMaxSize()` dentro del IME.
 
-**Pendiente [fase 2]**: las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: verificación de fingerprint, alertas del IDS y modo pánico. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
+Las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: alertas del IDS (fase 4). Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
 
 ## 14. Archivos cifrados **[a definir — fase 6]**
 
@@ -372,7 +381,7 @@ Espacio cifrado para guardar y descifrar archivos recibidos y textos.
 
 - **Textos**: en la DB SQLCipher (nuevo repositorio en `core-domain`, entidad en `core-storage`).
 - **Archivos**: cifrados en almacenamiento interno con claves por archivo envueltas por DB_KEY.
-- A definir: visualización dentro de la app (exportar descifrado fuera de la app es una fuga), comportamiento en High (cada operación requiere passphrase) y relación con el modo pánico (borrado incluido).
+- A definir: visualización dentro de la app (exportar descifrado fuera de la app es una fuga) y comportamiento en High (cada operación requiere passphrase).
 
 ## 16. Estructura del proyecto (módulos Gradle)
 
@@ -383,7 +392,7 @@ vaultBoard/
 ├── build-logic/          # convention plugins: vaultboard.android.{application,library,compose}, .jvm.library
 ├── gradle/libs.versions.toml   # única fuente de versiones
 │
-├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, RatchetInit
+├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, SafetyNumber, RatchetInit
 ├── core-format/          (JVM)     Sk1Header, Sk1Message, QrPayload, Base64Codec
 ├── core-domain/          (JVM)     model/ · repository/ (contratos) · data/ (SecureTransaction, SecureStoreOpener)
 ├── core-messaging/       (JVM)     MessageEngine, ratchet/, content/
@@ -393,11 +402,10 @@ vaultBoard/
 ├── core-session/         (Android) SessionComponents · vault/ · auth/ · data/ · ui/ (SecurityAuthBlock)
 ├── core-ui/              (Android) theme/, components/, navigation/
 ├── core-i18n/            (Android) textos visibles (solo recursos)
-├── core-panic/           (JVM)     borrado total (pendiente)
 │
 ├── feature-onboarding/   OnboardingWizardScreen, WizardController
 ├── feature-auth/         LoginScreen
-├── feature-contacts/     ContactsScreen, DeleteContactScreen, handshake/
+├── feature-contacts/     ContactsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
 ├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AboutScreen
 ├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
 ├── feature-ime/          service/ · keyboard/ · clipboard/
@@ -426,8 +434,8 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
-| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquema v3 congelado | [implementado] (5.9) |
-| Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado]; IDS y pánico pendientes |
+| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v4) | [implementado] (5.9) |
+| Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado]; IDS pendiente |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
@@ -435,7 +443,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | Capturas y Recientes [implementado]; accesibilidad y overlays [pendiente] |
 | Root / instrumentación | IDS con bloqueo y desbloqueo reforzado (11) | [pendiente] |
-| Modo pánico | Borrado total (12) | [pendiente] |
+| Sustitución de QR (MITM) | Código de seguridad comparado de viva voz (4) | [implementado] |
 | Red | Sin permisos de red | [implementado] |
 | Backups | `allowBackup=false` + `dataExtractionRules` | [implementado] |
 | Permiso de cámara | `CameraPermissionGate` en runtime | [implementado] |
@@ -446,9 +454,9 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Fase | Contenido |
 | --- | --- |
 | **0** | Alinear este documento con la etapa pública. **[hecho]** |
-| **1. Estabilidad y auth** | Código completo; quedan validaciones en dispositivo (18.1) |
-| **2. UI y UX** | Verificación de fingerprint · modo pánico · plantillas de issues · LICENSE/NOTICE (18.2). **Es la siguiente** |
-| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto + clipboard del fork + predicción apagada en el panel (18.3) |
+| **1. Estabilidad y auth** | Código completo; falta validar en Android 16/17 y otros fabricantes (18.1) |
+| **2. UI y UX** | Verificación de contacto · LICENSE/NOTICE · plantilla de issues (18.2). **[hecho]** |
+| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto + clipboard del fork + predicción apagada en el panel (18.3). **Es la siguiente** |
 | **4. Privacidad / IDS** | Lo pendiente de la sección 10 + IDS (18.4) |
 | **5. Post-cuántico** | Diseño y consenso, luego implementación (18.5) |
 | **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
@@ -472,26 +480,17 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 **Falta para cerrar la fase 1** (validación, no código):
 
 - Android 16/17: arranque, edge-to-edge, apertura del panel desde el teclado y biometría. Solo se ha probado en Android 12 y 13 (Xiaomi/MIUI).
-- Repaso de los tres niveles con la versión actual, en especial High: compartir, galería, escanear y enviar.
-- Miniatura de Recientes en otros fabricantes.
+- Otros fabricantes: miniatura de Recientes y teclado en campos de contraseña.
 
-### 18.2 Fase 2 — UI y UX (siguiente)
+### 18.2 Fase 2 — UI y UX **[hecho]**
 
 **Objetivo**: que un contacto agregado a distancia sea verificable y que el proyecto pueda abrirse al público.
 
-1. **Verificación de fingerprint** (sección 4). Conviene empezar aquí: hoy un intercambio por chat no detecta a quien sustituya el QR.
-   - *Acordado*: código corto derivado de ambas claves públicas, comparado por otro canal; el contacto queda "verificado".
-   - *Por definir*: formato y longitud del código (dígitos, palabras o emojis; también QR en persona), dónde se avisa de que un contacto no está verificado (lista, panel o ambos) y si un intercambio en persona cuenta como verificado, porque la app no distingue cámara presencial de una pantalla remota.
-   - *Contexto técnico*: hoy no existe pantalla de detalle de contacto (`ContactsScreen` solo lista y elimina). Guardar el estado exige una columna en `contacts` y la migración 3→4 (5.9). Renovar la sesión conserva la clave pública, así que no debería perder la verificación.
-2. **Modo pánico** (sección 12).
-   - *Acordado*: opción en Settings, tras `CRITICAL_ACTION`; borra todo y vuelve al wizard.
-   - *Por definir*: texto y paso de confirmación.
-   - *Contexto técnico*: `core-panic` es un módulo JVM vacío. Debe cubrir también `cacheDir/shared_qr`, el DataStore "privacy", `PendingInsertion` y el clipboard, y funcionar si una parte del borrado falla. Las imágenes de QR guardadas en Descargas quedan fuera del alcance de la app.
-3. **Publicación**.
-   - *Acordado*: Apache-2.0 con `LICENSE` y `NOTICE`; plantillas de issues (pasos, versión, dispositivo, nivel) y ningún reporte automático.
-   - *Pendiente*: README, política de privacidad y los requisitos de 18.7.
+1. **Verificación de contacto** — hecha (sección 4). Decisiones: 40 dígitos, siempre explícita, avisos en la lista y en el panel.
+2. **Modo pánico** — descartado (sección 12).
+3. **Publicación** — `LICENSE`, `NOTICE` y plantilla de issues listos. README, política de privacidad y el resto de 18.7 se hacen antes de crear el repositorio remoto, al terminar las fases.
 
-**Terminada cuando**: dos teléfonos se verifican por otro canal, el modo pánico deja la app como recién instalada y 18.7 está resuelto.
+**Validada** en dos teléfonos (Android 12 y 13, Xiaomi/MIUI): actualización sin desinstalar, comparación del código e intercambio repetido. Los tests de dispositivo se ejecutaron en Android 12.
 
 ### 18.3 Fase 3 — Teclado
 
@@ -530,11 +529,11 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 - *Acordado*: adjunto `.vbx` por el menú Compartir (nunca por el IME ni el clipboard) y vault con archivos y textos (secciones 14 y 15).
 - *Por definir*: lo listado en 14 y 15; además, si el vault se diseña antes que el envío (recibir un archivo necesita dónde guardarlo) y el límite de espacio.
-- *Contexto técnico*: los tipos nuevos se agregan en `MessageContent` + códec, y la sección nueva como `MainDestination` (16.1). Compartir bloquea la app: el archivo debe quedar cifrado y listo antes de abrir el menú. Abrir un `.vbx` desde otra app llega con vaultBoard bloqueada, así que hay que conservar la petición hasta desbloquear, sin copiar el contenido descifrado a disco. El modo pánico debe incluir el vault.
+- *Contexto técnico*: los tipos nuevos se agregan en `MessageContent` + códec, y la sección nueva como `MainDestination` (16.1). Compartir bloquea la app: el archivo debe quedar cifrado y listo antes de abrir el menú. Abrir un `.vbx` desde otra app llega con vaultBoard bloqueada, así que hay que conservar la petición hasta desbloquear, sin copiar el contenido descifrado a disco.
 
 ### 18.7 Antes de publicar el repositorio
 
-- **Historial de git**: contiene `secure_keyboard_extracted.db` (una DB de prueba, cifrada) y `gradle-8.7-bin.zip`, ya retirados de los archivos actuales. Decidir entre limpiar el historial o publicar uno nuevo. Los commits también muestran el correo de sus autores.
+- **Historial de git**: **[resuelto]** el 2026-12-22 se retiraron de todos los commits la DB de prueba y `gradle-8.7-bin.zip` (128 MiB, por encima del límite de GitHub). Los identificadores de los commits cambiaron. Los autores usan un correo `noreply`.
 - **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
 - **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher, BouncyCastle y ML Kit, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
 - **Versión**: `versionName` sigue en `0.3-CP3` y `versionCode` en 1; acordar la numeración pública.
@@ -546,12 +545,13 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 - Lista visible de "invitaciones en curso" (el intercambio asíncrono ya funciona, sección 8).
 - Modos de ratchet "sin ratchet" y "ratchet completo" (Double Ratchet).
 - Rotación del par de identidad raíz.
+- Passphrase de coacción: una segunda passphrase que, al escribirla en el login, borra todo. No aplica en Low y necesita diseño propio (riesgo de borrado accidental, sin respaldo).
 - Minimización fina de memoria en Medium/High.
 - Revisión de edge cases de ventana flotante.
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-22): fase 1 con el código completo en la rama `refactor/modular-structure`, sin fusionar a `main` ni publicar. Sigue la fase 2 (18.2).
+**Estado** (2026-12-22): fase 1 fusionada en `main`. Fase 2 terminada en la rama `fase-2-ui-ux`, sin fusionar a `main`. No hay repositorio remoto: se crea al terminar las fases. Sigue la fase 3 (18.3).
 
 **Forma de trabajo acordada**
 
@@ -572,6 +572,7 @@ Los tests de dispositivo se instalan como app aparte (`com.vaultboard.corestorag
 
 **Puntos delicados**
 
+- Un cambio en `SafetyNumber` hace que dos versiones muestren códigos distintos para el mismo contacto, como si hubiera un ataque.
 - Un cambio en `Sk1Header`, `QrPayload` o `RatchetInit` rompe la compatibilidad entre teléfonos: exige subir la versión del formato.
 - Un cambio de tablas exige migración (5.9). Desinstalar la app borra la identidad y los contactos, y no hay respaldo.
 - Ninguna salida a otra app debe mantener la sesión abierta, salvo que tenga que volver con un resultado (`ExternalFlow`, 5.8).

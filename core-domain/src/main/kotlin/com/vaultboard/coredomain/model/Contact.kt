@@ -13,9 +13,11 @@ class Contact(
     val name: String,
     val publicKey: ByteArray,
     val fingerprint: String,
-    val ratchetMode: RatchetMode = RatchetMode.SYMMETRIC
+    val ratchetMode: RatchetMode = RatchetMode.SYMMETRIC,
+    /** El usuario comparó el código de seguridad con esta persona (definitions.md §4). */
+    val verified: Boolean = false
 ) {
-    fun summary(): ContactSummary = ContactSummary(id, name, ratchetMode)
+    fun summary(): ContactSummary = ContactSummary(id, name, ratchetMode, verified)
 
     override fun equals(other: Any?): Boolean =
         other is Contact &&
@@ -23,7 +25,8 @@ class Contact(
             name == other.name &&
             publicKey.contentEquals(other.publicKey) &&
             fingerprint == other.fingerprint &&
-            ratchetMode == other.ratchetMode
+            ratchetMode == other.ratchetMode &&
+            verified == other.verified
 
     override fun hashCode(): Int {
         var result = id.hashCode()
@@ -31,6 +34,7 @@ class Contact(
         result = 31 * result + publicKey.contentHashCode()
         result = 31 * result + fingerprint.hashCode()
         result = 31 * result + ratchetMode.hashCode()
+        result = 31 * result + verified.hashCode()
         return result
     }
 
@@ -41,5 +45,6 @@ class Contact(
 data class ContactSummary(
     val id: Long,
     val name: String,
-    val ratchetMode: RatchetMode
+    val ratchetMode: RatchetMode,
+    val verified: Boolean
 )

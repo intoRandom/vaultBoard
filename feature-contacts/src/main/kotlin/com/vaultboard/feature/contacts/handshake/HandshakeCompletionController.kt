@@ -128,7 +128,9 @@ class HandshakeCompletionController(
                 id = existing?.id ?: 0,
                 name = name,
                 publicKey = publicKey,
-                fingerprint = Fingerprint.of(publicKey)
+                fingerprint = Fingerprint.of(publicKey),
+                // Misma clave pública: lo que se verificó sigue siendo válido.
+                verified = existing?.verified ?: false
         )
         if (existing == null) return contacts.insert(contact)
         contacts.update(contact)

@@ -19,13 +19,19 @@ private fun ratchetModeOf(code: Int): RatchetMode =
     RatchetMode.fromCode(code) ?: error("ratchetMode desconocido en DB: $code")
 
 internal fun ContactEntity.toDomain() =
-    Contact(id = id, name = name, publicKey = publicKey, fingerprint = fingerprint, ratchetMode = ratchetModeOf(ratchetMode))
+    Contact(
+        id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
+        ratchetMode = ratchetModeOf(ratchetMode), verified = verified
+    )
 
 internal fun Contact.toEntity() =
-    ContactEntity(id = id, name = name, publicKey = publicKey, fingerprint = fingerprint, ratchetMode = ratchetMode.code)
+    ContactEntity(
+        id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
+        ratchetMode = ratchetMode.code, verified = verified
+    )
 
 internal fun ContactSummaryRow.toDomain() =
-    ContactSummary(id = id, name = name, ratchetMode = ratchetModeOf(ratchetMode))
+    ContactSummary(id = id, name = name, ratchetMode = ratchetModeOf(ratchetMode), verified = verified)
 
 internal fun RatchetStateEntity.toDomain(skippedKeys: List<SkippedKeyEntity>) =
     RatchetState(

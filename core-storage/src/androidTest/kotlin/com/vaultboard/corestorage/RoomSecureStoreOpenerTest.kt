@@ -106,4 +106,18 @@ class RoomSecureStoreOpenerTest {
             assertEquals(2, answered.responseNonceFor(byteArrayOf(1))!!.single().toInt())
         }
     }
+
+    @Test
+    fun verified_persists_andChangesOnlyThatContact() = runBlocking<Unit> {
+        val id = opener.open(dbKey).use { session ->
+            session.contacts.insert(Contact(name = "Other", publicKey = ByteArray(32), fingerprint = "x"))
+            session.contacts.insert(contact).also { session.contacts.setVerified(it, true) }
+        }
+        opener.open(dbKey).use { session ->
+            assertEquals(listOf(id), session.contacts.getAll().filter { it.verified }.map { it.id })
+            assertEquals(listOf(id), session.contacts.getAllSummaries().filter { it.verified }.map { it.id })
+            session.contacts.setVerified(id, false)
+            assertFalse(session.contacts.getById(id)!!.verified)
+        }
+    }
 }

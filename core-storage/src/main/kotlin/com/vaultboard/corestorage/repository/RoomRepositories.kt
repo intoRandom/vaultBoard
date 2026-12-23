@@ -21,6 +21,7 @@ import com.vaultboard.corestorage.entities.SkippedKeyEntity
 internal class RoomContactRepository(private val dao: ContactDao) : ContactRepository {
     override suspend fun insert(contact: Contact): Long = dao.insert(contact.toEntity())
     override suspend fun update(contact: Contact) = dao.update(contact.toEntity())
+    override suspend fun setVerified(contactId: Long, verified: Boolean) = dao.setVerified(contactId, verified)
     override suspend fun deleteById(contactId: Long) = dao.deleteById(contactId)
     override suspend fun getById(contactId: Long): Contact? = dao.getById(contactId)?.toDomain()
     override suspend fun getAll(): List<Contact> = dao.getAll().map { it.toDomain() }

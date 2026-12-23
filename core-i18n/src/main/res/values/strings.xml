@@ -80,6 +80,18 @@
     <string name="contact_name_error_short">Minimum %1$d characters</string>
     <string name="contact_name_error_duplicate">A contact with this name already exists</string>
 
+    <!-- Verificación de contacto -->
+    <string name="contact_verified">Verified</string>
+    <string name="contact_not_verified">Not verified. Tap to verify.</string>
+    <string name="verify_title">Verify contact</string>
+    <string name="verify_description">Compare this code with %1$s in a call or in person. Never compare it in the chat where you shared the QR codes: whoever replaced a code there could replace this one too.</string>
+    <string name="verify_both_phones">Both of you must have finished adding each other. The code is not secret, and each of you confirms it on your own phone.</string>
+    <string name="verify_already">You already verified this contact.</string>
+    <string name="verify_matches">It matches</string>
+    <string name="verify_does_not_match">It doesn\'t match</string>
+    <string name="verify_remove">Remove verification</string>
+    <string name="verify_mismatch">The codes don\'t match, so someone may be reading your messages with %1$s. Don\'t send them anything. First check that you are both looking at each other\'s contact. If the codes are still different, delete the contact on both phones and add each other again, in person if you can.</string>
+
     <!-- QR -->
     <string name="qr_scan">Scan QR</string>
     <string name="qr_create_title">Add contact</string>
@@ -149,6 +161,7 @@
     <string name="panel_contact">Contact</string>
     <string name="panel_contact_required">Select a contact</string>
     <string name="panel_no_contacts">You have no contacts yet. Add one from the vaultBoard app.</string>
+    <string name="panel_not_verified">%1$s is not verified. Compare your codes in the vaultBoard app to be sure nobody else can read your messages.</string>
     <string name="panel_message">Message</string>
     <string name="panel_message_required">Write a message</string>
     <string name="panel_encrypt">Encrypt and insert</string>
