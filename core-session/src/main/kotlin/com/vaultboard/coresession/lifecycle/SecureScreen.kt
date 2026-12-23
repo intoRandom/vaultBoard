@@ -42,7 +42,7 @@ internal enum class LeaveAction {
 }
 
 /**
- * Salida a otra app que debe volver aquí con un resultado (elegir una imagen): no bloquea al salir,
+ * Salida a otra app que debe volver aquí con un resultado (elegir una imagen o un archivo): no bloquea al salir,
  * pero solo durante [MAX_MS] desde que empieza, se muestre encima de la app o a pantalla completa.
  * El timer, el apagado de pantalla y el cambio de host siguen aplicando mientras tanto.
  *
@@ -57,6 +57,10 @@ object ExternalFlow {
     /** Tiempo que queda (0 = vencido), o null si no hay ninguna salida en curso. */
     internal fun remainingMs(now: Long = SystemClock.elapsedRealtime()): Long? =
         startedAt?.let { (it + MAX_MS - now).coerceAtLeast(0) }
+
+    /** Hay otra app abierta que debe devolver un resultado: es un paso de vaultBoard, no otro host. */
+    val isActive: Boolean
+        get() = (remainingMs() ?: 0) > 0
 
     fun launch(start: () -> Unit) = launch(SystemClock.elapsedRealtime(), start)
 
@@ -143,7 +147,7 @@ fun ComponentActivity.installSecureScreen(onBackground: () -> Unit) {
         override fun onStop(owner: LifecycleOwner) {
             when (LeaveAction.resolve(
                 changingConfiguration = isChangingConfigurations,
-                externalFlow = (ExternalFlow.remainingMs() ?: 0) > 0,
+                externalFlow = ExternalFlow.isActive,
                 biometrics = BiometricGateChannel.inFlight.value
             )) {
                 LeaveAction.KEEP -> Unit

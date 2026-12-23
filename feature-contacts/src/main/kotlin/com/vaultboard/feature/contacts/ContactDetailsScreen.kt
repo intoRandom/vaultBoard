@@ -49,6 +49,7 @@ internal fun ContactDetailsScreen(
     level: SecurityLevel,
     entryController: EntryController,
     mainDataController: MainDataController,
+    onViewSaved: () -> Unit,
     onVerify: () -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit
@@ -85,6 +86,7 @@ internal fun ContactDetailsScreen(
                                 else R.string.contact_not_verified_description
                             )
                         )
+                        SecondaryButton(stringResource(R.string.contact_saved_items), onClick = onViewSaved)
                         SecondaryButton(stringResource(R.string.contact_edit_name), onClick = {
                             name = contact.name
                             step = ContactDetailsStep.EditingName

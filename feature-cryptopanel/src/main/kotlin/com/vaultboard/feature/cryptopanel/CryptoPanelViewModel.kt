@@ -2,6 +2,7 @@
 
 package com.vaultboard.feature.cryptopanel
 
+import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -12,6 +13,8 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vaultboard.corecrypto.FileCipher
+import com.vaultboard.corecrypto.FileTooLargeException
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
@@ -37,11 +40,17 @@ private const val TIMER_RESET_INTERVAL_MS = 10_000L
 /** Qué muestra el panel cripto (definitions.md §7.2). */
 sealed class CryptoPanelUiState {
     object Loading : CryptoPanelUiState()
+    object EncryptingFile : CryptoPanelUiState()
     data class Locked(val level: SecurityLevel) : CryptoPanelUiState()
     data class Unlocked(val panelState: CryptoPanelState) : CryptoPanelUiState()
     object NeedsSetup : CryptoPanelUiState()
     data class Error(@param:StringRes val message: Int) : CryptoPanelUiState()
 }
+
+/** Guardado en el vault del mensaje que se está leyendo. */
+enum class SaveState { NOT_SAVED, SAVING, SAVED, FAILED }
+
+enum class AttachmentError { TOO_LARGE, FAILED }
 
 /**
  * Estado y acciones del panel. Sobrevive a cambios de configuración; al cerrarse el panel se
@@ -50,7 +59,8 @@ sealed class CryptoPanelUiState {
 class CryptoPanelViewModel(
     private val session: SessionComponents,
     private val controller: CryptoPanelController,
-    private val pendingInsertion: PendingInsertion
+    private val pendingInsertion: PendingInsertion,
+    private val outgoingFiles: OutgoingFiles
 ) : ViewModel() {
 
     val entryController = session.newEntryController()
@@ -65,6 +75,19 @@ class CryptoPanelViewModel(
     /** Al responder, el destinatario es quien escribió y no se puede cambiar. */
     var contactLocked by mutableStateOf(false)
         private set
+
+    var saveState by mutableStateOf(SaveState.NOT_SAVED)
+        private set
+
+    /** Si hay archivo, se envía en lugar del mensaje. */
+    var attachment by mutableStateOf<Attachment?>(null)
+        private set
+    var attachmentError by mutableStateOf<AttachmentError?>(null)
+        private set
+
+    private val _fileToShare = MutableStateFlow<Uri?>(null)
+    /** Archivo ya cifrado: la pantalla lo comparte y se cierra. */
+    val fileToShare: StateFlow<Uri?> = _fileToShare
 
     val contacts: List<ContactSummary>
         get() = session.mainDataController.data.value.contacts
@@ -159,6 +182,52 @@ class CryptoPanelViewModel(
         }
     }
 
+    fun attach(uri: Uri) {
+        attachmentError = null
+        viewModelScope.launchCatching(onError = { attachmentError = AttachmentError.FAILED }) {
+            val chosen = outgoingFiles.describe(uri)
+            if ((chosen.size ?: 0) > OutgoingFiles.MAX_BYTES) attachmentError = AttachmentError.TOO_LARGE
+            else attachment = chosen
+        }
+    }
+
+    fun removeAttachment() {
+        attachment = null
+        attachmentError = null
+    }
+
+    /** Un fallo vuelve al formulario con lo ya elegido. */
+    fun encryptFile() {
+        val contactId = selectedContactId ?: return
+        val file = attachment ?: return
+        val previous = uiState as? CryptoPanelUiState.Unlocked ?: return
+        uiState = CryptoPanelUiState.EncryptingFile
+        attachmentError = null
+        job?.cancel()
+        job = viewModelScope.launchCatching(onError = { e ->
+            attachmentError = if (e is FileTooLargeException) AttachmentError.TOO_LARGE else AttachmentError.FAILED
+            uiState = previous
+        }) {
+            val key = FileCipher.newKey()
+            try {
+                val envelope = controller.encryptEnvelope(contactId, key, file, highKey)
+                _fileToShare.value = outgoingFiles.encrypt(file, key, envelope)
+            } finally {
+                key.fill(0)
+            }
+        }
+    }
+
+    /** Un fallo no quita el mensaje de la pantalla: no se podría volver a abrir. */
+    fun saveToVault(contact: Contact, plaintext: String) {
+        if (saveState == SaveState.SAVING || saveState == SaveState.SAVED) return
+        saveState = SaveState.SAVING
+        viewModelScope.launchCatching(onError = { saveState = SaveState.FAILED }) {
+            controller.saveToVault(contact, plaintext, highKey)
+            saveState = SaveState.SAVED
+        }
+    }
+
     fun reply(contact: Contact) {
         controller.onReply()
         selectedContactId = contact.id
@@ -201,6 +270,7 @@ class CryptoPanelViewModel(
     override fun onCleared() {
         replaceHighKey(null)
         message = ""
+        attachment = null
         // Low/Medium: la sesión sigue viva con el plazo del teclado en segundo plano.
         if (session.sessionVault.isSessionActive.value) session.sessionGuard.enterImeBackgroundContext()
         else session.sessionGuard.cancel()
@@ -214,7 +284,8 @@ class CryptoPanelViewModel(
                 CryptoPanelViewModel(
                     session,
                     CryptoPanelController(session.secureDataAccess, SystemClipboardAccess(context)),
-                    CryptoPanel.pendingInsertion
+                    CryptoPanel.pendingInsertion,
+                    OutgoingFiles(context)
                 )
             }
         }

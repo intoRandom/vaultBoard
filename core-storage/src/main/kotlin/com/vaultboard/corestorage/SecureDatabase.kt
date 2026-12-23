@@ -10,11 +10,13 @@ import com.vaultboard.corestorage.dao.AppSettingsDao
 import com.vaultboard.corestorage.dao.ContactDao
 import com.vaultboard.corestorage.dao.IdentityDao
 import com.vaultboard.corestorage.dao.RatchetStateDao
+import com.vaultboard.corestorage.dao.VaultItemDao
 import com.vaultboard.corestorage.entities.AppSettingsEntity
 import com.vaultboard.corestorage.entities.ContactEntity
 import com.vaultboard.corestorage.entities.IdentityEntity
 import com.vaultboard.corestorage.entities.RatchetStateEntity
 import com.vaultboard.corestorage.entities.SkippedKeyEntity
+import com.vaultboard.corestorage.entities.VaultItemEntity
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
@@ -24,7 +26,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
                         RatchetStateEntity::class,
                         SkippedKeyEntity::class,
                         IdentityEntity::class,
-                        AppSettingsEntity::class],
+                        AppSettingsEntity::class,
+                        VaultItemEntity::class],
         version = SecureDatabase.VERSION,
         exportSchema = true
 )
@@ -34,9 +37,10 @@ internal abstract class SecureDatabase : RoomDatabase() {
     abstract fun ratchetStateDao(): RatchetStateDao
     abstract fun identityDao(): IdentityDao
     abstract fun appSettingsDao(): AppSettingsDao
+    abstract fun vaultItemDao(): VaultItemDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         const val DB_NAME = "vaultboard.db"
 
         /** [rawKey] viene de [SqlCipherRawKey]; debe seguir intacta hasta cerrar la DB. */

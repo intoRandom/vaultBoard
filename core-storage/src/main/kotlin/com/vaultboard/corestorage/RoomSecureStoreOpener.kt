@@ -11,6 +11,7 @@ import com.vaultboard.corestorage.repository.RoomContactRepository
 import com.vaultboard.corestorage.repository.RoomIdentityRepository
 import com.vaultboard.corestorage.repository.RoomRatchetStateRepository
 import com.vaultboard.corestorage.repository.RoomSettingsRepository
+import com.vaultboard.corestorage.repository.RoomVaultRepository
 
 /**
  * Única puerta pública a la DB cifrada (Room + SQLCipher). Entidades, DAOs y SecureDatabase son
@@ -30,10 +31,11 @@ private class RoomSecureStoreSession(
     private val database: SecureDatabase,
     private val rawKey: ByteArray
 ) : SecureStoreSession {
-    override val contacts = RoomContactRepository(database.contactDao())
+    override val contacts = RoomContactRepository(database.contactDao(), database.vaultItemDao())
     override val ratchetStates = RoomRatchetStateRepository(database.ratchetStateDao())
     override val identity = RoomIdentityRepository(database.identityDao())
     override val settings = RoomSettingsRepository(database.appSettingsDao())
+    override val vault = RoomVaultRepository(database.vaultItemDao())
 
     override suspend fun <T> atomically(block: suspend SecureTransaction.() -> T): T =
         database.withTransaction { block() }

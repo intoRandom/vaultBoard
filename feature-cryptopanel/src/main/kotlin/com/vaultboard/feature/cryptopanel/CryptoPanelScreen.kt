@@ -2,6 +2,9 @@
 
 package com.vaultboard.feature.cryptopanel
 
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
@@ -9,17 +12,20 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.corei18n.R
+import com.vaultboard.coresession.lifecycle.ExternalFlow
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
@@ -40,6 +46,9 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
                 when (val state = viewModel.uiState) {
                     is CryptoPanelUiState.Loading -> LoadingBlock(stringResource(R.string.loading))
 
+                    is CryptoPanelUiState.EncryptingFile ->
+                        LoadingBlock(stringResource(R.string.panel_encrypting_file))
+
                     is CryptoPanelUiState.Locked -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         DescriptionText(stringResource(R.string.panel_unlock_description))
                         SecurityAuthBlock(
@@ -56,6 +65,8 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
                         is CryptoPanelState.Reply -> ReceivedMessage(
                             contact = panelState.contact,
                             plaintext = panelState.plaintext,
+                            saveState = viewModel.saveState,
+                            onSave = { viewModel.saveToVault(panelState.contact, panelState.plaintext) },
                             onReply = viewModel::reply,
                             onExit = viewModel::exitMessage
                         )
@@ -113,6 +124,16 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
             error = contactValidation.error
         )
         if (selected?.verified == false) NotVerifiedWarning(selected.name)
+        val attachment = viewModel.attachment
+        if (attachment != null) {
+            AttachedFile(
+                attachment = attachment,
+                error = viewModel.attachmentError,
+                onSend = { if (contactValidation.validate()) viewModel.encryptFile() },
+                onRemove = viewModel::removeAttachment
+            )
+            return@Column
+        }
         VaultTextField(
             value = viewModel.message,
             onValueChange = viewModel::onMessageChange,
@@ -128,7 +149,42 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
         PrimaryButton(stringResource(R.string.panel_encrypt), onClick = {
             if (validateAll(contactValidation, messageValidation)) viewModel.encrypt()
         })
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) viewModel.attach(uri)
+        }
+        SecondaryButton(
+            stringResource(R.string.panel_attach),
+            onClick = { ExternalFlow.launch { picker.launch("*/*") } }
+        )
+        viewModel.attachmentError?.let { AttachmentErrorText(it) }
     }
+}
+
+@Composable
+private fun AttachedFile(attachment: Attachment, error: AttachmentError?, onSend: () -> Unit, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    ItemCard(
+        title = attachment.name,
+        description = attachment.size?.let { Formatter.formatShortFileSize(context, it) }
+    )
+    DescriptionText(stringResource(R.string.panel_attach_description))
+    error?.let { AttachmentErrorText(it) }
+    PrimaryButton(stringResource(R.string.panel_encrypt_file), onClick = onSend)
+    SecondaryButton(stringResource(R.string.panel_attach_remove), onClick = onRemove)
+}
+
+@Composable
+private fun AttachmentErrorText(error: AttachmentError) {
+    ErrorText(
+        when (error) {
+            AttachmentError.TOO_LARGE -> stringResource(
+                R.string.panel_file_too_large,
+                // 100 MiB se mostrarían como "105 MB".
+                "${OutgoingFiles.MAX_BYTES / (1024 * 1024)} MB"
+            )
+            AttachmentError.FAILED -> stringResource(R.string.panel_file_failed)
+        }
+    )
 }
 
 /** Solo avisa: nunca impide leer ni enviar. */
@@ -141,6 +197,8 @@ private fun NotVerifiedWarning(contactName: String) {
 private fun ReceivedMessage(
     contact: Contact,
     plaintext: String,
+    saveState: SaveState,
+    onSave: () -> Unit,
     onReply: (Contact) -> Unit,
     onExit: () -> Unit
 ) {
@@ -150,9 +208,17 @@ private fun ReceivedMessage(
             style = MaterialTheme.typography.titleMedium
         )
         if (!contact.verified) NotVerifiedWarning(contact.name)
-        DescriptionText(stringResource(R.string.panel_received_description))
+        if (saveState != SaveState.SAVED) DescriptionText(stringResource(R.string.panel_received_description))
         SelectionContainer { Text(plaintext) }
         PrimaryButton(stringResource(R.string.panel_reply), onClick = { onReply(contact) })
+        when (saveState) {
+            SaveState.SAVED -> DescriptionText(stringResource(R.string.panel_saved))
+            SaveState.SAVING -> LoadingBlock(stringResource(R.string.panel_saving))
+            SaveState.NOT_SAVED, SaveState.FAILED -> {
+                if (saveState == SaveState.FAILED) ErrorText(stringResource(R.string.panel_save_failed))
+                SecondaryButton(stringResource(R.string.panel_save), onClick = onSave)
+            }
+        }
         SecondaryButton(stringResource(R.string.action_close), onClick = onExit)
     }
 }

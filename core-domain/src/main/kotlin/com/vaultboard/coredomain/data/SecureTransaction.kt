@@ -6,6 +6,7 @@ import com.vaultboard.coredomain.repository.ContactRepository
 import com.vaultboard.coredomain.repository.IdentityRepository
 import com.vaultboard.coredomain.repository.RatchetStateRepository
 import com.vaultboard.coredomain.repository.SettingsRepository
+import com.vaultboard.coredomain.repository.VaultRepository
 
 /**
  * Vista de los datos cifrados durante UNA operación autenticada. Se obtiene solo vía
@@ -17,6 +18,7 @@ interface SecureTransaction {
     val ratchetStates: RatchetStateRepository
     val identity: IdentityRepository
     val settings: SettingsRepository
+    val vault: VaultRepository
 }
 
 /** Abre la DB cifrada con una DB_KEY en claro. Implementado por core-storage. */

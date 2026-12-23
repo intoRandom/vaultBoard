@@ -72,7 +72,7 @@
     <string name="contacts_new">New contact</string>
     <string name="contacts_empty">No contacts yet.</string>
     <string name="contact_delete">Delete contact</string>
-    <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone.</string>
+    <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone. What you saved from them in the vault is kept.</string>
     <string name="contact_deleting">Deleting…</string>
     <string name="contact_labeled">Contact: %1$s</string>
     <string name="contact_name">Contact name</string>
@@ -81,9 +81,41 @@
     <string name="contact_name_error_duplicate">A contact with this name already exists</string>
 
     <string name="contact_name_private">Only you can see this name.</string>
+    <string name="contact_saved_items">View saved items</string>
     <string name="contact_edit_name">Edit name</string>
     <string name="contact_summary">%1$s · %2$s</string>
     <string name="contact_encryption">Encryption: %1$s</string>
+
+    <!-- Vault -->
+    <string name="vault_title">Vault</string>
+    <string name="vault_description">Files you received and messages you saved. They are stored encrypted on this phone only. To open a file, choose vaultBoard in the chat, or save it and use Open file.</string>
+    <string name="vault_unlock_description">Unlock to see what you saved. It locks again when you leave this section.</string>
+    <string name="vault_all_contacts">All contacts</string>
+    <string name="vault_empty">Nothing saved yet. Files you open appear here, and so do messages you save when you read them.</string>
+    <string name="vault_empty_contact">Nothing saved from %1$s.</string>
+    <string name="vault_delete">Delete</string>
+    <string name="vault_open_file">Open file</string>
+    <string name="vault_receiving">Reading file…</string>
+    <string name="vault_decrypting">Decrypting…</string>
+    <string name="vault_image">Received image</string>
+    <string name="vault_no_preview">vaultBoard can\'t show this type of file. You can export it to open it with another app.</string>
+    <string name="vault_page">Page %1$d of %2$d</string>
+    <string name="vault_page_previous">Previous</string>
+    <string name="vault_page_next">Next</string>
+    <string name="vault_page_failed">This page can\'t be shown.</string>
+    <string name="vault_export">Export</string>
+    <string name="vault_export_warning">A copy that is not encrypted will be saved in Downloads. Other apps may be able to read it or upload it, and deleting it here won\'t delete that copy.</string>
+    <string name="vault_export_failed">Couldn\'t export the file. Check that your phone has free space.</string>
+    <string name="vault_error_not_vltb">This is not a file encrypted with vaultBoard.</string>
+    <string name="vault_error_version">This file was made with a different version of vaultBoard. Update the app on both phones.</string>
+    <string name="vault_error_too_large">This file is too large.</string>
+    <string name="vault_error_unreadable">Couldn\'t read the file. Open it again from the chat, and check that your phone has free space.</string>
+    <string name="vault_error_damaged">This file is damaged or was altered. Ask your contact to send it again.</string>
+    <string name="vault_error_own">You encrypted this file for %1$s. Only they can open it.</string>
+    <string name="vault_error_already_read">This file from %1$s was already opened and is no longer in your vault. Files can only be opened once, so ask them to send it again.</string>
+    <string name="vault_error_out_of_sync">This file is from %1$s, but too many messages are missing in between. Scan each other\'s codes again to renew the contact.</string>
+    <string name="vault_error_unknown_sender">This file couldn\'t be matched to any of your contacts.</string>
+    <string name="vault_delete_warning">What you received from %1$s will be permanently deleted from this phone. This cannot be undone.</string>
 
     <!-- Tipo de encriptación -->
     <string name="encryption_choose">Choose how messages with this contact are encrypted. It can\'t be changed later: to use another type, add the person again as a new contact.</string>
@@ -241,7 +273,7 @@
     <!-- Panel cripto -->
     <string name="panel_unlock_description">Unlock to read or write encrypted messages.</string>
     <string name="panel_needs_setup">Finish the setup in the vaultBoard app first.</string>
-    <string name="panel_compose_description">Write a message. It is encrypted and inserted in the app you came from.</string>
+    <string name="panel_compose_description">Write a message. It is encrypted and inserted in the app you came from. You can send a file instead.</string>
     <string name="panel_own_message">You wrote the copied message to %1$s. Only they can read it.</string>
     <string name="panel_already_read">The copied message from %1$s was already read. Messages can only be opened once.</string>
     <string name="panel_out_of_sync">The copied message is from %1$s, but too many messages are missing in between. Scan each other\'s codes again to renew the contact.</string>
@@ -254,7 +286,19 @@
     <string name="panel_message">Message</string>
     <string name="panel_message_required">Write a message</string>
     <string name="panel_encrypt">Encrypt and insert</string>
-    <string name="panel_received_description">Decrypted message. It is not saved.</string>
+    <string name="panel_attach">Attach file</string>
+    <string name="panel_attach_description">The file is encrypted and opened in the app you came from, where you may need to choose the chat again. The original stays on your phone, not encrypted.</string>
+    <string name="panel_attach_remove">Remove file</string>
+    <string name="panel_encrypt_file">Encrypt and share</string>
+    <string name="panel_encrypting_file">Encrypting file…</string>
+    <string name="panel_share_chooser">Share encrypted file</string>
+    <string name="panel_file_too_large">Files can be up to %1$s.</string>
+    <string name="panel_file_failed">Couldn\'t read or encrypt the file. Check that it is still available and that your phone has free space.</string>
+    <string name="panel_received_description">This message can only be opened once. To keep it, save it to the vault before you close it.</string>
+    <string name="panel_save">Save to vault</string>
+    <string name="panel_saving">Saving…</string>
+    <string name="panel_saved">Saved to the vault. You can read it in the vaultBoard app.</string>
+    <string name="panel_save_failed">Couldn\'t save the message. Try again.</string>
     <string name="panel_reply">Reply</string>
 
     <!-- Teclado -->

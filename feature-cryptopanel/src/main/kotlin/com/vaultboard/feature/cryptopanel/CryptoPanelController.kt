@@ -2,6 +2,7 @@
 
 package com.vaultboard.feature.cryptopanel
 
+import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coremessaging.IncomingMatch
 import com.vaultboard.coremessaging.MessageEngine
 import com.vaultboard.coremessaging.content.MessageContent
@@ -28,7 +29,7 @@ class CryptoPanelController(
             return dataAccess.transaction(freshDbKeyForHigh) {
                 val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
 
-                when (val match = engine.identify(clipboardText, contacts.getAll(), stateByContact::get)) {
+                when (val match = engine.identify(clipboardText, contacts.getAll(), stateOf = stateByContact::get)) {
                     is IncomingMatch.Readable -> {
                         val decrypted = engine.decrypt(match, stateByContact.getValue(match.contact.id))
                         ratchetStates.save(decrypted.nextState)
@@ -51,16 +52,35 @@ class CryptoPanelController(
             contactId: Long,
             plaintext: String,
             freshDbKeyForHigh: ByteArray? = null
-    ): String =
+    ): String = encrypt(contactId, MessageContent.Text(plaintext), freshDbKeyForHigh)
+
+    /** Sobre con la clave y los datos de un archivo; gasta un solo paso del ratchet. */
+    suspend fun encryptEnvelope(
+            contactId: Long,
+            key: ByteArray,
+            attachment: Attachment,
+            freshDbKeyForHigh: ByteArray? = null
+    ): String = encrypt(
+            contactId, MessageContent.File(key, attachment.name, attachment.mimeType), freshDbKeyForHigh
+    )
+
+    private suspend fun encrypt(contactId: Long, content: MessageContent, freshDbKeyForHigh: ByteArray?): String =
         dataAccess.transaction(freshDbKeyForHigh) {
             val contact = contacts.getById(contactId) ?: error("Contacto no encontrado: $contactId")
             val state = ratchetStates.getByContactId(contactId)
                     ?: error("Sin estado de ratchet para contacto: $contactId")
 
-            val encrypted = engine.encrypt(contact, state, MessageContent.Text(plaintext))
+            val encrypted = engine.encrypt(contact, state, content)
             ratchetStates.save(encrypted.nextState)
             encrypted.wireText
         }
+
+    /** Estado B: guarda en el vault el mensaje que se está leyendo. */
+    suspend fun saveToVault(contact: Contact, plaintext: String, freshDbKeyForHigh: ByteArray? = null) {
+        dataAccess.transaction(freshDbKeyForHigh) {
+            vault.saveText(contact, plaintext, System.currentTimeMillis())
+        }
+    }
 
     /** Estado B -> Responder: limpia clipboard, UI pasa a Estado A preseteado. */
     fun onReply() {
@@ -74,5 +94,7 @@ class CryptoPanelController(
 
     private fun MessageContent.asText(): String = when (this) {
         is MessageContent.Text -> value
+        // Imposible: el clipboard solo se identifica como texto (Sk1Header.version).
+        is MessageContent.File -> error("Un archivo no se lee desde el clipboard")
     }
 }

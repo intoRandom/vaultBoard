@@ -7,6 +7,10 @@ import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
+import com.vaultboard.coredomain.model.StoredFile
+import com.vaultboard.coredomain.model.VaultFile
+import com.vaultboard.coredomain.model.VaultSender
+import com.vaultboard.coredomain.model.VaultText
 import java.security.SecureRandom
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
@@ -118,6 +122,51 @@ class RoomSecureStoreOpenerTest {
             assertEquals(listOf(id), session.contacts.getAllSummaries().filter { it.verified }.map { it.id })
             session.contacts.setVerified(id, false)
             assertFalse(session.contacts.getById(id)!!.verified)
+        }
+    }
+
+    @Test
+    fun vaultTexts_surviveTheirContact_withItsLastName() = runBlocking<Unit> {
+        opener.open(dbKey).use { session ->
+            val id = session.contacts.insert(contact)
+            val saved = session.contacts.getById(id)!!
+            val first = session.vault.saveText(saved, "x".repeat(200), savedAt = 10)
+            val second = session.vault.saveText(saved, "second", savedAt = 20)
+
+            assertEquals(listOf(second, first), session.vault.getAllSummaries().map { it.id })
+            assertEquals(80, session.vault.getAllSummaries().last().title.length)
+
+            session.contacts.rename(id, "New name")
+            assertEquals(VaultSender(id, "New name"), session.vault.getById(first)!!.sender)
+
+            session.contacts.deleteById(id)
+            assertEquals(VaultSender(null, "New name"), session.vault.getById(first)!!.sender)
+            assertEquals(200, (session.vault.getById(first) as VaultText).text.length)
+
+            session.vault.deleteById(first)
+            assertEquals(listOf(second), session.vault.getAllSummaries().map { it.id })
+        }
+    }
+
+    @Test
+    fun vaultFiles_areFoundByTheirMessage_untilDeleted() = runBlocking<Unit> {
+        opener.open(dbKey).use { session ->
+            val saved = session.contacts.getById(session.contacts.insert(contact))!!
+            val file = StoredFile("photo.jpg", "image/jpeg", 1234, "stored-1", byteArrayOf(5))
+            val id = session.vault.saveFile(saved, file, sourceTag = byteArrayOf(1, 2), savedAt = 10)
+
+            val summary = session.vault.getAllSummaries().single()
+            assertEquals("photo.jpg", summary.title)
+            assertEquals(1234L, summary.fileSize)
+            val loaded = (session.vault.getById(id) as VaultFile).file
+            assertEquals("image/jpeg", loaded.mimeType)
+            assertEquals(5, loaded.key.single().toInt())
+            assertEquals(setOf("stored-1"), session.vault.getStoredNames())
+            assertEquals(id, session.vault.findFile(byteArrayOf(1, 2)))
+            assertEquals(null, session.vault.findFile(byteArrayOf(1, 3)))
+
+            session.vault.deleteById(id)
+            assertEquals(null, session.vault.findFile(byteArrayOf(1, 2)))
         }
     }
 }

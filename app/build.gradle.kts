@@ -39,6 +39,7 @@ dependencies {
     implementation(project(":feature-onboarding"))
     implementation(project(":feature-auth"))
     implementation(project(":feature-contacts"))
+    implementation(project(":feature-vault"))
     implementation(project(":feature-settings"))
     implementation(project(":feature-ime"))
 

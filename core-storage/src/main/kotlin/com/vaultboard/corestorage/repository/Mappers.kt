@@ -9,11 +9,20 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
 import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coredomain.model.StoredFile
+import com.vaultboard.coredomain.model.VaultFile
+import com.vaultboard.coredomain.model.VaultItem
+import com.vaultboard.coredomain.model.VaultItemSummary
+import com.vaultboard.coredomain.model.VaultSender
+import com.vaultboard.coredomain.model.VaultText
 import com.vaultboard.corestorage.dao.ContactSummaryRow
+import com.vaultboard.corestorage.dao.VaultItemRow
+import com.vaultboard.corestorage.dao.VaultItemSummaryRow
 import com.vaultboard.corestorage.entities.ContactEntity
 import com.vaultboard.corestorage.entities.IdentityEntity
 import com.vaultboard.corestorage.entities.RatchetStateEntity
 import com.vaultboard.corestorage.entities.SkippedKeyEntity
+import com.vaultboard.corestorage.entities.VaultItemEntity
 
 private fun ratchetModeOf(code: Int): RatchetMode =
     RatchetMode.fromCode(code) ?: error("ratchetMode desconocido en DB: $code")
@@ -45,6 +54,19 @@ internal fun RatchetState.toEntity() =
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
         answered?.initNonce, answered?.responseNonce, answered?.kemCiphertext
     )
+
+internal fun VaultItemSummaryRow.toDomain() =
+    VaultItemSummary(id, VaultSender(contactId, senderName), savedAt, title, size)
+
+internal fun VaultItemRow.toDomain(): VaultItem = with(item) {
+    val sender = VaultSender(contactId, senderName)
+    when (type) {
+        VaultItemEntity.TYPE_TEXT -> VaultText(id, sender, savedAt, text!!)
+        VaultItemEntity.TYPE_FILE ->
+            VaultFile(id, sender, savedAt, StoredFile(fileName!!, mimeType!!, size!!, storedName!!, fileKey!!))
+        else -> error("Tipo de elemento desconocido en DB: $type")
+    }
+}
 
 internal fun IdentityEntity.toDomain() =
     StoredIdentity(publicKey, innerCiphertext, innerIv, envelopeCiphertext, envelopeIv, envelopeSalt)

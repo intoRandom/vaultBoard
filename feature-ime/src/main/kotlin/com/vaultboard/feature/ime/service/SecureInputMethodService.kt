@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo
 import com.android.inputmethod.latin.LatinIME
 import com.vaultboard.corei18n.R as Strings
 import com.vaultboard.coresession.SessionComponents
+import com.vaultboard.coresession.lifecycle.ExternalFlow
 import com.vaultboard.coresession.lifecycle.blockCaptures
 import com.vaultboard.coresession.lifecycle.restrictToAccessibilityTools
 import com.vaultboard.coresession.sessionComponents
@@ -88,7 +89,7 @@ class SecureInputMethodService : LatinIME() {
 
     private fun updateStripKeys() {
         val strip = suggestionStripView ?: return
-        val keys = StripKeys.resolve(editorPackage, packageName, CryptoPanel.pendingInsertion.pending.value)
+        val keys = StripKeys.resolve(editorPackage, packageName, CryptoPanel.pendingInsertion.pending.value, ExternalFlow.isActive)
         panelKey?.let { strip.setHostKeyVisible(it, keys.panel) }
         pasteEncryptedKey?.let { strip.setHostKeyVisible(it, keys.pasteEncrypted) }
     }
@@ -147,9 +148,9 @@ class SecureInputMethodService : LatinIME() {
         updateStripKeys()
 
         // Las pantallas propias no son un host: si lo fueran, escribir en el panel invalidaría la
-        // sesión abierta para la app de mensajería.
+        // sesión abierta para la app de mensajería. Tampoco el selector de archivos que abre vaultBoard.
         val host = editorPackage
-        if (host != null && !inOwnUi) session.sessionVault.registerHost(host)
+        if (host != null && !inOwnUi && !ExternalFlow.isActive) session.sessionVault.registerHost(host)
         tryAutoInsert(editorInfo)
     }
 

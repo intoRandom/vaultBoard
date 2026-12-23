@@ -54,8 +54,22 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/** Vault (definitions.md §15). Solo agrega su tabla. */
+internal val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `vault_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`type` INTEGER NOT NULL, `contactId` INTEGER, `contactName` TEXT NOT NULL, " +
+                "`savedAt` INTEGER NOT NULL, `text` TEXT, `fileName` TEXT, `mimeType` TEXT, `size` INTEGER, " +
+                "`storedName` TEXT, `fileKey` BLOB, `sourceTag` BLOB, " +
+                "FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_vault_items_contactId` ON `vault_items` (`contactId`)")
+    }
+}
+
 /**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

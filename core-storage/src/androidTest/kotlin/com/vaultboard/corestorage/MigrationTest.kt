@@ -10,6 +10,7 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coredomain.model.VaultText
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
@@ -142,6 +143,24 @@ class MigrationTest {
             assertEquals(5L, state.counterSend)
             assertNull(state.answered!!.kemCiphertext)
             assertNull(identity.getKem())
+        }
+    }
+
+    @Test
+    fun from5_keepsContactsAndSessions_withAnEmptyVault() {
+        createDatabase(
+            5,
+            "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 3, 1, x'07')",
+            "INSERT INTO ratchet_states VALUES (1, x'01', x'02', x'03', x'04', 5, 9, x'0A', x'0B', x'0C')"
+        )
+        openMigrated {
+            val contact = contacts.getAll().single()
+            assertTrue(contact.verified)
+            assertEquals(RatchetMode.POST_QUANTUM, contact.ratchetMode)
+            assertEquals(5L, ratchetStates.getByContactId(1)!!.counterSend)
+            assertTrue(vault.getAllSummaries().isEmpty())
+            val id = vault.saveText(contact, "hola", savedAt = 1)
+            assertEquals("hola", (vault.getById(id) as VaultText).text)
         }
     }
 

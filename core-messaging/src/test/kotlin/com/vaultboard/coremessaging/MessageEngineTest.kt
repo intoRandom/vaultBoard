@@ -187,4 +187,40 @@ class MessageEngineTest {
         assertEquals("alice pq", (ownerOf(pqMessage) as IncomingMatch.Readable).contact.name)
         assertEquals("b", bobPq.read(pqMessage))
     }
+
+    @Test
+    fun `a file envelope travels like a message, with either encryption type`() {
+        for (mode in RatchetMode.entries) {
+            val (alice, bob) = conversation(mode)
+            val key = Random.nextBytes(32)
+            val longName = "a".repeat(300) + ".pdf"
+            val sent = engine.encrypt(alice.contact, alice.state, MessageContent.File(key, longName, "application/pdf"))
+            alice.state = sent.nextState
+            val text = alice.send("después")
+
+            val match = engine.identify(sent.wireText, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
+            val received = engine.decrypt(match as IncomingMatch.Readable, bob.state)
+            val file = received.content as MessageContent.File
+            assertTrue(key.contentEquals(file.key))
+            assertEquals(200, file.name.length)
+            assertTrue(file.name.endsWith(".pdf"))
+            assertEquals("application/pdf", file.mimeType)
+
+            bob.state = received.nextState
+            assertEquals("después", bob.read(text))
+        }
+    }
+
+    @Test
+    fun `files and texts are not mistaken for each other`() {
+        val (alice, bob) = conversation()
+        val envelope = engine.encrypt(
+            alice.contact, alice.state, MessageContent.File(Random.nextBytes(32), "a.txt", "text/plain")
+        ).wireText
+        assertEquals(IncomingMatch.UnsupportedVersion, bob.identify(envelope))
+        assertEquals(
+            IncomingMatch.UnsupportedVersion,
+            engine.identify(alice.send("hola"), listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
+        )
+    }
 }

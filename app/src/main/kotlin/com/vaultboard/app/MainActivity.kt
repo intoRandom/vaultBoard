@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coredomain.model.VaultSender
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.AppEntryDecision
@@ -49,6 +51,9 @@ import com.vaultboard.feature.onboarding.OnboardingWizardScreen
 import com.vaultboard.feature.onboarding.WizardController
 import com.vaultboard.feature.settings.aboutDestination
 import com.vaultboard.feature.settings.settingsDestination
+import com.vaultboard.feature.vault.IncomingFile
+import com.vaultboard.feature.vault.VAULT_DESTINATION_ID
+import com.vaultboard.feature.vault.vaultDestination
 import kotlinx.coroutines.Job
 
 private sealed class MainState {
@@ -57,6 +62,25 @@ private sealed class MainState {
     data class NeedsPassphraseThenBiometric(val level: SecurityLevel) : MainState()
     object Ready : MainState()
     data class Error(@param:StringRes val message: Int) : MainState()
+}
+
+/** Sección visible. Conecta features que no se conocen entre sí (contactos → vault). */
+private class MainNavigation {
+    /** null = la primera. */
+    var selectedId by mutableStateOf<String?>(null)
+        private set
+    var vaultSender by mutableStateOf<VaultSender?>(null)
+        private set
+
+    fun select(id: String?) {
+        selectedId = id
+        vaultSender = null
+    }
+
+    fun openVault(sender: VaultSender) {
+        selectedId = VAULT_DESTINATION_ID
+        vaultSender = sender
+    }
 }
 
 /**
@@ -78,15 +102,19 @@ class MainActivity : ComponentActivity() {
         entryController = session.newEntryController()
         wizardController = WizardController(applicationContext, session.secureDataAccess)
 
+        val navigation = MainNavigation()
         val destinations: List<MainDestination> = listOf(
-            contactsDestination(session, entryController),
+            contactsDestination(session, entryController, onViewSaved = {
+                navigation.openVault(VaultSender(it.id, it.name))
+            }),
+            vaultDestination(session, entryController, requestedSender = { navigation.vaultSender }),
             settingsDestination(session, entryController),
             aboutDestination(BuildConfig.VERSION_NAME)
         )
 
         setContent {
             VaultBoardTheme {
-                KeyboardGate { MainScreen(session, entryController, wizardController, destinations) }
+                KeyboardGate { MainScreen(session, entryController, wizardController, destinations, navigation) }
             }
         }
     }
@@ -104,7 +132,8 @@ private fun MainScreen(
     session: SessionComponents,
     entryController: EntryController,
     wizardController: WizardController,
-    destinations: List<MainDestination>
+    destinations: List<MainDestination>,
+    navigation: MainNavigation
 ) {
     val sessionVault = session.sessionVault
     val mainDataController = session.mainDataController
@@ -140,6 +169,7 @@ private fun MainScreen(
     // no special-casing, no attempt to preserve prior context.
     OnSessionInvalidated {
         entryAttempt++
+        navigation.select(null)
         // Con la configuración inicial a medias, el wizard volvería a empezar sobre ella.
         if (!settingUp) resolveEntry()
     }
@@ -201,9 +231,15 @@ private fun MainScreen(
                 }
             }
             is MainState.Ready -> {
-                var selectedId by remember { mutableStateOf(destinations.first().id) }
+                val incomingFile by IncomingFile.pending.collectAsState()
+                LaunchedEffect(incomingFile) {
+                    if (incomingFile != null && navigation.selectedId != VAULT_DESTINATION_ID) {
+                        navigation.select(VAULT_DESTINATION_ID)
+                    }
+                }
+                val selectedId = navigation.selectedId ?: destinations.first().id
                 Scaffold(
-                    bottomBar = { BottomNavBar(destinations, selectedId, onSelected = { selectedId = it }) }
+                    bottomBar = { BottomNavBar(destinations, selectedId, onSelected = navigation::select) }
                 ) { padding ->
                     Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
                         destinations.first { it.id == selectedId }.content()

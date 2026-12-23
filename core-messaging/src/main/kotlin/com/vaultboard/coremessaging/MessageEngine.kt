@@ -10,7 +10,6 @@ import com.vaultboard.coreformat.Sk1Header
 import com.vaultboard.coreformat.Sk1Message
 import com.vaultboard.coremessaging.content.MessageContent
 import com.vaultboard.coremessaging.content.MessageContentCodec
-import com.vaultboard.coremessaging.content.TextContentCodecV1
 import com.vaultboard.coremessaging.ratchet.Located
 import com.vaultboard.coremessaging.ratchet.RatchetStrategy
 import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
@@ -24,32 +23,33 @@ class MessageEngine(
     strategies: List<RatchetStrategy> = listOf(
         SymmetricRatchetStrategy(RatchetMode.SYMMETRIC),
         SymmetricRatchetStrategy(RatchetMode.POST_QUANTUM)
-    ),
-    private val codec: MessageContentCodec = TextContentCodecV1
+    )
 ) {
     private val strategyByMode: Map<RatchetMode, RatchetStrategy> = strategies.associateBy { it.mode }
 
     /**
      * Busca mensajes SK1 en cualquier parte de [text] y dice de quién son. Si hay varios, prefiere el
-     * primero que se pueda leer.
+     * primero que se pueda leer. Solo reconoce los de [version]: textos o sobres de archivo.
      */
     fun identify(
         text: String,
         contacts: List<Contact>,
+        version: Byte = Sk1Header.CURRENT_VERSION,
         stateOf: (contactId: Long) -> RatchetState?
     ): IncomingMatch {
         val matches = Sk1Message.findAll(text)
             .filter { it.payload.size > AeadCipher.NONCE_SIZE_BYTES }
-            .map { identify(it, contacts, stateOf) }
+            .map { identify(it, contacts, version, stateOf) }
         return matches.firstOrNull { it is IncomingMatch.Readable } ?: matches.firstOrNull() ?: IncomingMatch.NoMessage
     }
 
     private fun identify(
         message: Sk1Message,
         contacts: List<Contact>,
+        version: Byte,
         stateOf: (contactId: Long) -> RatchetState?
     ): IncomingMatch {
-        if (message.header.version != Sk1Header.CURRENT_VERSION) return IncomingMatch.UnsupportedVersion
+        if (message.header.version != version) return IncomingMatch.UnsupportedVersion
 
         for (contact in contacts) {
             val state = stateOf(contact.id) ?: continue
@@ -70,6 +70,7 @@ class MessageEngine(
     fun decrypt(match: IncomingMatch.Readable, state: RatchetState): Decrypted {
         val step = strategyFor(match.contact).receiveStep(state, match.position)
         val message = match.message
+        val codec = requireNotNull(MessageContentCodec.forVersion(message.header.version))
         val ciphertext = message.payload.copyOfRange(AeadCipher.NONCE_SIZE_BYTES, message.payload.size)
         try {
             val plaintext = AeadCipher.decrypt(
@@ -88,11 +89,12 @@ class MessageEngine(
     /** Cifra [content] para [contact] y devuelve el texto SK1 listo para insertar. */
     fun encrypt(contact: Contact, state: RatchetState, content: MessageContent): Encrypted {
         val nonce = AeadCipher.newNonce()
+        val version = MessageContentCodec.versionOf(content)
         val step = strategyFor(contact).sendStep(state, nonce)
-        val plaintext = codec.encode(content)
+        val plaintext = requireNotNull(MessageContentCodec.forVersion(version)).encode(content)
         try {
             val header = Sk1Header(
-                version = Sk1Header.CURRENT_VERSION,
+                version = version,
                 ratchetMode = contact.ratchetMode.code.toByte(),
                 counter = step.maskedCounter
             )

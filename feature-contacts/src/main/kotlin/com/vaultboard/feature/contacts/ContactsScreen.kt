@@ -35,6 +35,7 @@ fun ContactsScreen(
         handshakeController: HandshakeCompletionController,
         verificationController: ContactVerificationController,
         mainDataController: MainDataController,
+        onViewSaved: (ContactSummary) -> Unit,
 ) {
     val mainData by mainDataController.data.collectAsState()
     var showCreateQr by remember { mutableStateOf(false) }
@@ -102,6 +103,7 @@ fun ContactsScreen(
                 level = level,
                 entryController = entryController,
                 mainDataController = mainDataController,
+                onViewSaved = { onViewSaved(contact) },
                 onVerify = { contactToVerify = contact },
                 onDelete = { contactToDelete = contact },
                 onClose = { selectedContactId = null }

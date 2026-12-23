@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.keyboard.KeyboardGate
 import com.vaultboard.coresession.lifecycle.installSecureScreen
 import com.vaultboard.coreui.theme.VaultBoardTheme
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -35,6 +37,15 @@ class CryptoPanelActivity : ComponentActivity() {
         lifecycleScope.launch {
             viewModel.closed.first { it }
             finish()
+        }
+        lifecycleScope.launch {
+            val file = viewModel.fileToShare.filterNotNull().first()
+            // Si se cerró mientras se cifraba, no debe abrirse otra app por sorpresa.
+            if (viewModel.closed.value) return@launch
+            OutgoingFiles(this@CryptoPanelActivity).share(
+                this@CryptoPanelActivity, file, viewModel.hostPackage, getString(R.string.panel_share_chooser)
+            )
+            viewModel.close()
         }
         setContent {
             VaultBoardTheme {

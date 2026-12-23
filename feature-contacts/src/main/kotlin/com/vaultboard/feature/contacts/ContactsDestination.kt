@@ -5,6 +5,7 @@ package com.vaultboard.feature.contacts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RecentActors
 import androidx.compose.runtime.remember
+import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
@@ -12,7 +13,12 @@ import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coreui.navigation.MainDestination
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 
-fun contactsDestination(session: SessionComponents, entryController: EntryController) =
+/** [onViewSaved] abre lo guardado de un contacto; el vault es otra feature y la app los conecta. */
+fun contactsDestination(
+    session: SessionComponents,
+    entryController: EntryController,
+    onViewSaved: (ContactSummary) -> Unit
+) =
     MainDestination(id = "contacts", label = R.string.contacts_title, icon = Icons.Filled.RecentActors) {
         ContactsScreen(
             level = session.sessionVault.currentLevel ?: SecurityLevel.LOW,
@@ -21,6 +27,7 @@ fun contactsDestination(session: SessionComponents, entryController: EntryContro
             verificationController = remember {
                 ContactVerificationController(session.secureDataAccess, session.mainDataController)
             },
-            mainDataController = session.mainDataController
+            mainDataController = session.mainDataController,
+            onViewSaved = onViewSaved
         )
     }

@@ -103,7 +103,9 @@ fun <T> SelectField(
     optionLabel: (T) -> String,
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
-    error: String? = null
+    error: String? = null,
+    /** Texto mientras [selected] es null. */
+    placeholder: String = ""
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
@@ -112,7 +114,7 @@ fun <T> SelectField(
         modifier = modifier
     ) {
         VaultTextField(
-            value = selected?.let(optionLabel).orEmpty(),
+            value = selected?.let(optionLabel) ?: placeholder,
             onValueChange = {},
             label = label,
             error = error,

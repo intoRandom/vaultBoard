@@ -24,4 +24,13 @@ class StripKeysTest {
         assertEquals(StripKeys(panel = true, pasteEncrypted = true), resolve(host, pendingFor = host))
         assertEquals(StripKeys(panel = true, pasteEncrypted = false), resolve(host, pendingFor = "org.example.mail"))
     }
+
+    @Test
+    fun pickingAFileForVaultBoard_isNotAHost() {
+        val pending = PendingInsertion.Pending("cifrado", host, readyAt = 0)
+        assertEquals(
+            StripKeys(panel = false, pasteEncrypted = false),
+            StripKeys.resolve(host, own, pending, externalFlow = true)
+        )
+    }
 }

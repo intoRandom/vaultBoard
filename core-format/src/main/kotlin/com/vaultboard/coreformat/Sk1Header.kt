@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
  * mode means, only extract the fields.
  *
  * Wire layout (10 bytes total, no delimiters):
- *   [0]     version       (format version, currently 2)
+ *   [0]     version       (2 = text message, 3 = envelope of a .vltb file)
  *   [1]     ratchetMode   (RatchetMode.code)
  *   [2..9]  counter       (8 bytes, big-endian Long — chain position, masked by the sender)
  */
@@ -22,6 +22,9 @@ data class Sk1Header(
 ) {
     companion object {
         const val CURRENT_VERSION: Byte = 2
+
+        /** Sobre de un archivo. Pegado como texto se rechaza sin gastar su clave. */
+        const val FILE_VERSION: Byte = 3
         const val ENCODED_SIZE_BYTES = 10
 
         fun decode(bytes: ByteArray): Sk1Header {
