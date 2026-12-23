@@ -38,7 +38,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
 | Verificación de contacto con código de seguridad | [implementado] (sección 4) |
-| Tipo de encriptación por contacto (Standard / Post-quantum) y edición del nombre | [implementado] (4 y 9); en pruebas |
+| Tipo de encriptación por contacto (Standard / Post-quantum) y edición del nombre | [implementado] (4 y 9) |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
 | Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado] |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
@@ -47,7 +47,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | Descartado (sección 12) |
 | IDS local: detección, alerta con palabra al desbloquear y vista Alerts | [implementado] (sección 11) |
-| Protección post-cuántica (híbrida) | [implementado] (sección 9); en pruebas |
+| Protección post-cuántica (híbrida) | [implementado] (sección 9) |
 | Envío de archivos cifrados (`.vbx`) | [a definir] |
 | Vault cifrado de archivos y textos | [a definir] |
 | Respaldo / recuperación de identidad | backlog (fuera de esta etapa) |
@@ -325,7 +325,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 
 El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso conviene verificar el contacto (sección 4). El intercambio ya funciona de forma asíncrona; solo queda en backlog mostrar las invitaciones en curso.
 
-## 9. Protección post-cuántica **[implementado — en pruebas]**
+## 9. Protección post-cuántica **[implementado]**
 
 Protege los mensajes que alguien guarde hoy para descifrarlos en el futuro con un ordenador cuántico. Es el tipo **Post-quantum** de un contacto.
 
@@ -499,7 +499,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | **2. UI y UX** | Verificación de contacto · LICENSE/NOTICE · plantilla de issues (18.2). **[hecho]** |
 | **3. Teclado** | LatinIME + botón del panel cripto + ajustes propios del teclado + predicción apagada en vaultBoard (18.3). **[hecho]** |
 | **4. Privacidad / IDS** | Ventanas superpuestas, accesibilidad e IDS (18.4). **[hecho]**, salvo lo que exige Android 14+ o la clave de release |
-| **5. Post-cuántico** | Tipo de encriptación por contacto y ML-KEM híbrido (18.5). Código completo; en pruebas |
+| **5. Post-cuántico** | Tipo de encriptación por contacto y ML-KEM híbrido (18.5). **[hecho]** |
 | **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
 
 Cada fase se detalla y se acuerda antes de escribir código. En las secciones siguientes, **Acordado** es decisión tomada, **Por definir** se resuelve con el responsable del proyecto al empezar la fase, y **Propuesta** es solo una sugerencia sin aprobar.
@@ -555,13 +555,13 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 **Terminada cuando**: cada señal acordada se provoca en un dispositivo de prueba y la reacción es la descrita, sin falsos positivos en teléfonos normales.
 
-### 18.5 Fase 5 — Post-cuántico
+### 18.5 Fase 5 — Post-cuántico **[hecho]**
 
 **Objetivo**: que los mensajes guardados hoy no puedan leerse en el futuro con un ordenador cuántico.
 
 - *Hecho*: tipo de encriptación por contacto, Post-quantum híbrido en un solo QR (9), datos del contacto con nombre editable, y verificación que cubre las dos claves (4).
 - *Decidido*: el doble ratchet pasa a una fase posterior; "sin ratchet" se descarta; los contactos existentes siguen como Standard sin repetir el intercambio.
-- *Falta*: probarlo entre los dos teléfonos en los tres niveles.
+- *Probado* por el responsable del proyecto en dos teléfonos (Android 12 y 13, Xiaomi/MIUI) el 2026-12-23.
 
 ### 18.6 Fase 6 — Archivos y vault
 
@@ -592,7 +592,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-23): fases 1 a 4 fusionadas en `main`. Fase 5 con el código completo en la rama `fase-5-postcuantico`, en pruebas (18.5). No hay repositorio remoto: se crea al terminar las fases.
+**Estado** (2026-12-23): fases 1 a 5 fusionadas en `main`. Sigue la fase 6 (18.6). No hay repositorio remoto: se crea al terminar las fases.
 
 **Forma de trabajo acordada**
 
