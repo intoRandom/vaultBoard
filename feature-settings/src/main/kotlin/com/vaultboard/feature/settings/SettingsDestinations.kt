@@ -12,7 +12,7 @@ import com.vaultboard.coreui.navigation.MainDestination
 
 fun settingsDestination(session: SessionComponents, entryController: EntryController) =
     MainDestination(id = "settings", label = R.string.settings_title, icon = Icons.Filled.Settings) {
-        SettingsScreen(entryController = entryController, sessionVault = session.sessionVault)
+        SettingsScreen(entryController = entryController, sessionVault = session.sessionVault, privacySettings = session.privacySettings)
     }
 
 fun aboutDestination(versionName: String) =

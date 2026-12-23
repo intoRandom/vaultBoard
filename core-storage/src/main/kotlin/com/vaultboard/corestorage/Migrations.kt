@@ -1,0 +1,40 @@
+// core-storage/src/main/kotlin/com/vaultboard/corestorage/Migrations.kt
+
+package com.vaultboard.corestorage
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Sesiones con tagKey y claves saltadas (definitions.md §4.1). Las sesiones anteriores no pueden
+ * obtener una tagKey sin repetir el intercambio de QR, así que los contactos se eliminan. La
+ * identidad y los ajustes se conservan.
+ */
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE `ratchet_states`")
+        db.execSQL("DELETE FROM `contacts`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `ratchet_states` (`contactId` INTEGER NOT NULL, " +
+                "`chainKeySend` BLOB NOT NULL, `chainKeyReceive` BLOB NOT NULL, " +
+                "`tagKeySend` BLOB NOT NULL, `tagKeyReceive` BLOB NOT NULL, " +
+                "`counterSend` INTEGER NOT NULL, `counterReceive` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`contactId`), FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `skipped_keys` (`contactId` INTEGER NOT NULL, " +
+                "`position` INTEGER NOT NULL, `messageKey` BLOB NOT NULL, " +
+                "PRIMARY KEY(`contactId`, `position`), FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+    }
+}
+
+/** Datos para repetir la última respuesta de QR (definitions.md §8). Conserva todo. */
+internal val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredInitNonce` BLOB")
+        db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredResponseNonce` BLOB")
+    }
+}

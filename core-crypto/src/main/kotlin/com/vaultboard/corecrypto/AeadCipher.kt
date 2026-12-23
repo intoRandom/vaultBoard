@@ -2,11 +2,13 @@
 
 package com.vaultboard.corecrypto
 
+import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
+import org.bouncycastle.crypto.InvalidCipherTextException
 import org.bouncycastle.crypto.engines.AESEngine
 import org.bouncycastle.crypto.modes.GCMBlockCipher
 import org.bouncycastle.crypto.params.AEADParameters
 import org.bouncycastle.crypto.params.KeyParameter
-import java.security.SecureRandom
 
 /**
  * AES-GCM AEAD over per-message keys derived from the symmetric ratchet.
@@ -17,20 +19,30 @@ import java.security.SecureRandom
  */
 object AeadCipher {
 
-    private const val NONCE_SIZE_BYTES = 12
+    const val NONCE_SIZE_BYTES = 12
     private const val MAC_SIZE_BITS = 128
+    private val NO_DATA = ByteArray(0)
 
     data class Encrypted(
         val nonce: ByteArray,
         val ciphertext: ByteArray
     )
 
-    fun encrypt(messageKey: ByteArray, plaintext: ByteArray): Encrypted {
-        val nonce = ByteArray(NONCE_SIZE_BYTES)
-        SecureRandom().nextBytes(nonce)
+    fun newNonce(): ByteArray = ByteArray(NONCE_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
+
+    /**
+     * [associatedData] viaja en claro pero queda autenticado: alterarlo hace fallar el descifrado.
+     * [nonce] solo se pasa cuando esos datos dependen de él; siempre debe venir de [newNonce].
+     */
+    fun encrypt(
+        messageKey: ByteArray,
+        plaintext: ByteArray,
+        associatedData: ByteArray = NO_DATA,
+        nonce: ByteArray = newNonce()
+    ): Encrypted {
 
         val cipher = GCMBlockCipher.newInstance(AESEngine.newInstance())
-        cipher.init(true, AEADParameters(KeyParameter(messageKey), MAC_SIZE_BITS, nonce))
+        cipher.init(true, AEADParameters(KeyParameter(messageKey), MAC_SIZE_BITS, nonce, associatedData))
 
         val output = ByteArray(cipher.getOutputSize(plaintext.size))
         val length = cipher.processBytes(plaintext, 0, plaintext.size, output, 0)
@@ -43,13 +55,23 @@ object AeadCipher {
      * Throws if authentication fails (corrupted ciphertext or wrong key) —
      * there is no partial/unauthenticated result returned.
      */
-    fun decrypt(messageKey: ByteArray, nonce: ByteArray, ciphertext: ByteArray): ByteArray {
+    fun decrypt(
+        messageKey: ByteArray,
+        nonce: ByteArray,
+        ciphertext: ByteArray,
+        associatedData: ByteArray = NO_DATA
+    ): ByteArray {
         val cipher = GCMBlockCipher.newInstance(AESEngine.newInstance())
-        cipher.init(false, AEADParameters(KeyParameter(messageKey), MAC_SIZE_BITS, nonce))
+        cipher.init(false, AEADParameters(KeyParameter(messageKey), MAC_SIZE_BITS, nonce, associatedData))
 
         val output = ByteArray(cipher.getOutputSize(ciphertext.size))
         val length = cipher.processBytes(ciphertext, 0, ciphertext.size, output, 0)
-        cipher.doFinal(output, length)
+        try {
+            cipher.doFinal(output, length)
+        } catch (e: InvalidCipherTextException) {
+            // El mismo tipo que lanza javax.crypto: los callers no dependen de BouncyCastle.
+            throw AEADBadTagException("Autenticación AEAD fallida")
+        }
 
         return output
     }

@@ -24,6 +24,15 @@ data class Sk1Message(
             return "$PREFIX:$encodedTag:$encodedHeader:$encodedPayload"
         }
 
+        private val PATTERN = Regex("(?<![A-Za-z0-9_-])$PREFIX(?::[A-Za-z0-9_-]+){3}")
+
+        /**
+         * Todos los mensajes que contiene [text], en orden. Las apps de chat pueden copiar un mensaje
+         * con fecha, nombre o texto alrededor, o varios a la vez.
+         */
+        fun findAll(text: String): List<Sk1Message> =
+            PATTERN.findAll(text).mapNotNull { parse(it.value) }.toList()
+
         fun parse(rawText: String): Sk1Message? {
             val segments = rawText.split(":")
             if (segments.size != EXPECTED_SEGMENT_COUNT) return null

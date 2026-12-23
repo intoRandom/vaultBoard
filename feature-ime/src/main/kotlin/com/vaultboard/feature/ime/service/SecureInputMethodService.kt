@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import com.vaultboard.coresession.SessionComponents
+import com.vaultboard.coresession.lifecycle.blockCaptures
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coreui.theme.VaultBoardTheme
 import com.vaultboard.feature.cryptopanel.CryptoPanel
@@ -72,6 +74,7 @@ class SecureInputMethodService : InputMethodService() {
     private var editorPackage by mutableStateOf<String?>(null)
     private val inOwnUi: Boolean
         get() = editorPackage == packageName
+    private var passwordField by mutableStateOf(false)
     private var insertionJob: Job? = null
     /** Enviado a un campo que no permite comprobarlo: repetirlo solo podría duplicarlo. */
     private var unverifiedInsertion: PendingInsertion.Pending? = null
@@ -117,6 +120,16 @@ class SecureInputMethodService : InputMethodService() {
 
         composeView.setContent {
             val pending by CryptoPanel.pendingInsertion.pending.collectAsState()
+            val strictCapture by session.privacySettings.strictKeyboardCapture
+                    .collectAsState(initial = null)
+            val blockCaptures =
+                    CapturePolicy.shouldBlock(
+                            strict = strictCapture,
+                            inOwnUi = inOwnUi,
+                            passwordField = passwordField,
+                            clipboardOpen = panelDisplayState == PanelDisplay.CLIPBOARD
+                    )
+            SideEffect { window?.window?.blockCaptures(blockCaptures) }
             VaultBoardTheme {
                 // targetSdk 35+: la ventana del IME también es edge-to-edge; sin este padding la
                 // última fila queda bajo la barra de navegación.
@@ -207,6 +220,7 @@ class SecureInputMethodService : InputMethodService() {
         clipboardWatcher.start()
 
         editorPackage = info?.packageName
+        passwordField = CapturePolicy.isPasswordField(info?.inputType ?: InputType.TYPE_NULL)
         // Las pantallas propias no son un host: si lo fueran, escribir en el panel invalidaría la
         // sesión abierta para la app de mensajería.
         val host = editorPackage

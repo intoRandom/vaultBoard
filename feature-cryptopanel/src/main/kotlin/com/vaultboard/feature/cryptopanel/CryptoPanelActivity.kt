@@ -4,7 +4,6 @@ package com.vaultboard.feature.cryptopanel
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -30,7 +29,6 @@ class CryptoPanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installSecureScreen(onBackground = { viewModel.close() })
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         CryptoPanel.isOpen = true
         viewModel.hostPackage = intent.getStringExtra(EXTRA_HOST_PACKAGE)
 

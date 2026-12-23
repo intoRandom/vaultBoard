@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  * El bloque corre en Dispatchers.IO: no debe tocar UI ni InputConnection. Las operaciones se
  * serializan (dos envíos simultáneos no pueden usar el mismo paso del ratchet), así que un bloque
  * no puede abrir otra transacción. Una vez empezada, la operación termina aunque se cancele el
- * caller (pantalla cerrada), para no dejar datos a medio escribir.
+ * caller (pantalla cerrada), y se guarda completa o no se guarda.
  */
 class SecureDataAccess(
     private val vault: SessionVault,
@@ -43,7 +43,7 @@ class SecureDataAccess(
     suspend fun <T> withRawKey(dbKey: ByteArray, block: suspend SecureTransaction.() -> T): T =
         mutex.withLock {
             withContext(NonCancellable + Dispatchers.IO) {
-                opener.open(dbKey).use { session -> session.block() }
+                opener.open(dbKey).use { session -> session.atomically(block) }
             }
         }
 }

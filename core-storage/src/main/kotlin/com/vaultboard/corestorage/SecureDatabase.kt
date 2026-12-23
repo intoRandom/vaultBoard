@@ -14,11 +14,18 @@ import com.vaultboard.corestorage.entities.AppSettingsEntity
 import com.vaultboard.corestorage.entities.ContactEntity
 import com.vaultboard.corestorage.entities.IdentityEntity
 import com.vaultboard.corestorage.entities.RatchetStateEntity
+import com.vaultboard.corestorage.entities.SkippedKeyEntity
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
-        entities = [ContactEntity::class, RatchetStateEntity::class, IdentityEntity::class, AppSettingsEntity::class],
-        version = 1,
+        entities =
+                [
+                        ContactEntity::class,
+                        RatchetStateEntity::class,
+                        SkippedKeyEntity::class,
+                        IdentityEntity::class,
+                        AppSettingsEntity::class],
+        version = 3,
         exportSchema = true
 )
 internal abstract class SecureDatabase : RoomDatabase() {
@@ -38,6 +45,7 @@ internal abstract class SecureDatabase : RoomDatabase() {
 
             return Room.databaseBuilder(context, SecureDatabase::class.java, DB_NAME)
                     .openHelperFactory(factory)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
         }
     }

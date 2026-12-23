@@ -16,9 +16,11 @@ import com.vaultboard.corestorage.dao.ContactDao
 import com.vaultboard.corestorage.dao.IdentityDao
 import com.vaultboard.corestorage.dao.RatchetStateDao
 import com.vaultboard.corestorage.entities.AppSettingsEntity
+import com.vaultboard.corestorage.entities.SkippedKeyEntity
 
 internal class RoomContactRepository(private val dao: ContactDao) : ContactRepository {
     override suspend fun insert(contact: Contact): Long = dao.insert(contact.toEntity())
+    override suspend fun update(contact: Contact) = dao.update(contact.toEntity())
     override suspend fun deleteById(contactId: Long) = dao.deleteById(contactId)
     override suspend fun getById(contactId: Long): Contact? = dao.getById(contactId)?.toDomain()
     override suspend fun getAll(): List<Contact> = dao.getAll().map { it.toDomain() }
@@ -26,9 +28,19 @@ internal class RoomContactRepository(private val dao: ContactDao) : ContactRepos
 }
 
 internal class RoomRatchetStateRepository(private val dao: RatchetStateDao) : RatchetStateRepository {
-    override suspend fun save(state: RatchetState) = dao.insert(state.toEntity())
-    override suspend fun getByContactId(contactId: Long): RatchetState? = dao.getByContactId(contactId)?.toDomain()
-    override suspend fun getAll(): List<RatchetState> = dao.getAll().map { it.toDomain() }
+    override suspend fun save(state: RatchetState) {
+        dao.insert(state.toEntity())
+        dao.deleteSkippedKeys(state.contactId)
+        dao.insertSkippedKeys(state.skippedKeys.map { SkippedKeyEntity(state.contactId, it.position, it.messageKey) })
+    }
+
+    override suspend fun getByContactId(contactId: Long): RatchetState? =
+        dao.getByContactId(contactId)?.toDomain(dao.getSkippedKeys(contactId))
+
+    override suspend fun getAll(): List<RatchetState> {
+        val skipped = dao.getAllSkippedKeys().groupBy { it.contactId }
+        return dao.getAll().map { it.toDomain(skipped[it.contactId].orEmpty()) }
+    }
 }
 
 internal class RoomIdentityRepository(private val dao: IdentityDao) : IdentityRepository {

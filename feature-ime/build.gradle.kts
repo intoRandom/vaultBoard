@@ -21,4 +21,6 @@ dependencies {
     implementation(libs.androidx.activity.compose) // owners del ComposeView dentro del Service
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.savedstate.ktx)
+
+    testImplementation(libs.junit4)
 }

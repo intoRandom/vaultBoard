@@ -155,7 +155,7 @@ class CryptoPanelViewModel(
         controller.onReply()
         selectedContactId = contact.id
         contactLocked = true
-        uiState = CryptoPanelUiState.Unlocked(CryptoPanelState.Init(CryptoPanelState.WarningType.NONE))
+        uiState = CryptoPanelUiState.Unlocked(CryptoPanelState.Init())
     }
 
     fun exitMessage() {

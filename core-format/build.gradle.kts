@@ -3,7 +3,3 @@
 plugins {
     id("vaultboard.jvm.library")
 }
-
-dependencies {
-    testImplementation(project(":core-crypto"))
-}

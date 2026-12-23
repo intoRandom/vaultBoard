@@ -2,19 +2,17 @@
 
 package com.vaultboard.coremessaging
 
-import com.vaultboard.corecrypto.AeadCipher
-import com.vaultboard.corecrypto.RoutingTag
-import com.vaultboard.corecrypto.SymmetricRatchet
+import com.vaultboard.corecrypto.RatchetInit
 import com.vaultboard.coredomain.model.Contact
-import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coreformat.Sk1Header
 import com.vaultboard.coreformat.Sk1Message
 import com.vaultboard.coremessaging.content.MessageContent
-import org.junit.jupiter.api.Assertions.assertArrayEquals
+import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
+import javax.crypto.AEADBadTagException
+import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -23,125 +21,154 @@ class MessageEngineTest {
 
     private val engine = MessageEngine()
 
-    private val chainAtoB = ByteArray(32) { 1 }
-    private val chainBtoA = ByteArray(32) { 2 }
+    /** Un lado de la conversación, con su contacto y su estado persistido. */
+    private inner class Side(val contact: Contact, var state: RatchetState) {
+        fun send(text: String): String {
+            val encrypted = engine.encrypt(contact, state, MessageContent.Text(text))
+            state = encrypted.nextState
+            return encrypted.wireText
+        }
 
-    // Vista de Alice: su contacto "bob" y el estado de sus cadenas.
-    private val bobAsSeenByAlice = contact(id = 10, name = "bob", keyByte = 0xB)
-    private val aliceState = RatchetState(contactId = 10, chainKeySend = chainAtoB, chainKeyReceive = chainBtoA)
+        fun identify(text: String): IncomingMatch = engine.identify(text, listOf(contact)) { state }
 
-    // Vista de Bob: cadenas espejadas.
-    private val aliceAsSeenByBob = contact(id = 20, name = "alice", keyByte = 0xA)
-    private val bobState = RatchetState(contactId = 20, chainKeySend = chainBtoA, chainKeyReceive = chainAtoB)
+        fun read(text: String): String {
+            val decrypted = engine.decrypt(identify(text) as IncomingMatch.Readable, state)
+            state = decrypted.nextState
+            return (decrypted.content as MessageContent.Text).value
+        }
+    }
 
-    private fun contact(id: Long, name: String, keyByte: Int) =
-        Contact(id = id, name = name, publicKey = ByteArray(32) { keyByte.toByte() }, fingerprint = "fp-$id")
-
-    @Test
-    fun `texto sin SK1 retorna NoMessage`() {
-        val match = engine.identify("hola, esto no está cifrado", listOf(aliceAsSeenByBob)) { bobState }
-        assertEquals(IncomingMatch.NoMessage, match)
+    private fun conversation(): Pair<Side, Side> {
+        val secret = Random.nextBytes(32)
+        val salt = Random.nextBytes(32)
+        val aliceKey = Random.nextBytes(32)
+        val bobKey = Random.nextBytes(32)
+        fun side(id: Long, name: String, local: ByteArray, remote: ByteArray): Side {
+            val keys = RatchetInit.deriveSession(secret, local, remote, salt)
+            return Side(
+                Contact(id = id, name = name, publicKey = remote, fingerprint = "fp-$id"),
+                RatchetState(id, keys.sendChainKey, keys.receiveChainKey, keys.sendTagKey, keys.receiveTagKey)
+            )
+        }
+        return side(10, "bob", aliceKey, bobKey) to side(20, "alice", bobKey, aliceKey)
     }
 
     @Test
-    fun `cifrar, identificar y descifrar ida y vuelta`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("hola bob"))
-
-        val match = engine.identify(sent.wireText, listOf(aliceAsSeenByBob)) { bobState }
-        assertInstanceOf(IncomingMatch.Matched::class.java, match)
-        match as IncomingMatch.Matched
-        assertEquals(aliceAsSeenByBob, match.contact)
-
-        val received = engine.decrypt(match.contact, bobState, match.message)
-        assertEquals(MessageContent.Text("hola bob"), received.content)
+    fun `round trip in both directions`() {
+        val (alice, bob) = conversation()
+        assertEquals("hola bob", bob.read(alice.send("hola bob")))
+        assertEquals("hola alice", alice.read(bob.send("hola alice")))
+        assertEquals("ñ 😀", bob.read(alice.send("ñ 😀")))
     }
 
     @Test
-    fun `cada paso avanza la cadena correspondiente y su contador`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("x"))
-        assertEquals(1, sent.nextState.counterSend)
-        assertEquals(0, sent.nextState.counterReceive)
-        assertFalse(sent.nextState.chainKeySend.contentEquals(aliceState.chainKeySend))
-        assertArrayEquals(aliceState.chainKeyReceive, sent.nextState.chainKeyReceive)
-
-        val message = Sk1Message.parse(sent.wireText)!!
-        assertEquals(0, message.header.counter)
-
-        val received = engine.decrypt(aliceAsSeenByBob, bobState, message)
-        assertEquals(1, received.nextState.counterReceive)
-        // Tras el paso, ambas puntas quedan sincronizadas.
-        assertArrayEquals(sent.nextState.chainKeySend, received.nextState.chainKeyReceive)
+    fun `own message is recognized with its recipient, at any age`() {
+        val (alice, _) = conversation()
+        val first = alice.send("1")
+        repeat(300) { alice.send("x") }
+        assertEquals(IncomingMatch.Own(alice.contact), alice.identify(first))
     }
 
     @Test
-    fun `segundo mensaje solo matchea con el estado ya avanzado`() {
-        val first = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("1"))
-        val second = engine.encrypt(bobAsSeenByAlice, first.nextState, MessageContent.Text("2"))
-
-        val stale = engine.identify(second.wireText, listOf(aliceAsSeenByBob)) { bobState }
-        assertInstanceOf(IncomingMatch.UnknownSender::class.java, stale)
-
-        val bobAfterFirst = engine.decrypt(
-            aliceAsSeenByBob, bobState, Sk1Message.parse(first.wireText)!!
-        ).nextState
-        val fresh = engine.identify(second.wireText, listOf(aliceAsSeenByBob)) { bobAfterFirst }
-        assertInstanceOf(IncomingMatch.Matched::class.java, fresh)
+    fun `lost or unsent messages do not break the conversation`() {
+        val (alice, bob) = conversation()
+        repeat(200) { alice.send("perdido") }
+        assertEquals("llega", bob.read(alice.send("llega")))
+        assertEquals("sigue", bob.read(alice.send("sigue")))
     }
 
     @Test
-    fun `tag valido de remitente desconocido retorna UnknownSender`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("x"))
-        val otherState = RatchetState(contactId = 20, chainKeySend = chainBtoA, chainKeyReceive = ByteArray(32) { 9 })
-
-        val match = engine.identify(sent.wireText, listOf(aliceAsSeenByBob)) { otherState }
-        assertInstanceOf(IncomingMatch.UnknownSender::class.java, match)
+    fun `messages can arrive in any order, each one readable once`() {
+        val (alice, bob) = conversation()
+        val sent = (0 until 60).map { "m$it" to alice.send("m$it") }
+        for ((text, wire) in sent.shuffled(Random(7))) assertEquals(text, bob.read(wire))
+        for ((_, wire) in sent) assertEquals(IncomingMatch.AlreadyRead(bob.contact), bob.identify(wire))
+        assertTrue(bob.state.skippedKeys.isEmpty())
     }
 
     @Test
-    fun `contacto sin estado de ratchet nunca matchea`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("x"))
-        val match = engine.identify(sent.wireText, listOf(aliceAsSeenByBob)) { null }
-        assertInstanceOf(IncomingMatch.UnknownSender::class.java, match)
+    fun `stored keys are limited, dropping the oldest`() {
+        val (alice, bob) = conversation()
+        val old = (0 until 150).map { alice.send("m$it") }
+        bob.read(alice.send("último"))
+
+        assertEquals(SymmetricRatchetStrategy.MAX_STORED_KEYS, bob.state.skippedKeys.size)
+        assertEquals(IncomingMatch.AlreadyRead(bob.contact), bob.identify(old.first()))
+        assertEquals("m149", bob.read(old.last()))
     }
 
     @Test
-    fun `se toma la primera linea no vacia del texto`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("x"))
-        val match = engine.identify("\n\n${sent.wireText}\ntexto pegado de más", listOf(aliceAsSeenByBob)) { bobState }
-        assertInstanceOf(IncomingMatch.Matched::class.java, match)
+    fun `gap limit is reported as out of sync, never as unknown`() {
+        val (alice, bob) = conversation()
+        repeat(SymmetricRatchetStrategy.MAX_SKIP.toInt()) { alice.send("x") }
+        val atLimit = alice.send("en el límite")
+        val beyond = alice.send("pasado el límite")
+
+        assertEquals(IncomingMatch.OutOfSync(bob.contact), bob.identify(beyond))
+        assertEquals("en el límite", bob.read(atLimit))
+        assertEquals("pasado el límite", bob.read(beyond))
     }
 
     @Test
-    fun `payload manipulado falla la autenticacion`() {
-        val sent = engine.encrypt(bobAsSeenByAlice, aliceState, MessageContent.Text("x"))
-        val original = Sk1Message.parse(sent.wireText)!!
-        val tampered = original.payload.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
-        val message = Sk1Message.parse(Sk1Message.build(original.routingTag, original.header, tampered))!!
-
-        assertThrows<Exception> { engine.decrypt(aliceAsSeenByBob, bobState, message) }
+    fun `other conversations and contacts without state are unknown`() {
+        val (alice, bob) = conversation()
+        val (_, stranger) = conversation()
+        val wire = alice.send("x")
+        assertEquals(IncomingMatch.UnknownSender, stranger.identify(wire))
+        assertEquals(IncomingMatch.UnknownSender, engine.identify(wire, listOf(bob.contact)) { null })
     }
 
-    /**
-     * Compatibilidad: un mensaje armado exactamente como lo hacía el CryptoPanelController anterior
-     * al refactor debe seguir descifrándose igual (sin cambios en el formato SK1 ni en el plaintext).
-     */
     @Test
-    fun `descifra mensajes con el formato previo al refactor`() {
-        val ratchet = SymmetricRatchet(chainAtoB)
-        val tag = RoutingTag.derive(ratchet.currentChainKey())
-        val messageKey = ratchet.advance()
-        val encrypted = AeadCipher.encrypt(messageKey, "legacy".toByteArray(Charsets.UTF_8))
-        val header = Sk1Header(
-            version = Sk1Header.CURRENT_VERSION,
-            ratchetMode = RatchetMode.SYMMETRIC.code.toByte(),
-            counter = 0L
+    fun `message is found inside copied chat text`() {
+        val (alice, bob) = conversation()
+        assertEquals(IncomingMatch.NoMessage, bob.identify("hola, esto no está cifrado"))
+        assertEquals("hola", bob.read("[22/12, 10:00] Alice: ${alice.send("hola")}\ntexto de más"))
+    }
+
+    @Test
+    fun `with several messages, the first readable one wins`() {
+        val (alice, bob) = conversation()
+        val read = alice.send("leído")
+        bob.read(read)
+        val reply = bob.send("respuesta")
+        val fresh = alice.send("nuevo")
+        assertEquals("nuevo", bob.read("$read\n$reply\n$fresh"))
+    }
+
+    @Test
+    fun `any altered part is rejected and state does not advance`() {
+        val (alice, bob) = conversation()
+        val original = Sk1Message.parse(alice.send("x"))!!
+        val before = bob.state
+
+        val payload = original.payload.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        val badPayload = Sk1Message.build(original.routingTag, original.header, payload)
+        assertThrows<AEADBadTagException> { bob.read(badPayload) }
+
+        val badMode = Sk1Message.build(original.routingTag, original.header.copy(ratchetMode = 7), original.payload)
+        assertThrows<AEADBadTagException> { bob.read(badMode) }
+
+        val badCounter = original.header.copy(counter = original.header.counter + 1)
+        assertEquals(
+            IncomingMatch.UnknownSender,
+            bob.identify(Sk1Message.build(original.routingTag, badCounter, original.payload))
         )
-        val wire = Sk1Message.build(tag, header, encrypted.nonce + encrypted.ciphertext)
+        assertTrue(before === bob.state)
+    }
 
-        val match = engine.identify(wire, listOf(aliceAsSeenByBob)) { bobState }
-        assertTrue(match is IncomingMatch.Matched)
-        val received = engine.decrypt(aliceAsSeenByBob, bobState, (match as IncomingMatch.Matched).message)
-        assertEquals(MessageContent.Text("legacy"), received.content)
-        assertArrayEquals(ratchet.currentChainKey(), received.nextState.chainKeyReceive)
+    @Test
+    fun `position is not visible on the wire`() {
+        val (alice, _) = conversation()
+        val counters = (0 until 20).map { Sk1Message.parse(alice.send("x"))!!.header.counter }
+        assertFalse(counters.zipWithNext().any { (a, b) -> b == a + 1 })
+    }
+
+    @Test
+    fun `other format versions are reported as such`() {
+        val (alice, bob) = conversation()
+        val original = Sk1Message.parse(alice.send("x"))!!
+        val v1 = original.header.copy(version = (Sk1Header.CURRENT_VERSION - 1).toByte())
+        val wire = Sk1Message.build(original.routingTag, v1, original.payload)
+        assertEquals(IncomingMatch.UnsupportedVersion, bob.identify(wire))
     }
 }

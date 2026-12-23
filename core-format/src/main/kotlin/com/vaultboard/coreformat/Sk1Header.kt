@@ -11,9 +11,9 @@ import java.nio.ByteBuffer
  * mode means, only extract the fields.
  *
  * Wire layout (10 bytes total, no delimiters):
- *   [0]     version       (format version, currently 1)
- *   [1]     ratchetMode   (0 = none, 1 = symmetric [current], 2 = full DH [future])
- *   [2..9]  counter       (8 bytes, big-endian Long — chain position)
+ *   [0]     version       (format version, currently 2)
+ *   [1]     ratchetMode   (RatchetMode.code)
+ *   [2..9]  counter       (8 bytes, big-endian Long — chain position, masked by the sender)
  */
 data class Sk1Header(
     val version: Byte,
@@ -21,7 +21,7 @@ data class Sk1Header(
     val counter: Long
 ) {
     companion object {
-        const val CURRENT_VERSION: Byte = 1
+        const val CURRENT_VERSION: Byte = 2
         const val ENCODED_SIZE_BYTES = 10
 
         fun decode(bytes: ByteArray): Sk1Header {

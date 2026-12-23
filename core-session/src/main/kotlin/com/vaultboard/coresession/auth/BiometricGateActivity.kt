@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import com.vaultboard.corei18n.R
 import com.vaultboard.corekeystore.BiometricUnlock
 import com.vaultboard.corekeystore.BiometricUnlockResult
+import com.vaultboard.coresession.lifecycle.blockCaptures
 import javax.crypto.Cipher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ class BiometricGateActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.blockCaptures(true)
 
         val cipher = BiometricGateChannel.takeCipher()
 

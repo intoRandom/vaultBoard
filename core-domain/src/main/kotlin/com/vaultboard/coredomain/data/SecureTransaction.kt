@@ -25,4 +25,7 @@ fun interface SecureStoreOpener {
 }
 
 /** Una [SecureTransaction] abierta; debe cerrarse siempre (use { }). */
-interface SecureStoreSession : SecureTransaction, AutoCloseable
+interface SecureStoreSession : SecureTransaction, AutoCloseable {
+    /** Todo o nada: si [block] falla o el proceso muere a medias, no queda ningún cambio. */
+    suspend fun <T> atomically(block: suspend SecureTransaction.() -> T): T
+}

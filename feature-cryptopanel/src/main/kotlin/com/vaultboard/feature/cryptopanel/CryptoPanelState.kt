@@ -6,12 +6,15 @@ import com.vaultboard.coredomain.model.Contact
 
 /** Estado del panel cripto tras la autenticación (definitions.md §7.2). */
 sealed class CryptoPanelState {
-    data class Init(val warning: WarningType) : CryptoPanelState()
+    /** Escribir un mensaje; [notice] explica por qué no se abrió el que estaba copiado. */
+    data class Init(val notice: Notice? = null) : CryptoPanelState()
     data class Reply(val contact: Contact, val plaintext: String) : CryptoPanelState()
 
-    enum class WarningType {
-        NONE,
-        NO_MESSAGE,
-        UNKNOWN_SENDER
+    sealed class Notice {
+        data class Own(val contactName: String) : Notice()
+        data class AlreadyRead(val contactName: String) : Notice()
+        data class OutOfSync(val contactName: String) : Notice()
+        data object UnsupportedVersion : Notice()
+        data object UnknownSender : Notice()
     }
 }

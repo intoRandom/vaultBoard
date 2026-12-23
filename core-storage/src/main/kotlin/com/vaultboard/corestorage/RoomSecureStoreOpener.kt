@@ -3,8 +3,10 @@
 package com.vaultboard.corestorage
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.vaultboard.coredomain.data.SecureStoreOpener
 import com.vaultboard.coredomain.data.SecureStoreSession
+import com.vaultboard.coredomain.data.SecureTransaction
 import com.vaultboard.corestorage.repository.RoomContactRepository
 import com.vaultboard.corestorage.repository.RoomIdentityRepository
 import com.vaultboard.corestorage.repository.RoomRatchetStateRepository
@@ -32,6 +34,9 @@ private class RoomSecureStoreSession(
     override val ratchetStates = RoomRatchetStateRepository(database.ratchetStateDao())
     override val identity = RoomIdentityRepository(database.identityDao())
     override val settings = RoomSettingsRepository(database.appSettingsDao())
+
+    override suspend fun <T> atomically(block: suspend SecureTransaction.() -> T): T =
+        database.withTransaction { block() }
 
     override fun close() {
         try {

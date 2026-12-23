@@ -2,6 +2,9 @@
 
 package com.vaultboard.coresession.lifecycle
 
+import android.os.SystemClock
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -15,6 +18,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.vaultboard.coresession.auth.BiometricGateChannel
 import com.vaultboard.coresession.sessionComponents
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -36,48 +40,85 @@ internal enum class LeaveAction {
 }
 
 /**
- * Salida esperada a otra app que debe volver aquí (elegir imagen, compartir): no bloquea al salir.
+ * Salida a otra app que debe volver aquí con un resultado (elegir una imagen): no bloquea al salir,
+ * pero solo durante [MAX_MS] desde que empieza, se muestre encima de la app o a pantalla completa.
  * El timer, el apagado de pantalla y el cambio de host siguen aplicando mientras tanto.
+ *
+ * No usar para salidas sin retorno, como Compartir: esas deben bloquear.
  */
 object ExternalFlow {
 
-    internal var inProgress = false
-        private set
+    internal const val MAX_MS = 60_000L
 
-    fun launch(start: () -> Unit) {
-        inProgress = true
+    private var startedAt: Long? = null
+
+    /** Tiempo que queda (0 = vencido), o null si no hay ninguna salida en curso. */
+    internal fun remainingMs(now: Long = SystemClock.elapsedRealtime()): Long? =
+        startedAt?.let { (it + MAX_MS - now).coerceAtLeast(0) }
+
+    fun launch(start: () -> Unit) = launch(SystemClock.elapsedRealtime(), start)
+
+    internal fun launch(now: Long, start: () -> Unit) {
+        startedAt = now
         try {
             start()
         } catch (e: Exception) {
-            inProgress = false
+            startedAt = null
             throw e
         }
     }
 
     internal fun finish() {
-        inProgress = false
+        startedAt = null
     }
+}
+
+/** Impide capturas, grabación y transmisión de esta ventana mientras esté visible. */
+fun Window.blockCaptures(block: Boolean) {
+    setFlags(if (block) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
 }
 
 /**
  * Regla única de ciclo de vida para las pantallas con datos sensibles (Main App y panel cripto,
- * definitions.md §5.8): ejecuta [onBackground] al pasar a segundo plano.
+ * definitions.md §5.8): ejecuta [onBackground] al pasar a segundo plano y bloquea capturas.
  *
  * La rotación y demás cambios de configuración no recrean la actividad: cada una los declara en
  * `android:configChanges` y Compose se redibuja solo, sin perder formularios ni operaciones en curso.
+ *
+ * Con [Window.blockCaptures], Android tampoco guarda la miniatura de Recientes: la dibuja con el
+ * color de fondo del tema. Ese dibujo es del sistema y no admite contenido propio (icono, blur).
  */
 fun ComponentActivity.installSecureScreen(onBackground: () -> Unit) {
+    window.blockCaptures(true)
     enableEdgeToEdge()
     // Sin recreación, los iconos de las barras no seguirían un cambio de tema claro/oscuro.
     addOnConfigurationChangedListener { enableEdgeToEdge() }
 
     lifecycle.addObserver(object : DefaultLifecycleObserver {
-        override fun onResume(owner: LifecycleOwner) = ExternalFlow.finish()
+        private var externalFlowLimit: Job? = null
+
+        // Si el proceso estuvo suspendido, el límite pudo vencer sin ejecutarse: se comprueba al volver.
+        override fun onStart(owner: LifecycleOwner) {
+            if (ExternalFlow.remainingMs() == 0L) onBackground()
+        }
+
+        override fun onResume(owner: LifecycleOwner) {
+            externalFlowLimit?.cancel()
+            ExternalFlow.finish()
+        }
+
+        override fun onPause(owner: LifecycleOwner) {
+            val remaining = ExternalFlow.remainingMs() ?: return
+            externalFlowLimit = lifecycleScope.launch {
+                delay(remaining)
+                onBackground()
+            }
+        }
 
         override fun onStop(owner: LifecycleOwner) {
             when (LeaveAction.resolve(
                 changingConfiguration = isChangingConfigurations,
-                externalFlow = ExternalFlow.inProgress,
+                externalFlow = (ExternalFlow.remainingMs() ?: 0) > 0,
                 biometrics = BiometricGateChannel.inFlight.value
             )) {
                 LeaveAction.KEEP -> Unit

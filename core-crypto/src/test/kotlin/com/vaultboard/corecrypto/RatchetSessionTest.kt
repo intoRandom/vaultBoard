@@ -21,8 +21,9 @@ class RatchetSessionTest {
         val pubkeyA = byteArrayOf(0x01, 0x02)
         val pubkeyB = byteArrayOf(0x0A, 0x0B)
 
-        val chainsA = RatchetInit.deriveInitialChains(sharedSecret, pubkeyA, pubkeyB)
-        val chainsB = RatchetInit.deriveInitialChains(sharedSecret, pubkeyB, pubkeyA)
+        val salt = Random.nextBytes(32)
+        val chainsA = RatchetInit.deriveSession(sharedSecret, pubkeyA, pubkeyB, salt)
+        val chainsB = RatchetInit.deriveSession(sharedSecret, pubkeyB, pubkeyA, salt)
 
         val ratchetASend = SymmetricRatchet(chainsA.sendChainKey)
         val ratchetBReceive = SymmetricRatchet(chainsB.receiveChainKey)

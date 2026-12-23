@@ -28,6 +28,7 @@ import com.vaultboard.coreui.components.SelectField
 import com.vaultboard.coreui.components.VaultTextField
 import com.vaultboard.coreui.components.rememberFieldValidation
 import com.vaultboard.coreui.components.validateAll
+import com.vaultboard.feature.cryptopanel.CryptoPanelState.Notice
 
 @Composable
 internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: () -> Unit) {
@@ -51,7 +52,7 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
                     }
 
                     is CryptoPanelUiState.Unlocked -> when (val panelState = state.panelState) {
-                        is CryptoPanelState.Init -> ComposeMessage(viewModel, panelState.warning)
+                        is CryptoPanelState.Init -> ComposeMessage(viewModel, panelState.notice)
                         is CryptoPanelState.Reply -> ReceivedMessage(
                             contact = panelState.contact,
                             plaintext = panelState.plaintext,
@@ -77,7 +78,7 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
 }
 
 @Composable
-private fun ComposeMessage(viewModel: CryptoPanelViewModel, warning: CryptoPanelState.WarningType) {
+private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
     val resources = LocalResources.current
     val contacts = viewModel.contacts
     val selected = contacts.firstOrNull { it.id == viewModel.selectedContactId }
@@ -95,8 +96,13 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, warning: CryptoPanel
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DescriptionText(stringResource(R.string.panel_compose_description))
-        if (warning == CryptoPanelState.WarningType.UNKNOWN_SENDER) {
-            ErrorText(stringResource(R.string.panel_unknown_sender))
+        when (notice) {
+            null -> Unit
+            is Notice.Own -> Text(stringResource(R.string.panel_own_message, notice.contactName))
+            is Notice.AlreadyRead -> Text(stringResource(R.string.panel_already_read, notice.contactName))
+            is Notice.OutOfSync -> ErrorText(stringResource(R.string.panel_out_of_sync, notice.contactName))
+            is Notice.UnsupportedVersion -> ErrorText(stringResource(R.string.panel_unsupported_version))
+            is Notice.UnknownSender -> ErrorText(stringResource(R.string.panel_unknown_sender))
         }
         SelectField(
             label = stringResource(R.string.panel_contact),

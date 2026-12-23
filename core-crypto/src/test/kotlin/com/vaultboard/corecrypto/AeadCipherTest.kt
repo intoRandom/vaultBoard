@@ -2,7 +2,7 @@
 
 package com.vaultboard.corecrypto
 
-import org.bouncycastle.crypto.InvalidCipherTextException
+import javax.crypto.AEADBadTagException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -42,7 +42,7 @@ class AeadCipherTest {
 
         encrypted.ciphertext[0] = encrypted.ciphertext[0].inc()
 
-        assertThrows(InvalidCipherTextException::class.java) {
+        assertThrows(AEADBadTagException::class.java) {
             AeadCipher.decrypt(key, encrypted.nonce, encrypted.ciphertext)
         }
     }
@@ -54,7 +54,7 @@ class AeadCipherTest {
         val plaintext = "clave incorrecta".toByteArray()
         val encrypted = AeadCipher.encrypt(correctKey, plaintext)
 
-        assertThrows(InvalidCipherTextException::class.java) {
+        assertThrows(AEADBadTagException::class.java) {
             AeadCipher.decrypt(wrongKey, encrypted.nonce, encrypted.ciphertext)
         }
     }

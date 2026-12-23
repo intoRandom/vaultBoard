@@ -4,7 +4,6 @@ package com.vaultboard.feature.contacts.handshake.scan
 
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,9 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -43,6 +40,10 @@ import com.vaultboard.coreui.components.rememberFieldValidation
 import com.vaultboard.coreui.components.validateAll
 import com.vaultboard.feature.contacts.contactNameError
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
+import com.vaultboard.feature.contacts.handshake.HandshakeResult
+import com.vaultboard.feature.contacts.handshake.QrKind
+import com.vaultboard.feature.contacts.handshake.ScannedCode
+import com.vaultboard.feature.contacts.handshake.ShareableQr
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
 import kotlinx.coroutines.CancellationException
 
@@ -59,18 +60,23 @@ private class ScanQrFlowState {
 }
 
 private sealed class ScanQrStep {
-    object Authorizing : ScanQrStep()
-    object EnteringDetails : ScanQrStep()
-    object Completing : ScanQrStep()
+    object ChoosingSource : ScanQrStep()
+    object Scanning : ScanQrStep()
+    data class Authorizing(val payload: QrPayload) : ScanQrStep()
+    data class Inspecting(val payload: QrPayload) : ScanQrStep()
+    data class EnteringDetails(val payload: QrPayload, val existingName: String?) : ScanQrStep()
+    data class Completing(val details: EnteringDetails) : ScanQrStep()
     data class RespondingAsSecondary(val responseQr: Bitmap) : ScanQrStep()
     data class Error(@param:StringRes val message: Int) : ScanQrStep()
 }
 
 /**
- * Scans any QR — INIT or RESPONSE, doc: "el qr no es iniciador, completar registro; el qr es
- * iniciador, completar registro y generar qr como no iniciador". No PendingHandshake dependency:
- * the payload itself carries everything needed, so this works regardless of whether the user
- * generated their own INIT in this session or is resuming after an interruption.
+ * Lee cualquier QR de vaultBoard y sigue según lo que sea: una respuesta completa el contacto; una
+ * invitación lo guarda y genera la respuesta. El código lleva todo lo necesario, así que funciona
+ * igual aunque la app se haya bloqueado desde que se envió la invitación.
+ *
+ * El código es público: se lee antes de autenticar, para no tener ninguna clave en memoria mientras
+ * se está en la galería.
  */
 @Composable
 fun ScanQrScreen(
@@ -82,18 +88,17 @@ fun ScanQrScreen(
     onFinished: () -> Unit
 ) {
     val flowState = remember { ScanQrFlowState() }
-    var step by remember { mutableStateOf<ScanQrStep>(ScanQrStep.Authorizing) }
+    var step by remember { mutableStateOf<ScanQrStep>(ScanQrStep.ChoosingSource) }
     var contactName by remember { mutableStateOf("") }
     var mediumPassphrase by remember { mutableStateOf("") }
-    var scannedPayload by remember { mutableStateOf<QrPayload?>(null) }
 
     val needsPassphraseInput = level == SecurityLevel.MEDIUM
-    var scanning by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<Int?>(null) }
 
     val resources = LocalResources.current
     val nameValidation = rememberFieldValidation(contactName) { name ->
-        resources.contactNameError(name, mainDataController.data.value.contacts.map { it.name })
+        // El nombre repetido se comprueba al completar: si es el mismo contacto, se renueva.
+        resources.contactNameError(name, existingNames = emptyList())
     }
     val passphraseValidation = rememberFieldValidation(mediumPassphrase) {
         if (needsPassphraseInput && it.isEmpty()) resources.getString(R.string.passphrase_error_required) else null
@@ -102,6 +107,22 @@ fun ScanQrScreen(
     fun fail(@StringRes message: Int) {
         step = ScanQrStep.Error(message)
     }
+
+    /** El código leído no sirve: vuelve a elegir cómo escanear, con el motivo. */
+    fun scanAgain(@StringRes reason: Int) {
+        flowState.clear()
+        scanError = reason
+        step = ScanQrStep.ChoosingSource
+    }
+
+    fun handleScan(result: QrScanResult) {
+        when (result) {
+            is QrScanResult.Failure -> scanAgain(result.reason)
+            is QrScanResult.Success -> step = ScanQrStep.Authorizing(result.payload)
+        }
+    }
+
+    val pickImage = rememberQrImagePickerLauncher(onResult = ::handleScan)
 
     fun effectivePassphrase(): String = when (level) {
         SecurityLevel.LOW -> ""
@@ -119,6 +140,37 @@ fun ScanQrScreen(
         blocks = listOf(
             {
                 when (val current = step) {
+                    is ScanQrStep.ChoosingSource -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            DescriptionText(stringResource(R.string.qr_scan_description))
+                            scanError?.let { ErrorText(stringResource(it)) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PrimaryButton(
+                                    stringResource(R.string.qr_open_camera),
+                                    onClick = {
+                                        scanError = null
+                                        step = ScanQrStep.Scanning
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SecondaryButton(
+                                    stringResource(R.string.qr_from_gallery),
+                                    onClick = {
+                                        scanError = null
+                                        pickImage()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    is ScanQrStep.Scanning -> {
+                        CameraPermissionGate(onDenied = { step = ScanQrStep.ChoosingSource }) {
+                            QrCameraPreview(onResult = ::handleScan)
+                        }
+                    }
+
                     is ScanQrStep.Authorizing -> {
                         SecurityAuthBlock(
                             mode = AuthBlockMode.CRITICAL_ACTION,
@@ -129,116 +181,93 @@ fun ScanQrScreen(
                                 if (level == SecurityLevel.HIGH) {
                                     flowState.passphrase = result.currentPassphrase
                                 }
-                                step = ScanQrStep.EnteringDetails
+                                step = ScanQrStep.Inspecting(current.payload)
                             },
                             onCancelled = onCancel
                         )
                     }
 
-                    is ScanQrStep.EnteringDetails -> {
-                        fun startScan(open: () -> Unit) {
-                            scanError = null
-                            if (validateAll(nameValidation, passphraseValidation)) open()
-                        }
-
-                        fun handleResult(result: QrScanResult) {
-                            scanning = false
-                            when (result) {
-                                is QrScanResult.Failure -> scanError = result.reason
-                                is QrScanResult.Success -> {
-                                    scannedPayload = result.payload
-                                    step = ScanQrStep.Completing
-                                }
-                            }
-                        }
-
-                        val pickImage = rememberQrImagePickerLauncher(onResult = ::handleResult)
-
-                        if (scanning) {
-                            CameraPermissionGate(onDenied = { scanning = false }) {
-                                QrCameraPreview(onResult = ::handleResult)
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                DescriptionText(stringResource(R.string.qr_scan_description))
-
-                                VaultTextField(
-                                    value = contactName,
-                                    onValueChange = { contactName = it },
-                                    label = stringResource(R.string.contact_name),
-                                    error = nameValidation.error
-                                )
-
-                                if (needsPassphraseInput) {
-                                    PassphraseField(
-                                        value = mediumPassphrase,
-                                        onValueChange = { mediumPassphrase = it },
-                                        error = passphraseValidation.error,
-                                        description = stringResource(R.string.qr_passphrase_reason)
-                                    )
-                                }
-
-                                scanError?.let { ErrorText(stringResource(it)) }
-
-                                if (scannedPayload != null) {
-                                    // Se volvió aquí a corregir un dato: el código ya leído sigue siendo válido.
-                                    DescriptionText(stringResource(R.string.qr_already_scanned))
-                                    PrimaryButton(stringResource(R.string.action_continue), onClick = {
-                                        startScan { step = ScanQrStep.Completing }
-                                    })
-                                } else {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        PrimaryButton(
-                                            stringResource(R.string.qr_open_camera),
-                                            onClick = { startScan { scanning = true } },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        SecondaryButton(
-                                            stringResource(R.string.qr_from_gallery),
-                                            onClick = { startScan(pickImage) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                    is ScanQrStep.Inspecting -> {
+                        LoadingBlock(stringResource(R.string.loading))
+                        LaunchedEffect(current) {
+                            try {
+                                when (val code = handshakeController.inspect(current.payload, flowState.freshDbKey)) {
+                                    is ScannedCode.Usable -> {
+                                        contactName = code.existingName.orEmpty()
+                                        step = ScanQrStep.EnteringDetails(current.payload, code.existingName)
                                     }
+                                    is ScannedCode.OwnCode -> scanAgain(R.string.qr_error_own_code)
+                                    is ScannedCode.OtherRecipient -> scanAgain(R.string.qr_error_other_recipient)
                                 }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                fail(e.userMessage())
                             }
+                        }
+                    }
+
+                    is ScanQrStep.EnteringDetails -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            DescriptionText(
+                                stringResource(
+                                    if (current.payload is QrPayload.Init) R.string.qr_is_invitation
+                                    else R.string.qr_is_reply
+                                )
+                            )
+                            current.existingName?.let { DescriptionText(stringResource(R.string.qr_renews_contact, it)) }
+
+                            VaultTextField(
+                                value = contactName,
+                                onValueChange = { contactName = it },
+                                label = stringResource(R.string.contact_name),
+                                error = nameValidation.error
+                            )
+
+                            if (needsPassphraseInput) {
+                                PassphraseField(
+                                    value = mediumPassphrase,
+                                    onValueChange = { mediumPassphrase = it },
+                                    error = passphraseValidation.error,
+                                    description = stringResource(R.string.qr_passphrase_reason)
+                                )
+                            }
+
+                            PrimaryButton(stringResource(R.string.action_continue), onClick = {
+                                if (validateAll(nameValidation, passphraseValidation)) {
+                                    step = ScanQrStep.Completing(current)
+                                }
+                            })
                         }
                     }
 
                     is ScanQrStep.Completing -> {
                         LoadingBlock(stringResource(R.string.qr_completing))
-                        val payload = scannedPayload
-                        LaunchedEffect(Unit) {
-                            if (payload == null) {
-                                fail(R.string.error_generic)
-                                return@LaunchedEffect
-                            }
+                        LaunchedEffect(current) {
                             try {
-                                val localPublicKey =
-                                    handshakeController.readLocalPublicKey(flowState.freshDbKey)
-
-                                val mainData = handshakeController.completeHandshake(
+                                val result = handshakeController.completeHandshake(
                                     contactName = contactName.trim(),
-                                    localPublicKey = localPublicKey,
-                                    remotePublicKey = payload.publicKey,
+                                    scanned = current.details.payload,
                                     passphrase = effectivePassphrase(),
                                     freshDbKeyForHigh = flowState.freshDbKey
                                 )
-                                mainDataController.setData(mainData.contacts)
-
-                                if (payload is QrPayload.Init) {
-                                    // Doc: scanning an INIT completes the contact AND replies with my
-                                    // own RESPONSE, carrying over the same version.
-                                    step = ScanQrStep.RespondingAsSecondary(
-                                        QrCodeGenerator.generateBitmap(
-                                            QrPayload.Response(
-                                                version = payload.version,
-                                                publicKey = localPublicKey
+                                when (result) {
+                                    is HandshakeResult.Completed -> {
+                                        flowState.clear() // key y passphrase ya no hacen falta
+                                        mainDataController.setData(result.mainData.contacts)
+                                        val response = result.response
+                                        if (response != null) {
+                                            step = ScanQrStep.RespondingAsSecondary(
+                                                QrCodeGenerator.generateBitmap(response)
                                             )
-                                        )
-                                    )
-                                } else {
-                                    flowState.clear()
-                                    onFinished()
+                                        } else {
+                                            onFinished()
+                                        }
+                                    }
+                                    is HandshakeResult.NameTaken -> {
+                                        nameValidation.reject(resources.getString(R.string.contact_name_error_duplicate))
+                                        step = current.details
+                                    }
                                 }
                             } catch (e: CancellationException) {
                                 throw e
@@ -246,7 +275,7 @@ fun ScanQrScreen(
                                 if (needsPassphraseInput) {
                                     // Vuelve al formulario sin perder el nombre ni el código leído.
                                     passphraseValidation.reject(resources.getString(R.string.passphrase_error_incorrect))
-                                    step = ScanQrStep.EnteringDetails
+                                    step = current.details
                                 } else {
                                     fail(R.string.qr_error_identity)
                                 }
@@ -258,16 +287,8 @@ fun ScanQrScreen(
 
                     is ScanQrStep.RespondingAsSecondary -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Image(
-                                bitmap = current.responseQr.asImageBitmap(),
-                                contentDescription = stringResource(R.string.qr_response_image),
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            )
-                            DescriptionText(stringResource(R.string.qr_response_description))
-                            PrimaryButton(stringResource(R.string.action_done), onClick = {
-                                flowState.clear()
-                                onFinished()
-                            })
+                            ShareableQr(current.responseQr, QrKind.RESPONSE)
+                            PrimaryButton(stringResource(R.string.action_done), onClick = onFinished)
                         }
                     }
 

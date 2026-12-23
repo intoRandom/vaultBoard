@@ -8,12 +8,14 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.vaultboard.coreformat.QrDecodeException
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.coreformat.QrVersionException
 import com.vaultboard.corei18n.R
 import kotlinx.coroutines.tasks.await
 
 sealed class QrScanResult {
     data class Success(val payload: QrPayload) : QrScanResult()
-    data class Failure(@param:StringRes val reason: Int) : QrScanResult()
+    /** [conclusive]: el código se leyó bien y no sirve; seguir enfocándolo no cambiará nada. */
+    data class Failure(@param:StringRes val reason: Int, val conclusive: Boolean = false) : QrScanResult()
 }
 
 /**
@@ -48,6 +50,8 @@ object QrCodeReader {
 
         return try {
             QrScanResult.Success(QrPayload.decode(raw))
+        } catch (e: QrVersionException) {
+            QrScanResult.Failure(R.string.qr_error_version, conclusive = true)
         } catch (e: QrDecodeException) {
             QrScanResult.Failure(R.string.qr_error_invalid)
         }

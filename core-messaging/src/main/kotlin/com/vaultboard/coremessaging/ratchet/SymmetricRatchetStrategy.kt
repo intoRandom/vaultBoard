@@ -2,45 +2,67 @@
 
 package com.vaultboard.coremessaging.ratchet
 
-import com.vaultboard.corecrypto.RoutingTag
+import com.vaultboard.corecrypto.MessageLocator
 import com.vaultboard.corecrypto.SymmetricRatchet
-import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
+import com.vaultboard.coredomain.model.SkippedKey
 
 /**
- * RATCHET_MODE_SYMMETRIC: el routing tag se deriva de la chain key ANTES de avanzar
- * (definitions.md §3, RoutingTag), luego la cadena avanza y produce la message key.
+ * RATCHET_MODE_SYMMETRIC (definitions.md §4.1). Identificar un mensaje no depende de la cadena; solo
+ * descifrarlo la avanza. Las claves de los mensajes que faltan se guardan por si llegan más tarde.
  */
 object SymmetricRatchetStrategy : RatchetStrategy {
 
+    /** Mensajes perdidos o sin enviar seguidos que se toleran antes de pedir renovar el contacto. */
+    const val MAX_SKIP = 1_000L
+
+    /** Al superarlo se descartan las más antiguas. */
+    const val MAX_STORED_KEYS = 100
+
     override val mode = RatchetMode.SYMMETRIC
 
-    override fun expectedIncomingTag(contact: Contact, state: RatchetState?): ByteArray? =
-        state?.let { RoutingTag.derive(it.chainKeyReceive) }
-
-    override fun sendStep(contact: Contact, state: RatchetState): RatchetStep {
-        val (messageKey, tag, nextChainKey) = step(state.chainKeySend)
-        return RatchetStep(
-            messageKey = messageKey,
-            routingTag = tag,
-            nextState = state.copy(chainKeySend = nextChainKey, counterSend = state.counterSend + 1)
-        )
+    override fun locate(state: RatchetState, tag: ByteArray, nonce: ByteArray, maskedCounter: Long): Located? {
+        val position = MessageLocator.locate(state.tagKeyReceive, tag, nonce, maskedCounter)
+            ?: return Located.Own.takeIf {
+                MessageLocator.locate(state.tagKeySend, tag, nonce, maskedCounter) != null
+            }
+        return when {
+            position - state.counterReceive > MAX_SKIP -> Located.OutOfSync
+            position >= state.counterReceive -> Located.Readable(position)
+            state.skippedKeys.any { it.position == position } -> Located.Readable(position)
+            else -> Located.AlreadyRead
+        }
     }
 
-    override fun receiveStep(contact: Contact, state: RatchetState): RatchetStep {
-        val (messageKey, tag, nextChainKey) = step(state.chainKeyReceive)
-        return RatchetStep(
-            messageKey = messageKey,
-            routingTag = tag,
-            nextState = state.copy(chainKeyReceive = nextChainKey, counterReceive = state.counterReceive + 1)
-        )
-    }
-
-    private fun step(chainKey: ByteArray): Triple<ByteArray, ByteArray, ByteArray> {
-        val ratchet = SymmetricRatchet(chainKey)
-        val tag = RoutingTag.derive(ratchet.currentChainKey())
+    override fun sendStep(state: RatchetState, nonce: ByteArray): SendStep {
+        val ratchet = SymmetricRatchet(state.chainKeySend)
         val messageKey = ratchet.advance()
-        return Triple(messageKey, tag, ratchet.currentChainKey())
+        return SendStep(
+            messageKey = messageKey,
+            tag = MessageLocator.tag(state.tagKeySend, state.counterSend),
+            maskedCounter = MessageLocator.mask(state.tagKeySend, nonce, state.counterSend),
+            nextState = state.copy(chainKeySend = ratchet.currentChainKey(), counterSend = state.counterSend + 1)
+        )
+    }
+
+    override fun receiveStep(state: RatchetState, position: Long): ReceiveStep {
+        if (position < state.counterReceive) {
+            val stored = state.skippedKeys.first { it.position == position }
+            return ReceiveStep(stored.messageKey.copyOf(), state.copy(skippedKeys = state.skippedKeys - stored))
+        }
+        require(position - state.counterReceive <= MAX_SKIP) { "Mensaje fuera de la ventana" }
+
+        val ratchet = SymmetricRatchet(state.chainKeyReceive)
+        val skipped = (state.counterReceive until position).map { SkippedKey(it, ratchet.advance()) }
+        val messageKey = ratchet.advance()
+        return ReceiveStep(
+            messageKey,
+            state.copy(
+                chainKeyReceive = ratchet.currentChainKey(),
+                counterReceive = position + 1,
+                skippedKeys = (state.skippedKeys + skipped).takeLast(MAX_STORED_KEYS)
+            )
+        )
     }
 }

@@ -19,6 +19,7 @@ import com.vaultboard.coredomain.model.StoredIdentity
 interface ContactRepository {
     /** Inserta y devuelve el id asignado. Falla si ya existe. */
     suspend fun insert(contact: Contact): Long
+    suspend fun update(contact: Contact)
     suspend fun deleteById(contactId: Long)
     suspend fun getById(contactId: Long): Contact?
     suspend fun getAll(): List<Contact>
@@ -26,7 +27,7 @@ interface ContactRepository {
 }
 
 interface RatchetStateRepository {
-    /** Inserta o reemplaza. */
+    /** Inserta o reemplaza, incluidas las claves saltadas. */
     suspend fun save(state: RatchetState)
     suspend fun getByContactId(contactId: Long): RatchetState?
     suspend fun getAll(): List<RatchetState>

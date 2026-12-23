@@ -35,11 +35,4 @@ internal interface ContactDao {
     /** Main App contact list: only what's needed to render a row, nothing sensitive. */
     @Query("SELECT id, name, ratchetMode FROM contacts ORDER BY name ASC")
     suspend fun getAllSummaries(): List<ContactSummaryRow>
-
-    /**
-     * IME's routing-tag matching (doc section 3): a single point lookup, already minimal — the
-     * publicKey is required here to derive the message key, so this is not an over-fetch.
-     */
-    @Query("SELECT * FROM contacts WHERE fingerprint = :fingerprint LIMIT 1")
-    suspend fun findByFingerprint(fingerprint: String): ContactEntity?
 }

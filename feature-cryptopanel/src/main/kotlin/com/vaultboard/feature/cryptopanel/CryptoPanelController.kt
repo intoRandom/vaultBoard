@@ -6,6 +6,7 @@ import com.vaultboard.coremessaging.IncomingMatch
 import com.vaultboard.coremessaging.MessageEngine
 import com.vaultboard.coremessaging.content.MessageContent
 import com.vaultboard.coresession.data.SecureDataAccess
+import com.vaultboard.feature.cryptopanel.CryptoPanelState.Notice
 
 /**
  * Orquesta las acciones del panel: clipboard → datos cifrados → MessageEngine.
@@ -28,19 +29,22 @@ class CryptoPanelController(
                 val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
 
                 when (val match = engine.identify(clipboardText, contacts.getAll(), stateByContact::get)) {
-                    is IncomingMatch.NoMessage ->
-                            CryptoPanelState.Init(CryptoPanelState.WarningType.NO_MESSAGE)
-                    is IncomingMatch.UnknownSender ->
-                            CryptoPanelState.Init(CryptoPanelState.WarningType.UNKNOWN_SENDER)
-                    is IncomingMatch.Matched -> {
-                        val state = stateByContact.getValue(match.contact.id)
-                        val decrypted = engine.decrypt(match.contact, state, match.message)
+                    is IncomingMatch.Readable -> {
+                        val decrypted = engine.decrypt(match, stateByContact.getValue(match.contact.id))
                         ratchetStates.save(decrypted.nextState)
                         CryptoPanelState.Reply(match.contact, decrypted.content.asText())
                     }
+                    is IncomingMatch.NoMessage -> CryptoPanelState.Init()
+                    is IncomingMatch.Own -> notice(Notice.Own(match.contact.name))
+                    is IncomingMatch.AlreadyRead -> notice(Notice.AlreadyRead(match.contact.name))
+                    is IncomingMatch.OutOfSync -> notice(Notice.OutOfSync(match.contact.name))
+                    is IncomingMatch.UnsupportedVersion -> notice(Notice.UnsupportedVersion)
+                    is IncomingMatch.UnknownSender -> notice(Notice.UnknownSender)
                 }
             }
     }
+
+    private fun notice(notice: Notice) = CryptoPanelState.Init(notice)
 
     /** Estado A: cifra texto nuevo y devuelve el texto a insertar en la app de origen. */
     suspend fun encrypt(

@@ -2,35 +2,42 @@
 
 package com.vaultboard.corecrypto
 
+import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 class RatchetInitTest {
 
+    private val secret = Random.nextBytes(32)
+    private val a = Random.nextBytes(32)
+    private val b = Random.nextBytes(32)
+    private val salt = Random.nextBytes(32)
+
     @Test
-    fun `A and B derive matching cross chains from the same shared secret`() {
-        val sharedSecret = Random.nextBytes(32)
-        val pubkeyA = byteArrayOf(0x01, 0x02, 0x03)
-        val pubkeyB = byteArrayOf(0x0A, 0x0B, 0x0C)
+    fun `A and B derive matching cross keys`() {
+        val seenByA = RatchetInit.deriveSession(secret, a, b, salt)
+        val seenByB = RatchetInit.deriveSession(secret, b, a, salt)
 
-        val chainsAsSeenByA = RatchetInit.deriveInitialChains(sharedSecret, pubkeyA, pubkeyB)
-        val chainsAsSeenByB = RatchetInit.deriveInitialChains(sharedSecret, pubkeyB, pubkeyA)
-
-        // A's send chain must equal B's receive chain, and vice versa.
-        assertArrayEquals(chainsAsSeenByA.sendChainKey, chainsAsSeenByB.receiveChainKey)
-        assertArrayEquals(chainsAsSeenByA.receiveChainKey, chainsAsSeenByB.sendChainKey)
+        assertArrayEquals(seenByA.sendChainKey, seenByB.receiveChainKey)
+        assertArrayEquals(seenByA.receiveChainKey, seenByB.sendChainKey)
+        assertArrayEquals(seenByA.sendTagKey, seenByB.receiveTagKey)
+        assertArrayEquals(seenByA.receiveTagKey, seenByB.sendTagKey)
     }
 
     @Test
-    fun `send and receive chains are never identical to each other`() {
-        val sharedSecret = Random.nextBytes(32)
-        val pubkeyA = byteArrayOf(0x01)
-        val pubkeyB = byteArrayOf(0x02)
+    fun `every derived key is distinct`() {
+        val s = RatchetInit.deriveSession(secret, a, b, salt)
+        val keys = listOf(s.sendChainKey, s.receiveChainKey, s.sendTagKey, s.receiveTagKey).map { it.toList() }
+        assertEquals(4, keys.distinct().size)
+    }
 
-        val chains = RatchetInit.deriveInitialChains(sharedSecret, pubkeyA, pubkeyB)
-
-        assertFalse(chains.sendChainKey.contentEquals(chains.receiveChainKey))
+    @Test
+    fun `adding the same contact again never repeats keys`() {
+        val first = RatchetInit.deriveSession(secret, a, b, salt)
+        val second = RatchetInit.deriveSession(secret, a, b, Random.nextBytes(32))
+        assertFalse(first.sendChainKey.contentEquals(second.sendChainKey))
+        assertFalse(first.sendTagKey.contentEquals(second.sendTagKey))
     }
 }

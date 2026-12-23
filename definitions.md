@@ -53,7 +53,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 ```
 X25519 (acuerdo de clave por contacto)   [+ ML-KEM híbrido: a definir, sección 9]
 ↓
-HKDF (deriva chain_key_0, dos chains independientes: send/receive)
+HKDF con salt aleatorio por intercambio (por dirección: chain_key_0 y tag_key)
 ↓
 Ratchet simétrico (chain key → message key, por mensaje)
 ↓
@@ -67,42 +67,38 @@ AEAD (AES-GCM)
 ### Primitivas implementadas (`core-crypto`)
 
 - **`SymmetricRatchet`**: avanza la chain key un paso por mensaje vía HMAC-SHA256, derivando una message key distinta por paso (`advance()`), sin reconstrucción hacia atrás. `currentChainKey()` permite leer el estado sin avanzar.
-- **`RoutingTag`**: `HMAC(chainKey, "routing")[:8 bytes]`, derivado del estado de la chain antes de `advance()`.
-- **`AeadCipher`**: AES-GCM sobre la message key derivada por paso. Nonce aleatorio de 96 bits por mensaje. Falla (excepción) ante autenticación inválida, sin resultado parcial.
+- **`MessageLocator`**: identificador de mensaje. `tag = HMAC(tag_key, 0x01 || posición)[:8]`; la posición viaja enmascarada con el nonce (ver "Routing tag").
+- **`AeadCipher`**: AES-GCM sobre la message key derivada por paso. Nonce aleatorio de 96 bits por mensaje. Autentica también el tag y la cabecera (datos asociados). Ante autenticación inválida lanza `AEADBadTagException`, sin resultado parcial.
 
 ### Motor de mensajería (`core-messaging`)
 
 `MessageEngine` concentra identificar remitente, cifrar y descifrar; es Kotlin puro (sin DB ni UI): recibe `Contact` + `RatchetState` ya cargados y devuelve el resultado junto con el **estado siguiente**, que el caller persiste en la misma operación de DB.
 
-- `identify(text, contacts, stateOf)` → `IncomingMatch.NoMessage | UnknownSender | Matched(contact, message)`.
-- `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(contact, state, Sk1Message)` → `Decrypted(content, nextState)`.
+- `identify(text, contacts, stateOf)` → `NoMessage | UnsupportedVersion | UnknownSender | Own(contact) | AlreadyRead(contact) | OutOfSync(contact) | Readable(contact, message, position)`. Busca mensajes en cualquier parte del texto; si hay varios, prefiere el primero legible.
+- `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(Readable, state)` → `Decrypted(content, nextState)`.
 - Cada `ratchetMode` es una `RatchetStrategy` registrada (hoy solo `SymmetricRatchetStrategy`).
 - `MessageContent` (hoy solo `Text`) + `MessageContentCodec` (v1 = UTF-8 sin marco). Los tipos nuevos van dentro del plaintext cifrado, señalizados con una nueva `Sk1Header.version`.
 
-### 4.1 Sincronización del ratchet **[pendiente — diseño a definir en fase 1]**
+### 4.1 Sincronización del ratchet **[implementado]**
 
-Problema actual (verificado): el matching prueba solo el tag del paso actual de `chainKeyReceive`, por lo que:
+Identificar un mensaje es independiente de la cadena; solo descifrarlo la avanza (`SymmetricRatchetStrategy`).
 
-1. Un mensaje perdido o leído fuera de orden deja al contacto como "remitente no verificado" para siempre.
-2. `inspectClipboard` persiste el avance al descifrar; si la app o el panel se cierra sin Salir/Responder, el mismo mensaje sigue en el clipboard y al reabrir ya no matchea.
-3. `onEncryptAndSend` persiste el avance de `chainKeySend` aunque el texto insertado nunca se envíe, lo que deja al emisor adelantado.
-4. `Sk1Header.counter` se envía pero no se usa.
-
-Requisitos del diseño objetivo:
-
-- **Ventana de lookahead acotada (50 pasos)**: el receptor prueba los tags de los próximos 50 pasos de su chain, usando `counter` como pista, y avanza hasta el paso que matchea. Esto también resuelve el envío no confirmado: el receptor tolera que el emisor vaya hasta 50 pasos adelantado.
-- **Claves saltadas (máx. 100 por contacto)**: las message keys de los pasos intermedios se guardan en la DB cifrada, para descifrar mensajes que lleguen tarde. Se consumen al usarse; al superar el límite se descartan las más antiguas.
-- **Mensaje ya leído (últimos 50 tags)**: se registran los tags ya consumidos para mostrar "mensaje ya leído" en lugar de "remitente desconocido". No se guarda el texto descifrado.
-- Validación robusta de contactos, cadenas y cambios de estado: ningún fallo de sincronía debe presentarse como "contacto inexistente".
+- **Saltos de hasta 1.000 mensajes** (perdidos o cifrados sin enviar). Más allá, el panel lo muestra como "fuera de sincronía" con el nombre del contacto; se arregla repitiendo el intercambio de QR.
+- **Claves saltadas**: hasta 100 por contacto (`skipped_keys`), para mensajes que lleguen tarde. Se borran al usarse; al superar el límite se descartan las más antiguas.
+- **Mensaje ya leído**: posición anterior a la esperada y sin clave guardada. No se guarda el texto descifrado.
+- **Mensaje propio**: se reconoce con el tag de envío y se muestra a quién se escribió. No se puede releer: exigiría guardar sus claves.
+- El estado solo se persiste si el descifrado autentica. `SecureDataAccess.transaction` es una transacción real de DB: se guarda todo o nada.
 
 ### Routing tag (identificación de contacto)
 
-- **Con ratchet**: `tag = HMAC(chain_key_receive, "routing")[:8]`. Avanza por mensaje.
-- **Sin ratchet (backlog)**: `tag = HMAC(publicKey, "routing")[:8]` — estático.
+- **Con ratchet**: `tag = HMAC(tag_key, 0x01 || posición)[:8]`, con una `tag_key` por contacto y dirección, fija durante la sesión. Cambia en cada mensaje y permite reconocer cualquier posición, en cualquier orden, sin ventana de búsqueda.
+- **Posición oculta**: `counter = posición XOR HMAC(tag_key, 0x02 || nonce)[:8]`. Un observador no ve el orden ni la cantidad de mensajes.
+- **Límite aceptado**: quien extraiga la DB ya descifrada obtiene la `tag_key` y puede saber qué mensajes antiguos eran de cada contacto, aunque no leerlos.
+- **Sin ratchet (backlog)**: a definir.
 
 ### Fingerprint de contacto
 
-Distinto de `RoutingTag`. `Fingerprint.of(publicKey)` deriva SHA-256 de la public key del contacto, truncado a 16 bytes, hex — identificador estático para lookup/display.
+Distinto de `MessageLocator`. `Fingerprint.of(publicKey)` deriva SHA-256 de la public key del contacto, truncado a 16 bytes, hex — identificador estático para lookup/display.
 
 **Verificación de fingerprint [pendiente, fase 2]**: pantalla en el detalle del contacto que muestra un código corto derivado de ambas claves públicas, para compararlo con el contacto por otro canal (por ejemplo, una llamada). Si el QR se intercambió en persona, la verificación es implícita. Si el QR llegó por otro medio (sección 8), la comparación detecta una sustitución (MITM). El contacto queda marcado como "verificado".
 
@@ -112,10 +108,10 @@ Distinto de `RoutingTag`. `Fingerprint.of(publicKey)` deriva SHA-256 de la publi
 SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 ```
 
-- **`Sk1Header`**: binario fijo, 10 bytes (`version: Byte`, `ratchetMode: Byte`, `counter: Long` big-endian).
+- **`Sk1Header`**: binario fijo, 10 bytes (`version: Byte`, `ratchetMode: Byte`, `counter: Long` big-endian, enmascarado). Versión actual: 2. Otra versión se informa como tal, no como desconocido.
 - **`Sk1Message`**: `routingTag` + `header` + `payload` (`nonce` de 12 bytes + ciphertext AEAD). Segmentos en Base64 URL-safe sin padding.
 - `Sk1Message.parse(text)` retorna `null` ante texto no-SK1 o malformado — nunca lanza para input no reconocido.
-- **Protección contra contaminación de input**: un único `commitText(mensaje)` al insertar; al parsear se toma la primera línea no vacía del clipboard.
+- **Protección contra contaminación de input**: un único `commitText(mensaje)` al insertar; `Sk1Message.findAll` localiza los mensajes aunque el chat copie fecha, nombre o texto alrededor.
 
 ## 5. Modelo de seguridad: identidad, DB_KEY y niveles
 
@@ -193,7 +189,8 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 | Rotación, tema, idioma, tamaño de fuente, multiventana, plegable | **No** | `android:configChanges`: la actividad no se recrea y Compose se redibuja — [implementado] |
 | Prompt biométrico (`BiometricGateActivity`, actividad propia) | **No** | [implementado] |
 | Diálogo de permiso del sistema (cámara) | **No** | Solo pausa la actividad |
-| Selector de imágenes (QR desde galería), menú Compartir | **No**, si se vuelve antes del timer | `ExternalFlow.launch { }` marca la salida como esperada — [implementado] |
+| Selector de imágenes (QR desde galería) | **No**, durante 1 minuto desde que se abre; después **sí** | `ExternalFlow.launch { }`; vale igual si se muestra encima de la app o a pantalla completa — [implementado] |
+| Compartir un QR | **Sí**, al abrirse la app elegida | Salida normal, sin excepción: ningún paso posterior necesita que la app siga abierta — [implementado] |
 | Cortina de notificaciones | **No** | |
 | Main App o panel cripto pasan a segundo plano (Home / Recientes / Atrás) | **Sí, inmediato** | `installSecureScreen` (`onStop`) — [implementado]. No se usa `ProcessLifecycleOwner`: da falsos `ON_STOP` con `BiometricGateActivity` |
 | Timer de inactividad vencido | **Sí** | `AlarmManager` → `SessionTimeoutReceiver` |
@@ -251,9 +248,7 @@ El texto cifrado pendiente vive en memoria y no pasa por el clipboard del sistem
 ### 7.2 Estados del panel (post-autenticación)
 
 - **`Loading`**: mientras corre el batch de auth + lectura de clipboard + matcheo + descifrado.
-- **Estado A — Iniciar** (`Init(NO_MESSAGE)`): clipboard vacío o sin SK1 válido. Select de contacto, input de mensaje, botón "Cifrar y enviar".
-- **Estado A'' — Remitente no verificado** (`Init(UNKNOWN_SENDER)`): SK1 válido, pero el tag no matchea ningún contacto **ni ninguna ventana de sincronización** (4.1).
-- **Estado "Mensaje ya leído"** [pendiente]: el tag corresponde a un mensaje ya consumido (4.1).
+- **Estado A — Iniciar** (`Init(notice)`): select de contacto, input de mensaje y botón de cifrar. `notice` explica por qué no se abrió el mensaje copiado: propio (y para quién), ya leído, fuera de sincronía, de otra versión o de remitente desconocido.
 - **Estado B — Responder** (`Reply(contact, plaintext)`): muestra contacto, mensaje en solo lectura, botones "Responder" y "Salir". Ambos limpian el clipboard.
 
 ### 7.3 `CryptoPanelController` — batch orquestador
@@ -261,7 +256,7 @@ El texto cifrado pendiente vive en memoria y no pasa por el clipboard del sistem
 Orquestador fino: clipboard → `SecureDataAccess.transaction` → `MessageEngine`. Sin lógica criptográfica ni acceso directo a la DB.
 
 - `inspectClipboard`: lee clipboard, trae contactos + estados en una sola sesión de DB, matchea y, si hay match, descifra y persiste en la misma transacción.
-- `encrypt`: cifra, avanza y persiste `chainKeySend`/`counterSend`, y devuelve el texto, que queda en `PendingInsertion`. Con el diseño de 4.1, un envío no confirmado no debe desincronizar al receptor.
+- `encrypt`: cifra, avanza y persiste `chainKeySend`/`counterSend`, y devuelve el texto, que queda en `PendingInsertion`. Un envío no confirmado no desincroniza al receptor (4.1).
 - **Envío en High [implementado]**: usa la key que el panel conserva mientras está abierto (5.4).
 
 ### 7.4 Escritura dentro del panel
@@ -277,6 +272,15 @@ Los campos son nativos y se escriben con el propio teclado vaultBoard, garantiza
 Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codificado en el payload (`QrPayload.Init` vs `QrPayload.Response`). El escaneo pide el permiso `CAMERA` en runtime (`CameraPermissionGate`).
 
 `HandshakeCompletionController` es el único orquestador de la mitad del handshake que toca la DB.
+
+**QR v2 [implementado]**: `INIT` lleva un nonce aleatorio y `RESPONSE` lo repite junto con el suyo; ambos forman el salt de la sesión. Consecuencias:
+
+- El intercambio funciona entero a distancia: invitación y respuesta se muestran igual (`ShareableQr`: QR, Share y Download). Share bloquea la app. La invitación continúa con Scan QR (también más tarde, desde Contacts) y la respuesta termina con Done.
+- `ScanQrScreen` lee el código antes de autenticar (es público, y así no hay claves en memoria durante la galería), detecta si es invitación o respuesta y después pide el nombre, ya rellenado si el contacto existe.
+- Escanear de nuevo la misma invitación devuelve **la misma respuesta** (`AnsweredInvitation`, guardada con la sesión actual), por si el QR se perdió al bloquear. Una invitación anterior a la sesión actual crea una sesión nueva: nunca se recuperan claves viejas.
+- Repetir el intercambio con una invitación nueva nunca reutiliza claves, y el intercambio siempre necesita los dos pasos: uno escanea y el otro escanea la respuesta.
+- Escanear a un contacto que ya existe (misma clave pública) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
+- Se rechazan con su propio aviso: el QR propio, la respuesta a la invitación de otra persona y los códigos de otra versión.
 
 El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso aplica la verificación de fingerprint (sección 4). El handshake asíncrono con estado visible de "invitación en curso" queda en backlog.
 
@@ -301,8 +305,8 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 
 | Área | Mecanismo | Estado |
 | --- | --- | --- |
-| Capturas y grabación de pantalla | `FLAG_SECURE` en las ventanas de la Main App, la biometría, el panel y el IME | Panel cripto [implementado]; el resto [pendiente] |
-| Recientes | La miniatura nunca muestra la última pantalla, ni al minimizar ni al bloquear: en su lugar, fondo sólido con el icono de la app (o blur, si el sistema lo permite). Base técnica: `FLAG_SECURE` / `setRecentsScreenshotEnabled(false)` (API 33+) | [pendiente] — junto con el paso 6 de 18.1 |
+| Capturas y grabación de pantalla | `FLAG_SECURE` siempre en la Main App, la biometría y el panel (`installSecureScreen` / `blockCaptures`). En el teclado, por defecto solo en momentos sensibles: pantallas de vaultBoard, campos de contraseña y clipboard abierto (`CapturePolicy`); bloquearlo siempre impediría capturar cualquier app. Settings → Privacy permite activar el modo estricto (siempre) | [implementado] |
+| Recientes | La miniatura no muestra la última pantalla: `FLAG_SECURE` hace que Android la dibuje con el color de fondo del tema. El dibujo es del sistema y no admite icono ni blur propios | [implementado]; por comprobar en cada fabricante |
 | Accesibilidad de terceros | `setAccessibilityDataSensitive` (API 34+) en vistas sensibles; en API 31-33, detección de `AccessibilityService` habilitados + alerta | [pendiente] — el bloqueo total no es posible en Android |
 | Overlays / tapjacking | `filterTouchesWhenObscured` en controles sensibles | [pendiente] |
 | Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
@@ -371,7 +375,7 @@ vaultBoard/
 ├── build-logic/          # convention plugins: vaultboard.android.{application,library,compose}, .jvm.library
 ├── gradle/libs.versions.toml   # única fuente de versiones
 │
-├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, RoutingTag, Fingerprint, RatchetInit
+├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, RatchetInit
 ├── core-format/          (JVM)     Sk1Header, Sk1Message, QrPayload, Base64Codec
 ├── core-domain/          (JVM)     model/ · repository/ (contratos) · data/ (SecureTransaction, SecureStoreOpener)
 ├── core-messaging/       (JVM)     MessageEngine, ratchet/, content/
@@ -447,13 +451,13 @@ Cada fase se detalla y se acuerda antes de escribir código.
 
 1. **Toolchain y SDK** (commit aislado) — **[hecho; validado en Android 12, falta Android 16/17]**: Gradle 9.9, AGP 9.5 y Kotlin 2.5 (plugin de compilador de Compose), `minSdk 31`, `targetSdk`/`compileSdk` a la última estable, edge-to-edge, eliminar `WRITE_EXTERNAL_STORAGE`.
 2. **Estabilidad** — **[hecho]**: KDF y apertura de DB fuera del hilo principal, captura de excepciones en todas las corrutinas, StrictMode en debug, SQLCipher con key raw (reinstalación limpia).
-3. **Sesión** — **[hecho]**: regla de ciclo de vida compartida por la Main App y el panel (5.8), entrada que respeta la sesión activa e invalidación al ir a segundo plano, con excepción para flujos externos.
+3. **Sesión** — **[hecho]**: regla de ciclo de vida compartida por la Main App y el panel (5.8), entrada que respeta la sesión activa e invalidación al ir a segundo plano, con una excepción de 1 minuto para la galería.
 4. **Auth** — **[hecho]**: KDF de LOW precalculado, biometría directa en LOW y loading en Medium/High (5.1, 5.6).
 5. **Teclado obligatorio** — **[hecho; sustituye al teclado interno]** (6.2).
-6. **`FLAG_SECURE`** en `MainActivity`, `BiometricGateActivity` y la ventana del IME (el panel ya lo tiene), y miniatura de Recientes sin contenido (sección 10).
-7. **Ratchet**: ventana de 50, claves saltadas (100), tags consumidos (50), estado "mensaje ya leído" en el panel.
+6. **`FLAG_SECURE`** — **[hecho]**: Main App, biometría, panel y teclado (con modo estricto opcional), y miniatura de Recientes sin contenido (sección 10).
+7. **Ratchet** — **[hecho]**: identificadores independientes de la cadena, saltos de hasta 1.000, claves saltadas (100), avisos de propio / ya leído / fuera de sincronía, QR v2 (4.1, 8).
 8. **High en el panel** — **[hecho]**: key viva mientras el panel está abierto; envío funcional en High.
-9. **Room**: congelar el esquema v1 como base pública y preparar `MigrationTestHelper`.
+9. **Room**: congelar el esquema como base pública y preparar `MigrationTestHelper`. El esquema actual es v3: la migración 1→2 conserva identidad y ajustes y elimina los contactos; la 2→3 conserva todo.
 
 Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, envío no confirmado), StrictMode sin violaciones y pruebas en dispositivo en los 3 niveles (rotación, segundo plano, galería, pantalla apagada, cambio de host, envío en High).
 

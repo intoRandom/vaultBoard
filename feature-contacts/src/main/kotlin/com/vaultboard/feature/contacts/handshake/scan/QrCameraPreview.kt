@@ -84,7 +84,7 @@ fun QrCameraPreview(
                                     imageProxy = imageProxy,
                                     alreadyEmitted = hasEmittedResult,
                                     scope = coroutineScope,
-                                    onSuccess = { result ->
+                                    onResult = { result ->
                                         hasEmittedResult = true
                                         onResult(result)
                                     }
@@ -122,7 +122,7 @@ private fun handleFrame(
     imageProxy: ImageProxy,
     alreadyEmitted: Boolean,
     scope: CoroutineScope,
-    onSuccess: (QrScanResult.Success) -> Unit
+    onResult: (QrScanResult) -> Unit
 ) {
     if (alreadyEmitted) {
         imageProxy.close()
@@ -141,7 +141,8 @@ private fun handleFrame(
         // Sin close() CameraX deja de entregar frames.
         try {
             val result = QrCodeReader.decodeFromImageProxyBytes(inputImage)
-            if (result is QrScanResult.Success) onSuccess(result)
+            val conclusive = result is QrScanResult.Success || (result is QrScanResult.Failure && result.conclusive)
+            if (conclusive) onResult(result)
         } finally {
             imageProxy.close()
         }

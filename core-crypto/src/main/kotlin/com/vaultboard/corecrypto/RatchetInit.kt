@@ -3,40 +3,52 @@
 package com.vaultboard.corecrypto
 
 /**
- * Derives the two initial, independent chain keys (send/receive) for a
- * contact session from a raw ECDH shared secret (CP3 output).
+ * Deriva las claves iniciales de una sesión con un contacto a partir del secreto ECDH: una cadena y
+ * una tagKey ([MessageLocator]) por dirección.
  *
- * Direction is fixed deterministically by lexicographic comparison of the
- * two public keys involved, so both sides derive matching cross chains
- * without needing to coordinate who "started" the conversation.
+ * El secreto ECDH es siempre el mismo entre dos identidades; [deriveSession] lo combina con un salt
+ * aleatorio por intercambio de QR, así que volver a agregar a un contacto nunca repite claves.
+ *
+ * La dirección se fija comparando las dos claves públicas: ambas partes obtienen las mismas claves
+ * cruzadas sin acordar quién empezó.
  */
 object RatchetInit {
 
-    private const val CHAIN_KEY_SIZE_BYTES = 32
-    private val HKDF_SALT = "intoRandom".toByteArray(Charsets.UTF_8)
+    private const val KEY_SIZE_BYTES = 32
+    private const val CONTEXT = "vaultboard-session-v2"
 
-    data class Chains(
+    class SessionKeys(
         val sendChainKey: ByteArray,
-        val receiveChainKey: ByteArray
+        val receiveChainKey: ByteArray,
+        val sendTagKey: ByteArray,
+        val receiveTagKey: ByteArray
     )
 
-    fun deriveInitialChains(
+    fun deriveSession(
         sharedSecret: ByteArray,
         localPublicKey: ByteArray,
-        remotePublicKey: ByteArray
-    ): Chains {
+        remotePublicKey: ByteArray,
+        sessionSalt: ByteArray
+    ): SessionKeys {
         val localIsFirst = compareBytes(localPublicKey, remotePublicKey) < 0
+        val first = if (localIsFirst) localPublicKey else remotePublicKey
+        val second = if (localIsFirst) remotePublicKey else localPublicKey
+        val send = if (localIsFirst) "A-to-B" else "B-to-A"
+        val receive = if (localIsFirst) "B-to-A" else "A-to-B"
 
-        val infoAToB = "chain-A-to-B".toByteArray(Charsets.UTF_8)
-        val infoBToA = "chain-B-to-A".toByteArray(Charsets.UTF_8)
+        fun derive(purpose: String, direction: String): ByteArray = Hkdf.derive(
+            inputKeyMaterial = sharedSecret,
+            salt = sessionSalt,
+            info = "$CONTEXT:$purpose:$direction:".toByteArray(Charsets.UTF_8) + first + second,
+            outputLengthBytes = KEY_SIZE_BYTES
+        )
 
-        val sendInfo = if (localIsFirst) infoAToB else infoBToA
-        val receiveInfo = if (localIsFirst) infoBToA else infoAToB
-
-        val sendChainKey = Hkdf.derive(sharedSecret, HKDF_SALT, sendInfo, CHAIN_KEY_SIZE_BYTES)
-        val receiveChainKey = Hkdf.derive(sharedSecret, HKDF_SALT, receiveInfo, CHAIN_KEY_SIZE_BYTES)
-
-        return Chains(sendChainKey, receiveChainKey)
+        return SessionKeys(
+            sendChainKey = derive("chain", send),
+            receiveChainKey = derive("chain", receive),
+            sendTagKey = derive("tag", send),
+            receiveTagKey = derive("tag", receive)
+        )
     }
 
     private fun compareBytes(a: ByteArray, b: ByteArray): Int {

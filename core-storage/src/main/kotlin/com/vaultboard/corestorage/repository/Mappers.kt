@@ -2,15 +2,18 @@
 
 package com.vaultboard.corestorage.repository
 
+import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
+import com.vaultboard.coredomain.model.SkippedKey
 import com.vaultboard.coredomain.model.StoredIdentity
 import com.vaultboard.corestorage.dao.ContactSummaryRow
 import com.vaultboard.corestorage.entities.ContactEntity
 import com.vaultboard.corestorage.entities.IdentityEntity
 import com.vaultboard.corestorage.entities.RatchetStateEntity
+import com.vaultboard.corestorage.entities.SkippedKeyEntity
 
 private fun ratchetModeOf(code: Int): RatchetMode =
     RatchetMode.fromCode(code) ?: error("ratchetMode desconocido en DB: $code")
@@ -24,11 +27,18 @@ internal fun Contact.toEntity() =
 internal fun ContactSummaryRow.toDomain() =
     ContactSummary(id = id, name = name, ratchetMode = ratchetModeOf(ratchetMode))
 
-internal fun RatchetStateEntity.toDomain() =
-    RatchetState(contactId, chainKeySend, chainKeyReceive, counterSend, counterReceive)
+internal fun RatchetStateEntity.toDomain(skippedKeys: List<SkippedKeyEntity>) =
+    RatchetState(
+        contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
+        skippedKeys.map { SkippedKey(it.position, it.messageKey) },
+        answered = answeredInitNonce?.let { init -> answeredResponseNonce?.let { AnsweredInvitation(init, it) } }
+    )
 
 internal fun RatchetState.toEntity() =
-    RatchetStateEntity(contactId, chainKeySend, chainKeyReceive, counterSend, counterReceive)
+    RatchetStateEntity(
+        contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
+        answered?.initNonce, answered?.responseNonce
+    )
 
 internal fun IdentityEntity.toDomain() =
     StoredIdentity(publicKey, innerCiphertext, innerIv, envelopeCiphertext, envelopeIv, envelopeSalt)

@@ -10,6 +10,7 @@ import com.vaultboard.coredomain.data.SecureStoreOpener
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
+import com.vaultboard.coresession.privacy.PrivacySettings
 import com.vaultboard.coresession.vault.SessionGuard
 import com.vaultboard.coresession.vault.SessionVault
 
@@ -26,6 +27,7 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener) {
     val sessionVault = SessionVault(sessionGuard)
     val secureDataAccess = SecureDataAccess(sessionVault, storeOpener)
     val mainDataController = MainDataController(secureDataAccess)
+    val privacySettings = PrivacySettings(appContext)
 
     fun newEntryController() = EntryController(appContext, sessionVault, secureDataAccess)
 

@@ -3,106 +3,87 @@
 package com.vaultboard.coreformat
 
 /**
- * Minimal binary payload exchanged via QR during contact setup (CP3).
+ * Contenido binario del QR al agregar un contacto (definitions.md §8). Independiente de SK1.
  *
- * Not part of the SK1 message format (that's CP5) — this is scoped strictly
- * to the identity/condition handshake done at contact-add time.
+ * Formato (tamaños fijos, sin delimitadores):
+ *   [0]       type           (0 = INIT, 1 = RESPONSE)
+ *   [1]       version
+ *   [2..33]   publicKey      (32 bytes, X25519)
+ *   INIT:     ratchetMode (1) + initNonce (16)
+ *   RESPONSE: recipient (8) + initNonce (16) + responseNonce (16)
  *
- * Wire layout (all fixed-size, no delimiters needed):
- *   [0]      type          (0 = INIT, 1 = RESPONSE)
- *   [1]      version       (protocol/metadata version)
- *   [2..33]  publicKey     (32 bytes, X25519)
- *   [34]     ratchetMode   (only present when type == INIT; reserved, unused logic yet)
+ * Los dos nonces forman el salt de la sesión. RESPONSE repite el de INIT para que quien invitó no
+ * tenga que guardar nada mientras espera la respuesta.
  */
-
-enum class QrType(val code: Byte) {
-    INIT(0),
-    RESPONSE(1);
-
-    companion object {
-        fun fromCode(code: Byte): QrType =
-            entries.find { it.code == code }
-                ?: throw QrDecodeException("Unknown QR type code: $code")
-    }
-}
-
-enum class QrIncompatibilityReason {
-    LOCAL_VERSION_TOO_OLD,   // local device must update
-    REMOTE_VERSION_TOO_OLD,  // other device must update
-    WRONG_TYPE                // e.g. initiator scanned another INIT instead of a RESPONSE
-}
-
-class QrDecodeException(message: String) : Exception(message)
-
 sealed class QrPayload {
-    abstract val version: Byte
     abstract val publicKey: ByteArray
 
-    data class Init(
-        override val version: Byte,
+    class Init(
         override val publicKey: ByteArray,
-        val ratchetMode: Byte // reserved, no behavior yet (future feature)
+        val nonce: ByteArray,
+        val ratchetMode: Byte = 0 // reservado
     ) : QrPayload()
 
-    data class Response(
-        override val version: Byte,
-        override val publicKey: ByteArray
-    ) : QrPayload()
+    class Response(
+        override val publicKey: ByteArray,
+        /** Referencia corta a la identidad de quien invitó (Fingerprint.shortBytes). */
+        val recipient: ByteArray,
+        val initNonce: ByteArray,
+        val responseNonce: ByteArray
+    ) : QrPayload() {
+        val sessionSalt: ByteArray
+            get() = initNonce + responseNonce
+    }
 
     companion object {
-        const val CURRENT_VERSION: Byte = 1
+        const val CURRENT_VERSION: Byte = 2
+        const val NONCE_SIZE = 16
+        const val RECIPIENT_SIZE = 8
         private const val PUBLIC_KEY_SIZE = 32
+        private const val TYPE_INIT: Byte = 0
+        private const val TYPE_RESPONSE: Byte = 1
+        private const val COMMON_SIZE = 2 + PUBLIC_KEY_SIZE
+        private const val INIT_SIZE = COMMON_SIZE + 1 + NONCE_SIZE
+        private const val RESPONSE_SIZE = COMMON_SIZE + RECIPIENT_SIZE + NONCE_SIZE * 2
 
-        fun encode(payload: QrPayload): ByteArray {
-            return when (payload) {
-                is Init -> byteArrayOf(QrType.INIT.code, payload.version) +
-                    payload.publicKey +
-                    byteArrayOf(payload.ratchetMode)
+        fun encode(payload: QrPayload): ByteArray = when (payload) {
+            is Init -> byteArrayOf(TYPE_INIT, CURRENT_VERSION) + payload.publicKey +
+                payload.ratchetMode + payload.nonce
 
-                is Response -> byteArrayOf(QrType.RESPONSE.code, payload.version) +
-                    payload.publicKey
-            }
+            is Response -> byteArrayOf(TYPE_RESPONSE, CURRENT_VERSION) + payload.publicKey +
+                payload.recipient + payload.initNonce + payload.responseNonce
         }
 
+        /** Lanza [QrVersionException] si el código es de otra versión y [QrDecodeException] si no es válido. */
         fun decode(bytes: ByteArray): QrPayload {
-            if (bytes.size < 2 + PUBLIC_KEY_SIZE) {
-                throw QrDecodeException("Payload too short: ${bytes.size} bytes")
+            if (bytes.size < COMMON_SIZE || (bytes[0] != TYPE_INIT && bytes[0] != TYPE_RESPONSE)) {
+                throw QrDecodeException("No es un QR de vaultBoard")
             }
+            if (bytes[1] != CURRENT_VERSION) throw QrVersionException("Versión de QR ${bytes[1]}")
 
-            val type = QrType.fromCode(bytes[0])
-            val version = bytes[1]
-            val publicKey = bytes.copyOfRange(2, 2 + PUBLIC_KEY_SIZE)
+            val expectedSize = if (bytes[0] == TYPE_INIT) INIT_SIZE else RESPONSE_SIZE
+            if (bytes.size != expectedSize) throw QrDecodeException("Tamaño de QR inválido: ${bytes.size}")
 
-            return when (type) {
-                QrType.INIT -> {
-                    if (bytes.size != 2 + PUBLIC_KEY_SIZE + 1) {
-                        throw QrDecodeException("Invalid INIT payload size: ${bytes.size}")
-                    }
-                    val ratchetMode = bytes[2 + PUBLIC_KEY_SIZE]
-                    Init(version, publicKey, ratchetMode)
-                }
-                QrType.RESPONSE -> {
-                    if (bytes.size != 2 + PUBLIC_KEY_SIZE) {
-                        throw QrDecodeException("Invalid RESPONSE payload size: ${bytes.size}")
-                    }
-                    Response(version, publicKey)
-                }
-            }
-        }
+            var offset = 2
+            fun take(size: Int) = bytes.copyOfRange(offset, offset + size).also { offset += size }
 
-        /**
-         * Validates a scanned RESPONSE against the INIT that originated it.
-         * Returns null if compatible, or a reason if not.
-         */
-        fun checkResponseCompatibility(
-            init: Init,
-            response: Response
-        ): QrIncompatibilityReason? {
-            return when {
-                response.version < init.version -> QrIncompatibilityReason.REMOTE_VERSION_TOO_OLD
-                response.version > init.version -> QrIncompatibilityReason.LOCAL_VERSION_TOO_OLD
-                else -> null
+            val publicKey = take(PUBLIC_KEY_SIZE)
+            return if (bytes[0] == TYPE_INIT) {
+                val ratchetMode = take(1)[0]
+                Init(publicKey, nonce = take(NONCE_SIZE), ratchetMode = ratchetMode)
+            } else {
+                Response(
+                    publicKey,
+                    recipient = take(RECIPIENT_SIZE),
+                    initNonce = take(NONCE_SIZE),
+                    responseNonce = take(NONCE_SIZE)
+                )
             }
         }
     }
 }
+
+open class QrDecodeException(message: String) : Exception(message)
+
+/** Código de vaultBoard hecho con una versión incompatible: alguno de los dos debe actualizar. */
+class QrVersionException(message: String) : QrDecodeException(message)
