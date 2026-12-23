@@ -203,6 +203,13 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 
 **Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles llama a `installSecureScreen(onBackground)` y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
 
+### 5.9 Esquema de la DB y migraciones **[implementado]**
+
+- El esquema **v3 es la base pública**. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
+- `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
+- Excepción anterior a la publicación: 1→2 elimina los contactos.
+
 ## 6. Teclado (IME)
 
 ### 6.1 Base: FlorisBoard **[pendiente — fase 3]**
@@ -457,7 +464,7 @@ Cada fase se detalla y se acuerda antes de escribir código.
 6. **`FLAG_SECURE`** — **[hecho]**: Main App, biometría, panel y teclado (con modo estricto opcional), y miniatura de Recientes sin contenido (sección 10).
 7. **Ratchet** — **[hecho]**: identificadores independientes de la cadena, saltos de hasta 1.000, claves saltadas (100), avisos de propio / ya leído / fuera de sincronía, QR v2 (4.1, 8).
 8. **High en el panel** — **[hecho]**: key viva mientras el panel está abierto; envío funcional en High.
-9. **Room**: congelar el esquema como base pública y preparar `MigrationTestHelper`. El esquema actual es v3: la migración 1→2 conserva identidad y ajustes y elimina los contactos; la 2→3 conserva todo.
+9. **Room** — **[hecho]**: esquema v3 congelado como base pública y migraciones probadas con `MigrationTestHelper` (5.9).
 
 Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, envío no confirmado), StrictMode sin violaciones y pruebas en dispositivo en los 3 niveles (rotación, segundo plano, galería, pantalla apagada, cambio de host, envío en High).
 

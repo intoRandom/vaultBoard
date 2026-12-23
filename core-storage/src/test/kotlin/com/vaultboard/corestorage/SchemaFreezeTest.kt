@@ -1,0 +1,37 @@
+// core-storage/src/test/kotlin/com/vaultboard/corestorage/SchemaFreezeTest.kt
+
+package com.vaultboard.corestorage
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Un esquema publicado no cambia: los usuarios ya tienen esa DB. Si este test falla al modificar una
+ * entidad, no hay que actualizar el hash, sino subir la versión y escribir su migración.
+ */
+class SchemaFreezeTest {
+
+    private val frozen = mapOf(
+        1 to "e1ef590782b3ef1a5c06459f8056fa75",
+        2 to "6e71b4c229ca8a976a1fa0066d7fe514",
+        3 to "c2d3da07de7f7dd0370cf4ea613438d2"
+    )
+
+    @Test
+    fun publishedSchemas_neverChange() {
+        val directory = File("schemas/${SecureDatabase::class.java.name}")
+        val hash = Regex("\"identityHash\": \"([0-9a-f]+)\"")
+        val current = directory.listFiles().orEmpty().associate { file ->
+            file.nameWithoutExtension.toInt() to hash.find(file.readText())!!.groupValues[1]
+        }
+        assertEquals(frozen.toSortedMap(), current.toSortedMap())
+    }
+
+    @Test
+    fun everyVersion_hasItsMigration() {
+        assertEquals(frozen.keys.max(), SecureDatabase.VERSION)
+        val steps = ALL_MIGRATIONS.map { it.startVersion to it.endVersion }
+        assertEquals((1 until SecureDatabase.VERSION).map { it to it + 1 }, steps)
+    }
+}

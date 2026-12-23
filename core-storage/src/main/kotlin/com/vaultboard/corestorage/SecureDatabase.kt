@@ -25,7 +25,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
                         SkippedKeyEntity::class,
                         IdentityEntity::class,
                         AppSettingsEntity::class],
-        version = 3,
+        version = SecureDatabase.VERSION,
         exportSchema = true
 )
 internal abstract class SecureDatabase : RoomDatabase() {
@@ -36,7 +36,8 @@ internal abstract class SecureDatabase : RoomDatabase() {
     abstract fun appSettingsDao(): AppSettingsDao
 
     companion object {
-        private const val DB_NAME = "vaultboard.db"
+        const val VERSION = 3
+        const val DB_NAME = "vaultboard.db"
 
         /** [rawKey] viene de [SqlCipherRawKey]; debe seguir intacta hasta cerrar la DB. */
         fun open(context: Context, rawKey: ByteArray): SecureDatabase {
@@ -45,7 +46,7 @@ internal abstract class SecureDatabase : RoomDatabase() {
 
             return Room.databaseBuilder(context, SecureDatabase::class.java, DB_NAME)
                     .openHelperFactory(factory)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
         }
     }

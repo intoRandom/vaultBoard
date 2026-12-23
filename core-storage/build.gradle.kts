@@ -7,6 +7,9 @@ plugins {
 
 android {
     namespace = "com.vaultboard.corestorage"
+
+    // MigrationTestHelper recrea cada versión anterior a partir de su esquema.
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
 
 dependencies {
@@ -26,13 +29,14 @@ dependencies {
 
     testImplementation(libs.junit4)
     androidTestImplementation(libs.junit4)
+    androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
 }
 
-// Esquemas Room versionados en git: base para escribir migraciones reales cuando se agreguen
-// tablas nuevas (vault, archivos) en vez de exigir reinstalación limpia.
+// Esquemas Room versionados en git (definitions.md §5.9): un esquema publicado no se modifica;
+// cualquier cambio de tablas sube la versión y agrega su migración.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
