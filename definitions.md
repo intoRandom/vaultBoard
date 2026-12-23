@@ -3,7 +3,8 @@
 > **Etapa: Public (pre-release).** El proyecto deja de ser una PoC. Este documento describe el
 > diseño objetivo de la etapa pública y marca explícitamente el estado de cada parte:
 > **[implementado]**, **[pendiente]** (decidido, sin código) o **[a definir]** (requiere diseño
-> y consenso antes de implementarse). La hoja de ruta está en la sección 16.
+> y consenso antes de implementarse). La hoja de ruta está en la sección 18 y
+> cómo retomar el desarrollo, en la 19.
 
 ## 1. Resumen
 
@@ -13,7 +14,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 
 **Reglas de diseño fundamentales**:
 
-- **Frontends excluyentes**: los dos frontends — Main App (Activity) e IME (Service, teclado + panel cripto) — nunca comparten una sesión. Cada uno se registra como "host" ante `SessionVault`; cualquier cambio de host invalida la sesión del lado contrario (matriz completa en 4.7).
+- **Frontends excluyentes**: los dos frontends — Main App (Activity) e IME (Service, teclado + panel cripto) — nunca comparten una sesión. Cada uno se registra como "host" ante `SessionVault`; cualquier cambio de host invalida la sesión del lado contrario (matriz completa en 5.8).
 - **Cero Internet**: sin permisos de red, sin telemetría, sin crash reporting remoto. Toda verificación (incluido el IDS) es local.
 - **Distribución**: repositorio open source, fuera de Google Play, pero cumpliendo sus políticas (permisos mínimos y justificados, sin `QUERY_ALL_PACKAGES`, política de privacidad), de modo que pueda publicarse en la store sin cambios mayores.
 
@@ -22,7 +23,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 - **Licencia**: Apache-2.0 (`LICENSE` + `NOTICE`). Exige conservar el crédito en forks y redistribuciones. **[pendiente]**
 - **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es FlorisBoard (Apache-2.0); su aviso de copyright se conserva en `NOTICE`.
 - **Reportes de errores**: plantillas de issues en GitHub (pasos, versión, dispositivo, nivel de seguridad). No hay reportes automáticos. **[pendiente]**
-- **SDK**: `minSdk = 31` (Android 12). `targetSdk`/`compileSdk` en la última versión estable, siempre que no rompa el funcionamiento en Android 12 (hoy `targetSdk 37`, `compileSdk 37.2`; edge-to-edge en Main App e IME). **[implementado]**, validado en Android 12; falta validar en Android 16/17 antes de publicar.
+- **SDK**: `minSdk = 31` (Android 12). `targetSdk`/`compileSdk` en la última versión estable, siempre que no rompa el funcionamiento en Android 12 (hoy `targetSdk 37`, `compileSdk 37.2`; edge-to-edge en Main App e IME). **[implementado]**, validado en Android 12 y 13; falta validar en Android 16/17 antes de publicar.
 
 ## 3. Features
 
@@ -33,14 +34,14 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Identidad criptográfica X25519, doble capa (Keystore + passphrase) | [implementado] |
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
-| Verificación de fingerprint con el contacto | [pendiente] |
+| Verificación de fingerprint con el contacto | [pendiente] — fase 2 |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
 | Clipboard propio con historial (memoria + 4 entradas); listener solo con teclado visible | [implementado]; se elimina en la fase 3 (6.1) |
 | Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS y pánico pendientes |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
 | Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
 | Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
-| Sistema de componentes UI con descripciones de contenido | parcial — base existente (sección 13) |
+| Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | [pendiente] — hoy botón deshabilitado |
 | IDS local: detección, bloqueo y desbloqueo reforzado | [pendiente] |
 | Protección post-cuántica (híbrida) | [a definir] |
@@ -214,7 +215,7 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 
 ### 6.1 Base: FlorisBoard **[pendiente — fase 3]**
 
-El teclado de uso diario se basa en un fork de **FlorisBoard** (Apache-2.0, Kotlin/Compose, el mismo stack del proyecto), para cubrir el uso común (acentos, símbolos, mayúsculas, emojis, predicción) y que la app pueda adoptarse como teclado principal. Sobre esa base se integran solo nuestras funciones: el panel cripto y el clipboard propio.
+El teclado de uso diario se basa en un fork de **FlorisBoard** (Apache-2.0, Kotlin/Compose, el mismo stack del proyecto), para cubrir el uso común (acentos, símbolos, mayúsculas, emojis, predicción) y que la app pueda adoptarse como teclado principal. Sobre esa base solo se agrega el acceso al panel cripto.
 
 - La estructura y el layout del fork no se tocan: se le agrega un botón en la cinta superior y el contrato de 7.1. Así se puede actualizar o cambiar de teclado con poco esfuerzo.
 - El clipboard propio se elimina y se usa el del fork, tras revisar que su historial no guarde datos sensibles en disco.
@@ -289,7 +290,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 - Escanear a un contacto que ya existe (misma clave pública) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
 - Se rechazan con su propio aviso: el QR propio, la respuesta a la invitación de otra persona y los códigos de otra versión.
 
-El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso aplica la verificación de fingerprint (sección 4). El handshake asíncrono con estado visible de "invitación en curso" queda en backlog.
+El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso aplica la verificación de fingerprint (sección 4). El intercambio ya funciona de forma asíncrona; solo queda en backlog mostrar las invitaciones en curso.
 
 Con la protección post-cuántica (sección 9) el payload del QR crece notablemente; el diseño del QR debe contemplarlo.
 
@@ -363,7 +364,7 @@ Opción en Settings, gateada por `SecurityAuthBlock(CRITICAL_ACTION)`. Borra tod
 
 Transporte acordado: **archivo adjunto `.vbx`**. La Main App cifra el archivo y lo comparte vía el menú Compartir del sistema; el usuario lo adjunta en la app de mensajería. El receptor lo abre con vaultBoard (intent filter para `.vbx`) y lo descifra o lo guarda en el vault. No viaja por el IME ni por el clipboard.
 
-A definir: formato del contenedor (encabezado, routing, chunking/AEAD por bloques para archivos grandes), tipos y tamaños máximos (límites de adjuntos de las apps de mensajería), consumo del ratchet por archivo, compresión previa y el riesgo de invalidación de sesión con el menú Compartir/SAF (5.8).
+A definir: formato del contenedor (encabezado, routing, chunking/AEAD por bloques para archivos grandes), tipos y tamaños máximos (límites de adjuntos de las apps de mensajería), consumo del ratchet por archivo, compresión previa y la sesión al salir de la app: Compartir bloquea, y elegir un archivo tiene hoy 1 minuto (`ExternalFlow`, 5.8).
 
 ## 15. Vault **[a definir — fase 6]**
 
@@ -425,14 +426,14 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
-| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration` | [pendiente] — obligatorio para la versión pública |
-| Sesión | `SessionVault` único + matriz de invalidación (5.8) | parcial |
-| Mensajería | X25519 + ratchet simétrico + AES-GCM | [implementado]; sincronización robusta [pendiente] (4.1) |
+| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquema v3 congelado | [implementado] (5.9) |
+| Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado]; IDS y pánico pendientes |
+| Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
-| Privacidad de pantalla/accesibilidad | Sección 10 | [pendiente] |
+| Privacidad de pantalla/accesibilidad | Sección 10 | Capturas y Recientes [implementado]; accesibilidad y overlays [pendiente] |
 | Root / instrumentación | IDS con bloqueo y desbloqueo reforzado (11) | [pendiente] |
 | Modo pánico | Borrado total (12) | [pendiente] |
 | Red | Sin permisos de red | [implementado] |
@@ -445,14 +446,14 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Fase | Contenido |
 | --- | --- |
 | **0** | Alinear este documento con la etapa pública. **[hecho]** |
-| **1. Estabilidad y auth** | Ver 18.1 |
-| **2. UI y UX** | Sistema de componentes con descripciones · verificación de fingerprint · modo pánico · plantillas de issues · LICENSE/NOTICE |
-| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto (7.1) + clipboard del fork + predicción apagada en el panel |
-| **4. Privacidad / IDS** | Sección 10 completa + IDS (sección 11) |
-| **5. Post-cuántico** | Diseño y consenso (sección 9), luego implementación |
-| **6. Archivos + vault** | Diseño y consenso (secciones 14 y 15), luego implementación |
+| **1. Estabilidad y auth** | Código completo; quedan validaciones en dispositivo (18.1) |
+| **2. UI y UX** | Verificación de fingerprint · modo pánico · plantillas de issues · LICENSE/NOTICE (18.2). **Es la siguiente** |
+| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto + clipboard del fork + predicción apagada en el panel (18.3) |
+| **4. Privacidad / IDS** | Lo pendiente de la sección 10 + IDS (18.4) |
+| **5. Post-cuántico** | Diseño y consenso, luego implementación (18.5) |
+| **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
 
-Cada fase se detalla y se acuerda antes de escribir código.
+Cada fase se detalla y se acuerda antes de escribir código. En las secciones siguientes, **Acordado** es decisión tomada, **Por definir** se resuelve con el responsable del proyecto al empezar la fase, y **Propuesta** es solo una sugerencia sin aprobar.
 
 ### 18.1 Fase 1 — orden de implementación (acordado)
 
@@ -468,11 +469,110 @@ Cada fase se detalla y se acuerda antes de escribir código.
 
 Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, envío no confirmado), StrictMode sin violaciones y pruebas en dispositivo en los 3 niveles (rotación, segundo plano, galería, pantalla apagada, cambio de host, envío en High).
 
+**Falta para cerrar la fase 1** (validación, no código):
+
+- Android 16/17: arranque, edge-to-edge, apertura del panel desde el teclado y biometría. Solo se ha probado en Android 12 y 13 (Xiaomi/MIUI).
+- Repaso de los tres niveles con la versión actual, en especial High: compartir, galería, escanear y enviar.
+- Miniatura de Recientes en otros fabricantes.
+
+### 18.2 Fase 2 — UI y UX (siguiente)
+
+**Objetivo**: que un contacto agregado a distancia sea verificable y que el proyecto pueda abrirse al público.
+
+1. **Verificación de fingerprint** (sección 4). Conviene empezar aquí: hoy un intercambio por chat no detecta a quien sustituya el QR.
+   - *Acordado*: código corto derivado de ambas claves públicas, comparado por otro canal; el contacto queda "verificado".
+   - *Por definir*: formato y longitud del código (dígitos, palabras o emojis; también QR en persona), dónde se avisa de que un contacto no está verificado (lista, panel o ambos) y si un intercambio en persona cuenta como verificado, porque la app no distingue cámara presencial de una pantalla remota.
+   - *Contexto técnico*: hoy no existe pantalla de detalle de contacto (`ContactsScreen` solo lista y elimina). Guardar el estado exige una columna en `contacts` y la migración 3→4 (5.9). Renovar la sesión conserva la clave pública, así que no debería perder la verificación.
+2. **Modo pánico** (sección 12).
+   - *Acordado*: opción en Settings, tras `CRITICAL_ACTION`; borra todo y vuelve al wizard.
+   - *Por definir*: texto y paso de confirmación.
+   - *Contexto técnico*: `core-panic` es un módulo JVM vacío. Debe cubrir también `cacheDir/shared_qr`, el DataStore "privacy", `PendingInsertion` y el clipboard, y funcionar si una parte del borrado falla. Las imágenes de QR guardadas en Descargas quedan fuera del alcance de la app.
+3. **Publicación**.
+   - *Acordado*: Apache-2.0 con `LICENSE` y `NOTICE`; plantillas de issues (pasos, versión, dispositivo, nivel) y ningún reporte automático.
+   - *Pendiente*: README, política de privacidad y los requisitos de 18.7.
+
+**Terminada cuando**: dos teléfonos se verifican por otro canal, el modo pánico deja la app como recién instalada y 18.7 está resuelto.
+
+### 18.3 Fase 3 — Teclado
+
+**Objetivo**: que vaultBoard sirva como teclado de uso diario; sin eso no se adoptará.
+
+- *Acordado*: fork de FlorisBoard sin tocar su estructura ni su layout; un solo botón en la cinta superior y el contrato de 7.1; se eliminan nuestro teclado y nuestro clipboard; predicción activa salvo en el panel cripto.
+- *Por definir*: forma de integrarlo (módulo dentro del proyecto o repositorio aparte) y cómo recibir sus actualizaciones; versión de partida; qué funciones del fork se desactivan.
+- *Revisar antes de integrar*: permisos (debe seguir sin red), historial del clipboard y diccionario personal en disco, compatibilidad con `minSdk 31` y nuestro toolchain, y avisos de terceros para `NOTICE`.
+- *Contexto técnico*: lo que hay que conservar de `feature-ime` es `SecureInputMethodService` (host y timers), `CapturePolicy`, el botón del panel y "Paste encrypted message". `KeyboardGate` compara por paquete, así que el fork debe vivir en el mismo `applicationId`.
+
+**Terminada cuando**: escribe a diario con acentos, símbolos y emojis, y el flujo del panel funciona igual que hoy.
+
+### 18.4 Fase 4 — Privacidad e IDS
+
+**Objetivo**: detectar lo que compromete la ejecución, avisar y dificultar el acceso.
+
+- *Acordado*: la reacción completa de la sección 11 (bloqueo, alerta con reporte, palabra aleatoria en cada desbloqueo mientras dure el riesgo, y opción de desactivarla solo si ya hubo una detección). Todo local, sin Play Integrity.
+- *Por definir*: lista final de señales; cuáles bloquean y cuáles solo avisan (un lector de pantalla legítimo es un servicio de accesibilidad); cada cuánto se comprueba; dónde se guarda el historial de detecciones; tratamiento de emuladores y compilaciones debug, para no impedir el desarrollo.
+- *También entra*: `setAccessibilityDataSensitive`, `filterTouchesWhenObscured` y el resto de pendientes de la sección 10.
+- *Contexto técnico*: módulo nuevo `core-ids`. El paso extra va en `SecurityAuthBlock`, que comparten la Main App y el panel; el bloqueo usa `SessionVault.invalidate()`.
+
+**Terminada cuando**: cada señal acordada se provoca en un dispositivo de prueba y la reacción es la descrita, sin falsos positivos en teléfonos normales.
+
+### 18.5 Fase 5 — Post-cuántico
+
+**Objetivo**: que los mensajes guardados hoy no puedan leerse en el futuro con un ordenador cuántico.
+
+- *Acordado*: esquema híbrido X25519 + KEM post-cuántico, para no depender de uno solo (sección 9).
+- *Por definir*: los puntos de la sección 9. El decisivo es cómo caben las claves en el QR, porque determina el flujo de intercambio.
+- *Contexto técnico*: `RatchetInit.deriveSession` ya combina el secreto con un salt por HKDF, así que basta ampliar la entrada. `QrPayload.version` y `Sk1Header.version` permiten avisar de versiones distintas. Guardar la identidad ML-KEM exige una migración. Quien ya tenga contactos deberá repetir el intercambio, lo que renueva la sesión sin duplicarlos.
+- *Orden*: si se hace antes de tener muchos usuarios, menos personas tendrán que repetir el intercambio.
+
+### 18.6 Fase 6 — Archivos y vault
+
+**Objetivo**: enviar archivos cifrados y guardar archivos y textos dentro de la app.
+
+- *Acordado*: adjunto `.vbx` por el menú Compartir (nunca por el IME ni el clipboard) y vault con archivos y textos (secciones 14 y 15).
+- *Por definir*: lo listado en 14 y 15; además, si el vault se diseña antes que el envío (recibir un archivo necesita dónde guardarlo) y el límite de espacio.
+- *Contexto técnico*: los tipos nuevos se agregan en `MessageContent` + códec, y la sección nueva como `MainDestination` (16.1). Compartir bloquea la app: el archivo debe quedar cifrado y listo antes de abrir el menú. Abrir un `.vbx` desde otra app llega con vaultBoard bloqueada, así que hay que conservar la petición hasta desbloquear, sin copiar el contenido descifrado a disco. El modo pánico debe incluir el vault.
+
+### 18.7 Antes de publicar el repositorio
+
+- **Historial de git**: contiene `secure_keyboard_extracted.db` (una DB de prueba, cifrada) y `gradle-8.7-bin.zip`, ya retirados de los archivos actuales. Decidir entre limpiar el historial o publicar uno nuevo. Los commits también muestran el correo de sus autores.
+- **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
+- **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher, BouncyCastle y ML Kit, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
+- **Versión**: `versionName` sigue en `0.3-CP3` y `versionCode` en 1; acordar la numeración pública.
+- **Requisitos de Google Play** (sección 1): revisar permisos, política de privacidad y declaración de uso como teclado.
+
 ### Backlog (fuera de esta etapa)
 
 - Respaldo / recuperación de identidad y contactos.
-- Handshake asíncrono con estado visible de "invitación en curso".
+- Lista visible de "invitaciones en curso" (el intercambio asíncrono ya funciona, sección 8).
 - Modos de ratchet "sin ratchet" y "ratchet completo" (Double Ratchet).
 - Rotación del par de identidad raíz.
 - Minimización fina de memoria en Medium/High.
 - Revisión de edge cases de ventana flotante.
+
+## 19. Cómo retomar el desarrollo
+
+**Estado** (2026-12-22): fase 1 con el código completo en la rama `refactor/modular-structure`, sin fusionar a `main` ni publicar. Sigue la fase 2 (18.2).
+
+**Forma de trabajo acordada**
+
+- No asumir nada: las dudas se resuelven antes, se prioriza la simplicidad y se acuerda cada fase antes de escribir código.
+- Comunicación concisa, con contexto general; el detalle, solo cuando se analiza un punto concreto.
+- Cada paso se prueba en un teléfono real antes de su commit. Los commits y el push se hacen cuando se piden.
+
+**Compilar y verificar** (JDK 17; `ANDROID_HOME` apuntando al SDK), de una en una porque consumen mucha memoria:
+
+```bash
+./gradlew assembleDebug
+./gradlew testDebugUnitTest :core-domain:test :core-crypto:test :core-format:test :core-messaging:test
+./gradlew lintDebug
+./gradlew :core-storage:assembleDebugAndroidTest   # migraciones y SQLCipher, en dispositivo
+```
+
+Los tests de dispositivo se instalan como app aparte (`com.vaultboard.corestorage.test`) y no tocan los datos de vaultBoard. En MIUI hay que aceptar el aviso "Instalar" en el teléfono y `connectedAndroidTest` puede fallar; se ejecutan con `adb install -t` y `adb shell am instrument -w com.vaultboard.corestorage.test/androidx.test.runner.AndroidJUnitRunner`.
+
+**Puntos delicados**
+
+- Un cambio en `Sk1Header`, `QrPayload` o `RatchetInit` rompe la compatibilidad entre teléfonos: exige subir la versión del formato.
+- Un cambio de tablas exige migración (5.9). Desinstalar la app borra la identidad y los contactos, y no hay respaldo.
+- Ninguna salida a otra app debe mantener la sesión abierta, salvo que tenga que volver con un resultado (`ExternalFlow`, 5.8).
+- Las pruebas de mensajería necesitan dos teléfonos con la misma versión.
