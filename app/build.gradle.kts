@@ -20,6 +20,9 @@ android {
         }
     }
 
+    // LatinIME lee los diccionarios directamente del APK; no se hereda de keyboard-latin.
+    androidResources.noCompress += "dict"
+
     buildFeatures {
         buildConfig = true
     }

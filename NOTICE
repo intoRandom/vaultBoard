@@ -2,3 +2,8 @@ vaultBoard
 Copyright 2026 intoRandom
 
 Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+This product includes software developed by The Android Open Source Project
+and The LineageOS Project (LatinIME keyboard, module keyboard-latin), licensed
+under the Apache License, Version 2.0. See keyboard-latin/java/NOTICE and
+keyboard-latin/UPSTREAM.md.

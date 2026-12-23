@@ -11,8 +11,8 @@ import android.text.InputType
 internal object CapturePolicy {
 
     /** [strict] es null mientras no se ha leído la preferencia: se bloquea por precaución. */
-    fun shouldBlock(strict: Boolean?, inOwnUi: Boolean, passwordField: Boolean, clipboardOpen: Boolean): Boolean =
-        strict != false || inOwnUi || passwordField || clipboardOpen
+    fun shouldBlock(strict: Boolean?, inOwnUi: Boolean, passwordField: Boolean): Boolean =
+        strict != false || inOwnUi || passwordField
 
     fun isPasswordField(inputType: Int): Boolean {
         val variation = inputType and InputType.TYPE_MASK_VARIATION

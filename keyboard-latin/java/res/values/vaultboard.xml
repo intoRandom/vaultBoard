@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vaultBoard additions to LatinIME. -->
+<resources>
+    <string name="vaultboard_use_personalized_dicts_summary">Learn from what you type in other apps. Learned words are stored on this device without vaultBoard\'s encryption</string>
+    <string name="vaultboard_personal_dictionary_summary">Words you add are stored by Android. Other enabled keyboards can read them</string>
+</resources>

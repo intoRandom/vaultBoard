@@ -130,7 +130,7 @@
     <string name="settings_current_level">Current security level: %1$s</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_strict_capture">Always block screenshots while the keyboard is open</string>
-    <string name="privacy_strict_capture_description">When off, the keyboard blocks screenshots only in vaultBoard, in password fields and while the clipboard is open. When on, you can\'t take screenshots of any app while typing.</string>
+    <string name="privacy_strict_capture_description">When off, the keyboard blocks screenshots only in vaultBoard and in password fields. When on, you can\'t take screenshots of any app while typing.</string>
     <string name="security_title">Security and passphrase</string>
     <string name="settings_security_description">Change your security level, your passphrase, or both.</string>
     <string name="security_description">Choose how vaultBoard is unlocked. To change only the passphrase, keep the current level and check the box below. You will need to unlock again afterwards.</string>
@@ -170,13 +170,6 @@
 
     <!-- Teclado -->
     <string name="keyboard_open_panel">Encrypted messages</string>
-    <string name="keyboard_paste_encrypted">Paste encrypted message</string>
-    <string name="keyboard_clipboard">Clipboard</string>
     <string name="keyboard_open_app">Open vaultBoard</string>
-    <string name="keyboard_enter">Enter</string>
-    <string name="keyboard_delete">Delete</string>
-    <string name="keyboard_space">Space</string>
-    <string name="keyboard_shift_off">Shift</string>
-    <string name="keyboard_shift_once">Shift on</string>
-    <string name="keyboard_shift_locked">Caps lock on</string>
+    <string name="keyboard_paste_encrypted">Paste encrypted message</string>
 </resources>

@@ -10,16 +10,14 @@ class CapturePolicyTest {
     private fun block(
         strict: Boolean? = false,
         inOwnUi: Boolean = false,
-        passwordField: Boolean = false,
-        clipboardOpen: Boolean = false
-    ) = CapturePolicy.shouldBlock(strict, inOwnUi, passwordField, clipboardOpen)
+        passwordField: Boolean = false
+    ) = CapturePolicy.shouldBlock(strict, inOwnUi, passwordField)
 
     @Test
     fun byDefault_blocksOnlySensitiveMoments() {
         assertFalse(block())
         assertTrue(block(inOwnUi = true))
         assertTrue(block(passwordField = true))
-        assertTrue(block(clipboardOpen = true))
     }
 
     @Test

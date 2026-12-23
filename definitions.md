@@ -21,7 +21,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 ## 2. Licencia y distribución
 
 - **Licencia**: Apache-2.0 (`LICENSE` + `NOTICE`). Exige conservar el crédito en forks y redistribuciones. **[implementado]**
-- **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es FlorisBoard (Apache-2.0); su aviso de copyright se conserva en `NOTICE`.
+- **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es LatinIME (AOSP/LineageOS, Apache-2.0); su aviso de copyright se conserva en `NOTICE`.
 - **Reportes de errores**: plantilla de issues en `.github/ISSUE_TEMPLATE` (pasos, versión, dispositivo, nivel de seguridad), con aviso de no incluir datos privados. No hay reportes automáticos. **[implementado]**
 - **SDK**: `minSdk = 31` (Android 12). `targetSdk`/`compileSdk` en la última versión estable, siempre que no rompa el funcionamiento en Android 12 (hoy `targetSdk 37`, `compileSdk 37.2`; edge-to-edge en Main App e IME). **[implementado]**, validado en Android 12 y 13; falta validar en Android 16/17 antes de publicar.
 
@@ -29,14 +29,14 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 
 | Feature | Estado |
 | --- | --- |
-| Teclado de uso diario (basado en FlorisBoard) con un botón que abre el panel cripto | [pendiente] — hoy teclado propio básico en Compose |
+| Teclado de uso diario (basado en LatinIME) con un botón que abre el panel cripto | [implementado] (6.1) |
+| Ajustes del teclado independientes de los de la app | [implementado] (6.3) |
 | Cifrado de mensajes de texto + detección y descifrado automático | [implementado] |
 | Identidad criptográfica X25519, doble capa (Keystore + passphrase) | [implementado] |
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
 | Verificación de contacto con código de seguridad | [implementado] (sección 4) |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
-| Clipboard propio con historial (memoria + 4 entradas); listener solo con teclado visible | [implementado]; se elimina en la fase 3 (6.1) |
 | Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS pendiente |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
 | Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
@@ -222,14 +222,16 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 
 ## 6. Teclado (IME)
 
-### 6.1 Base: FlorisBoard **[pendiente — fase 3]**
+### 6.1 Base: LatinIME **[implementado]**
 
-El teclado de uso diario se basa en un fork de **FlorisBoard** (Apache-2.0, Kotlin/Compose, el mismo stack del proyecto), para cubrir el uso común (acentos, símbolos, mayúsculas, emojis, predicción) y que la app pueda adoptarse como teclado principal. Sobre esa base solo se agrega el acceso al panel cripto.
+El teclado es **LatinIME**, el de Android (AOSP), en la versión que mantiene LineageOS. Vive en el módulo `keyboard-latin`; el origen, el commit y cada cambio están en `keyboard-latin/UPSTREAM.md`. Se descartó FlorisBoard porque no tiene predicción de palabras.
 
-- La estructura y el layout del fork no se tocan: se le agrega un botón en la cinta superior y el contrato de 7.1. Así se puede actualizar o cambiar de teclado con poco esfuerzo.
-- El clipboard propio se elimina y se usa el del fork, tras revisar que su historial no guarde datos sensibles en disco.
-- **Predicción**: activa en el uso normal y **desactivada mientras el panel cripto está abierto** (ni sugerencias ni aprendizaje de lo que se escribe en el panel).
-- El teclado propio actual (`feature-ime/keyboard/`) se reemplaza por completo.
+- `SecureInputMethodService` (`feature-ime`) hereda de `LatinIME` y añade solo lo de vaultBoard: host, timers, capturas, botones e inserción. **Su nombre no debe cambiar**: Android lo guarda como teclado activado.
+- **Franja de sugerencias**: el candado abre el panel cripto (7.1) y ocupa el lugar del micrófono. "Paste encrypted message" sale a su lado cuando hay un mensaje pendiente para esa app.
+- **Predicción**: se activa o desactiva en los ajustes del teclado. En las pantallas de vaultBoard no hay nunca sugerencias, corrección ni aprendizaje; se decide por paquete (`InputAttributes.isHostApp`), no por lo que declare cada campo.
+- **Aprendizaje**: apagado por defecto. Si se activa, se guarda en el almacenamiento privado de la app sin nuestro cifrado, y al apagarlo se borra.
+- **Clipboard**: sin historial; solo se sugiere lo último copiado.
+- **Sin salidas a otros servicios**: no hay dictado por voz (dependía de otra app) ni paso a otros teclados. Mantener pulsado el espacio cambia de idioma. El selector de teclados de la barra de navegación es de Android y no se puede quitar.
 - El uso diario mantiene el IME abierto mucho tiempo: los timers (5.7) y la regla de cambio de host (5.8) siguen aplicando solo a la sesión cripto, no al uso del teclado.
 
 ### 6.2 Teclado obligatorio **[implementado]**
@@ -243,6 +245,16 @@ Android no permite habilitar ni seleccionar un IME por código. La guía:
 3. Detecta el estado en vivo. Si se cambia de teclado con la app abierta, el contenido se retira y los campos se pierden.
 
 Límites: no protege frente a servicios de accesibilidad ni a un dispositivo con root (sección 11). Algunos fabricantes sustituyen el teclado en campos de contraseña; hay que comprobarlo por dispositivo.
+
+### 6.3 Ajustes del teclado y ajustes de vaultBoard **[implementado]**
+
+| | Teclado | vaultBoard |
+| --- | --- | --- |
+| Se abren desde | El engranaje junto a la barra espaciadora | La Main App |
+| Autenticación | No | Sí |
+| Contienen | Idiomas, tema, teclas, sonido, vibración, corrección, sugerencias, aprendizaje, diccionario personal | Nivel, passphrase, biometría y privacidad (incluido el bloqueo de capturas del teclado) |
+
+Los ajustes del teclado nunca muestran ni cambian identidad, contactos o sesión. Son una tarea aparte: abrirlos no trae la Main App. El engranaje no aparece dentro de vaultBoard, porque salir de esas pantallas las bloquea. El diccionario personal es el de Android y otros teclados pueden leerlo; los ajustes lo avisan.
 
 ## 7. Panel cripto
 
@@ -322,12 +334,12 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 
 | Área | Mecanismo | Estado |
 | --- | --- | --- |
-| Capturas y grabación de pantalla | `FLAG_SECURE` siempre en la Main App, la biometría y el panel (`installSecureScreen` / `blockCaptures`). En el teclado, por defecto solo en momentos sensibles: pantallas de vaultBoard, campos de contraseña y clipboard abierto (`CapturePolicy`); bloquearlo siempre impediría capturar cualquier app. Settings → Privacy permite activar el modo estricto (siempre) | [implementado] |
+| Capturas y grabación de pantalla | `FLAG_SECURE` siempre en la Main App, la biometría y el panel (`installSecureScreen` / `blockCaptures`). En el teclado, por defecto solo en momentos sensibles: pantallas de vaultBoard y campos de contraseña (`CapturePolicy`); bloquearlo siempre impediría capturar cualquier app. Settings → Privacy permite activar el modo estricto (siempre) | [implementado] |
 | Recientes | La miniatura no muestra la última pantalla: `FLAG_SECURE` hace que Android la dibuje con el color de fondo del tema. El dibujo es del sistema y no admite icono ni blur propios | [implementado]; por comprobar en cada fabricante |
 | Accesibilidad de terceros | `setAccessibilityDataSensitive` (API 34+) en vistas sensibles; en API 31-33, detección de `AccessibilityService` habilitados + alerta | [pendiente] — el bloqueo total no es posible en Android |
 | Overlays / tapjacking | `filterTouchesWhenObscured` en controles sensibles | [pendiente] |
 | Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
-| Predicción | Desactivada en los campos del panel cripto (6.1) | Campos [implementado]; el fork debe respetarlo [pendiente] |
+| Predicción | Desactivada en todas las pantallas de vaultBoard; aprendizaje apagado por defecto (6.1) | [implementado] |
 | Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
 | Segundo plano | Bloqueo inmediato al salir de la Main App o del panel (5.8) | [implementado] |
 | Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"` sobre ML Kit) | [implementado] |
@@ -408,13 +420,14 @@ vaultBoard/
 ├── feature-contacts/     ContactsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
 ├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AboutScreen
 ├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
-├── feature-ime/          service/ · keyboard/ · clipboard/
+├── feature-ime/          SecureInputMethodService, StripKeys, CapturePolicy
+├── keyboard-latin/       LatinIME (código de AOSP/LineageOS, Java y C++) · UPSTREAM.md
 │
 └── app/                  shell: VaultBoardApplication, MainActivity
                           src/debug/: CryptoTestActivity, StorageTestActivity
 ```
 
-Módulos previstos: fork de FlorisBoard integrado (fase 3; la forma de integración se define en esa fase), `core-ids` (fase 4), `feature-vault` + formato `.vbx` (fase 6).
+Módulos previstos: `core-ids` (fase 4), `feature-vault` + formato `.vbx` (fase 6).
 
 Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.xml`; se fusionan en `app`.
 
@@ -456,7 +469,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | **0** | Alinear este documento con la etapa pública. **[hecho]** |
 | **1. Estabilidad y auth** | Código completo; falta validar en Android 16/17 y otros fabricantes (18.1) |
 | **2. UI y UX** | Verificación de contacto · LICENSE/NOTICE · plantilla de issues (18.2). **[hecho]** |
-| **3. Teclado** | Fork de FlorisBoard + botón del panel cripto + clipboard del fork + predicción apagada en el panel (18.3). **Es la siguiente** |
+| **3. Teclado** | LatinIME + botón del panel cripto + ajustes propios del teclado + predicción apagada en vaultBoard (18.3). **[hecho]** |
 | **4. Privacidad / IDS** | Lo pendiente de la sección 10 + IDS (18.4) |
 | **5. Post-cuántico** | Diseño y consenso, luego implementación (18.5) |
 | **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
@@ -492,14 +505,14 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 **Validada** en dos teléfonos (Android 12 y 13, Xiaomi/MIUI): actualización sin desinstalar, comparación del código e intercambio repetido. Los tests de dispositivo se ejecutaron en Android 12.
 
-### 18.3 Fase 3 — Teclado
+### 18.3 Fase 3 — Teclado **[hecho]**
 
 **Objetivo**: que vaultBoard sirva como teclado de uso diario; sin eso no se adoptará.
 
-- *Acordado*: fork de FlorisBoard sin tocar su estructura ni su layout; un solo botón en la cinta superior y el contrato de 7.1; se eliminan nuestro teclado y nuestro clipboard; predicción activa salvo en el panel cripto.
-- *Por definir*: forma de integrarlo (módulo dentro del proyecto o repositorio aparte) y cómo recibir sus actualizaciones; versión de partida; qué funciones del fork se desactivan.
-- *Revisar antes de integrar*: permisos (debe seguir sin red), historial del clipboard y diccionario personal en disco, compatibilidad con `minSdk 31` y nuestro toolchain, y avisos de terceros para `NOTICE`.
-- *Contexto técnico*: lo que hay que conservar de `feature-ime` es `SecureInputMethodService` (host y timers), `CapturePolicy`, el botón del panel y "Paste encrypted message". `KeyboardGate` compara por paquete, así que el fork debe vivir en el mismo `applicationId`.
+- *Hecho*: LatinIME integrado en `keyboard-latin` y recortado (6.1), ajustes separados (6.3), y nuestro teclado y clipboard eliminados.
+- *Probado* en Android 13 (Xiaomi/MIUI); falta Android 12, 16/17 y otros fabricantes (18.1).
+- *Limitación conocida*: no hay escritura deslizando; depende de una biblioteca cerrada de Google.
+- *Compilar*: necesita el NDK 28.2.13676358. En debug solo se compila `arm64-v8a`; release incluye las cuatro arquitecturas.
 
 **Terminada cuando**: escribe a diario con acentos, símbolos y emojis, y el flujo del panel funciona igual que hoy.
 
@@ -551,7 +564,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-22): fase 1 fusionada en `main`. Fase 2 terminada en la rama `fase-2-ui-ux`, sin fusionar a `main`. No hay repositorio remoto: se crea al terminar las fases. Sigue la fase 3 (18.3).
+**Estado** (2026-12-23): fases 1 y 2 fusionadas en `main`. Fase 3 terminada en la rama `fase-3-teclado`, sin fusionar a `main`. Sigue la fase 4 (18.4). No hay repositorio remoto: se crea al terminar las fases.
 
 **Forma de trabajo acordada**
 
@@ -559,7 +572,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 - Comunicación concisa, con contexto general; el detalle, solo cuando se analiza un punto concreto.
 - Cada paso se prueba en un teléfono real antes de su commit. Los commits y el push se hacen cuando se piden.
 
-**Compilar y verificar** (JDK 17; `ANDROID_HOME` apuntando al SDK), de una en una porque consumen mucha memoria:
+**Compilar y verificar** (JDK 17; `ANDROID_HOME` apuntando al SDK), de una en una y con `--no-parallel --max-workers=2`, porque consumen mucha memoria:
 
 ```bash
 ./gradlew assembleDebug
