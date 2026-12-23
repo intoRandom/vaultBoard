@@ -17,6 +17,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -105,5 +106,24 @@ fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Un
     ) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
         Text(text)
+    }
+}
+
+/** Interruptor con título y explicación; toda la fila es pulsable. */
+@Composable
+fun SwitchRow(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title)
+            DescriptionText(description)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

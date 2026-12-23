@@ -68,6 +68,7 @@ sealed class AuthBlockResult {
     ) : AuthBlockResult()
 }
 
+/** Antes de pedir nada comprueba el dispositivo ([RiskGate]): ninguna pantalla puede olvidarlo. */
 @Composable
 fun SecurityAuthBlock(
         mode: AuthBlockMode,
@@ -79,6 +80,24 @@ fun SecurityAuthBlock(
         beforeSubmit: () -> Boolean = { true },
         /** true mientras se procesa (incluido el prompt biométrico). */
         onProcessing: (Boolean) -> Unit = {},
+        onReady: (AuthBlockResult.Ready) -> Unit,
+        onCancelled: () -> Unit
+) {
+    RiskGate(mode) {
+        AuthForm(
+                mode, currentLevel, askNewPassphrase, entryController, beforeSubmit, onProcessing, onReady, onCancelled
+        )
+    }
+}
+
+@Composable
+private fun AuthForm(
+        mode: AuthBlockMode,
+        currentLevel: SecurityLevel,
+        askNewPassphrase: Boolean,
+        entryController: EntryController?,
+        beforeSubmit: () -> Boolean,
+        onProcessing: (Boolean) -> Unit,
         onReady: (AuthBlockResult.Ready) -> Unit,
         onCancelled: () -> Unit
 ) {

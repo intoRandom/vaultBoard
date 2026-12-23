@@ -4,6 +4,7 @@ package com.vaultboard.app
 
 import android.app.Application
 import android.os.StrictMode
+import com.vaultboard.coreids.RiskMonitor
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.SessionComponentsOwner
 import com.vaultboard.corestorage.RoomSecureStoreOpener
@@ -15,7 +16,16 @@ import com.vaultboard.corestorage.RoomSecureStoreOpener
 class VaultBoardApplication : Application(), SessionComponentsOwner {
 
     override val sessionComponents: SessionComponents by lazy {
-        SessionComponents(this, RoomSecureStoreOpener(this))
+        SessionComponents(
+            this,
+            RoomSecureStoreOpener(this),
+            RiskMonitor(
+                this,
+                debugBuild = BuildConfig.DEBUG,
+                officialSignature = null, // pendiente de la clave de release (definitions.md §18.7)
+                simulatedRisks = ::simulatedRisks
+            )
+        )
     }
 
     override fun onCreate() {

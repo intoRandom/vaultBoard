@@ -82,29 +82,37 @@ class CryptoPanelViewModel(
     private var job: Job? = null
     private var lastTimerReset = 0L
 
-    init {
-        viewModelScope.launch { session.sessionVault.invalidations.collect { close() } }
-    }
-
     fun start() {
         if (started) return
         started = true
         session.sessionGuard.enterForegroundContext()
-        resolve()
+        launchWork {
+            try {
+                lockIfNewAlerts()
+            } finally {
+                // Después: esa invalidación debe pedir el desbloqueo aquí; las demás cierran el panel.
+                viewModelScope.launch { session.sessionVault.invalidations.collect { close() } }
+            }
+            resolveState()
+        }
     }
 
-    private fun resolve() {
-        uiState = CryptoPanelUiState.Loading
-        launchWork {
-            if (highKey != null || session.sessionVault.isSessionActive.value) {
-                uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(highKey))
-                return@launchWork
-            }
-            uiState = when (val decision = entryController.evaluateEntry()) {
-                is AppEntryDecision.NeedsWizard -> CryptoPanelUiState.NeedsSetup
-                is AppEntryDecision.NeedsPassphrase -> CryptoPanelUiState.Locked(decision.level)
-                is AppEntryDecision.ReadyForBiometricGate -> CryptoPanelUiState.Locked(decision.level)
-            }
+    /** Sesión abierta de antes: si apareció una alerta, hay que volver a entrar para verla. */
+    private suspend fun lockIfNewAlerts() {
+        if (session.sessionVault.isSessionActive.value && session.riskMonitor.hasUnseenAlerts()) {
+            session.sessionVault.invalidate()
+        }
+    }
+
+    private suspend fun resolveState() {
+        if (highKey != null || session.sessionVault.isSessionActive.value) {
+            uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(highKey))
+            return
+        }
+        uiState = when (val decision = entryController.evaluateEntry()) {
+            is AppEntryDecision.NeedsWizard -> CryptoPanelUiState.NeedsSetup
+            is AppEntryDecision.NeedsPassphrase -> CryptoPanelUiState.Locked(decision.level)
+            is AppEntryDecision.ReadyForBiometricGate -> CryptoPanelUiState.Locked(decision.level)
         }
     }
 
@@ -163,7 +171,10 @@ class CryptoPanelViewModel(
         close()
     }
 
-    fun retry() = resolve()
+    fun retry() {
+        uiState = CryptoPanelUiState.Loading
+        launchWork { resolveState() }
+    }
 
     fun close() {
         _closed.value = true

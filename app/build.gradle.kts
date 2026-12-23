@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":core-i18n"))
     implementation(project(":core-domain"))
     implementation(project(":core-storage"))
+    implementation(project(":core-ids"))
     implementation(project(":core-session"))
     implementation(project(":core-ui"))
 

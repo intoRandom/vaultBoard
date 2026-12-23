@@ -37,13 +37,13 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
 | Verificación de contacto con código de seguridad | [implementado] (sección 4) |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
-| Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado]; IDS pendiente |
+| Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado] |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
 | Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
 | Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | Descartado (sección 12) |
-| IDS local: detección, bloqueo y desbloqueo reforzado | [pendiente] |
+| IDS local: detección, alerta con palabra al desbloquear y vista Alerts | [implementado] (sección 11) |
 | Protección post-cuántica (híbrida) | [a definir] |
 | Envío de archivos cifrados (`.vbx`) | [a definir] |
 | Vault cifrado de archivos y textos | [a definir] |
@@ -182,6 +182,7 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 
 - Los campos son inputs nativos. En `CHANGE_SECURITY`, la pantalla decide si se pide una passphrase nueva (`SecurityChange`): sin marcar la casilla se conserva la actual.
 - **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
+- Antes de pedir nada comprueba el dispositivo (`RiskGate`, sección 11). Va dentro del bloque para que ninguna pantalla pueda olvidarlo.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)`.
 
 ### 5.6 Flujo de biometría **[implementado]**
@@ -208,7 +209,7 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 | Cambio de host (Main ↔ IME, app A ↔ app B en el IME) | **Sí** | `SessionVault.registerHost(packageName)` |
 | Bloqueo real de pantalla | **Sí** | `ACTION_SCREEN_OFF` |
 | Cambio de nivel / passphrase | **Sí** | `SecurityUpdateController` |
-| Detección del IDS | **Sí** | [pendiente], sección 11 |
+| Alerta del IDS que el usuario no ha visto, al abrir el panel o en una acción crítica | **Sí** | `RiskMonitor.hasUnseenAlerts()`, sección 11 — [implementado]. En el panel no lo cierra: pide el desbloqueo ahí mismo |
 | Muerte del proceso | **Sí** | Implícito (nada persiste en memoria) |
 
 **Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles llama a `installSecureScreen(onBackground)` y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
@@ -336,8 +337,8 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 | --- | --- | --- |
 | Capturas y grabación de pantalla | `FLAG_SECURE` siempre en la Main App, la biometría y el panel (`installSecureScreen` / `blockCaptures`). En el teclado, por defecto solo en momentos sensibles: pantallas de vaultBoard y campos de contraseña (`CapturePolicy`); bloquearlo siempre impediría capturar cualquier app. Settings → Privacy permite activar el modo estricto (siempre) | [implementado] |
 | Recientes | La miniatura no muestra la última pantalla: `FLAG_SECURE` hace que Android la dibuje con el color de fondo del tema. El dibujo es del sistema y no admite icono ni blur propios | [implementado]; por comprobar en cada fabricante |
-| Accesibilidad de terceros | `setAccessibilityDataSensitive` (API 34+) en vistas sensibles; en API 31-33, detección de `AccessibilityService` habilitados + alerta | [pendiente] — el bloqueo total no es posible en Android |
-| Overlays / tapjacking | `filterTouchesWhenObscured` en controles sensibles | [pendiente] |
+| Accesibilidad de terceros | Android 14+: `setAccessibilityDataSensitive` en la Main App y el panel (`installSecureScreen`), y en el teclado cuando escribe en vaultBoard o en contraseñas; solo leen los servicios declarados como herramienta de accesibilidad. En todas las versiones, el IDS avisa de los servicios de terceros activos (11) | [implementado]; sin comprobar en Android 14+. El bloqueo total no es posible |
+| Overlays / tapjacking | `Window.setHideOverlayWindows` en la Main App, el panel y la biometría: Android oculta las ventanas de otras apps. Usa el permiso normal `HIDE_OVERLAY_WINDOWS`. `filterTouchesWhenObscured` queda de respaldo; solo, un filtro de luz azul dejaría la app sin responder. No se aplica al teclado de uso diario | [implementado] |
 | Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
 | Predicción | Desactivada en todas las pantallas de vaultBoard; aprendizaje apagado por defecto (6.1) | [implementado] |
 | Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
@@ -345,21 +346,39 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 | Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"` sobre ML Kit) | [implementado] |
 | Backups | `allowBackup=false` (nube) + `dataExtractionRules` que excluye todo, incluida la transferencia entre dispositivos (Android 12+) | [implementado] |
 
-## 11. IDS local **[pendiente — fase 4]**
+## 11. IDS local **[implementado]**
 
-Detección local (sin Internet, sin Play Integrity) de condiciones que comprometen la ejecución, reacción defensiva y reporte al usuario.
+Detección local (sin Internet, sin Play Integrity) de condiciones que comprometen la ejecución. Módulo `core-ids` (`RiskScanner`, `AlertLog`, `AlertStore`, `RiskMonitor`); la interfaz está en `core-session/ui/RiskGate.kt` y `feature-settings/AlertsScreen.kt`.
 
-**Señales candidatas** (lista final a definir en la fase 4): root (binarios `su`, Magisk y paquetes conocidos declarados en `<queries>`, sin `QUERY_ALL_PACKAGES`), instrumentación (Frida/Xposed: puertos, librerías cargadas, `TracerPid`), depurador, emulador, build alterada (firma), `AccessibilityService` de terceros habilitados y overlays.
+| Alerta | Señales |
+| --- | --- |
+| Root | Binarios `su`, montajes de Magisk/KernelSU/APatch y sus paquetes, declarados en `<queries>` (la misma lista que `RootChecks.PACKAGES`) |
+| App manipulada | Frida, Xposed/LSPosed o Substrate en las librerías, los hilos o las clases del propio proceso |
+| Depurador | `Debug.isDebuggerConnected`, `TracerPid`, y app depurable en una compilación release |
+| Firma alterada | SHA-256 del certificado distinto del oficial. **Inactiva** (`officialSignature = null` en `VaultBoardApplication`) hasta crear la clave de release (18.7) |
+| Emulador | `Build.HARDWARE` y `Build.PRODUCT` |
+| Accesibilidad | Una alerta por cada servicio de terceros activo; los preinstalados no cuentan |
 
-**Reacción ante detección**:
+No se usan: los puertos de Frida (exigen `INTERNET`), `test-keys` (falso positivo en ROM alternativas) ni tener el permiso de superposición (lo llevan muchas apps preinstaladas).
 
-1. Se invalida la sesión y se bloquea la app.
-2. Se muestra una alerta con el reporte de lo detectado.
-3. El desbloqueo agrega un paso previo: escribir en un input una **palabra aleatoria** que aparece dentro del texto de la alerta (obliga a leerla, no a aceptarla mecánicamente). Después sigue el flujo normal.
-4. El paso extra se pide **en cada desbloqueo mientras el riesgo persista**.
-5. Settings ofrece una opción para desactivar el paso extra, visible **solo si ya hubo una detección previa**. En un dispositivo sin detecciones no puede desactivarse.
+**Reacción**
 
-Limitación aceptada: las detecciones locales son evadibles por un atacante con control total del dispositivo. El IDS eleva el costo y alerta al usuario; no garantiza la detección.
+1. Se escanea en cada desbloqueo, en la configuración inicial, al abrir el panel y en cada acción crítica. No hay vigilancia continua.
+2. Al desbloquear, si hay alertas sin silenciar, se listan y hay que escribir una **palabra aleatoria** que aparece en el texto. Cambia tras un fallo. Después sigue la autenticación normal.
+3. Se pide **en cada desbloqueo mientras el riesgo siga presente**.
+4. Con la sesión abierta, una alerta que el usuario no ha visto invalida la sesión (5.8).
+
+**Settings → Alerts**: lista todo lo detectado alguna vez, con un interruptor por alerta para silenciarla, y permite escanear a mano. Solo aparece lo ya detectado, así que nada puede silenciarse por adelantado. Una alerta que desaparece y vuelve conserva su interruptor.
+
+**Datos guardados**: DataStore propio, sin cifrar, porque se lee antes de desbloquear: tipo, primera y última fecha, si está silenciada y, en accesibilidad, el nombre del servicio. Máximo 50 entradas. Si no se puede leer, nada se considera silenciado.
+
+**Compilaciones debug**: depurador, emulador y firma nacen silenciados. Para simular detecciones, que se olvidan al cerrarse el proceso:
+
+```bash
+adb shell am start -n com.vaultboard.app/.RiskSimulationActivity --es risks TAMPERING,EMULATOR
+```
+
+Limitaciones aceptadas: un atacante con control total del dispositivo puede evadir la detección, y una comprobación que falla no cuenta como detección. El IDS eleva el costo y alerta al usuario; no garantiza la detección.
 
 ## 12. Modo pánico **[descartado]**
 
@@ -411,23 +430,24 @@ vaultBoard/
 ├── core-keystore/        (Android) IdentityKeystoreWrapper, BiometricUnlock
 ├── core-storage/         (Android) Room + SQLCipher (internal), repositorios, RoomSecureStoreOpener,
 │                                   DbKeyProvider, IdentityKeyProvider, PassphraseEnvelopeCipher · schemas/
-├── core-session/         (Android) SessionComponents · vault/ · auth/ · data/ · ui/ (SecurityAuthBlock)
+├── core-ids/             (Android) RiskScanner, RiskMonitor, AlertStore · <queries> de paquetes conocidos
+├── core-session/         (Android) SessionComponents · vault/ · auth/ · data/ · ui/ (SecurityAuthBlock, RiskGate)
 ├── core-ui/              (Android) theme/, components/, navigation/
 ├── core-i18n/            (Android) textos visibles (solo recursos)
 │
 ├── feature-onboarding/   OnboardingWizardScreen, WizardController
 ├── feature-auth/         LoginScreen
 ├── feature-contacts/     ContactsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
-├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AboutScreen
+├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AlertsScreen, AboutScreen
 ├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
 ├── feature-ime/          SecureInputMethodService, StripKeys, CapturePolicy
 ├── keyboard-latin/       LatinIME (código de AOSP/LineageOS, Java y C++) · UPSTREAM.md
 │
 └── app/                  shell: VaultBoardApplication, MainActivity
-                          src/debug/: CryptoTestActivity, StorageTestActivity
+                          src/debug/: CryptoTestActivity, StorageTestActivity, RiskSimulationActivity
 ```
 
-Módulos previstos: `core-ids` (fase 4), `feature-vault` + formato `.vbx` (fase 6).
+Módulos previstos: `feature-vault` + formato `.vbx` (fase 6).
 
 Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.xml`; se fusionan en `app`.
 
@@ -448,14 +468,14 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
 | Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v4) | [implementado] (5.9) |
-| Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado]; IDS pendiente |
+| Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado] |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
-| Privacidad de pantalla/accesibilidad | Sección 10 | Capturas y Recientes [implementado]; accesibilidad y overlays [pendiente] |
-| Root / instrumentación | IDS con bloqueo y desbloqueo reforzado (11) | [pendiente] |
+| Privacidad de pantalla/accesibilidad | Sección 10 | [implementado]; accesibilidad sin comprobar en Android 14+ |
+| Root / instrumentación | IDS con alerta y palabra al desbloquear (11) | [implementado]; la comprobación de firma espera a la clave de release |
 | Sustitución de QR (MITM) | Código de seguridad comparado de viva voz (4) | [implementado] |
 | Red | Sin permisos de red | [implementado] |
 | Backups | `allowBackup=false` + `dataExtractionRules` | [implementado] |
@@ -470,7 +490,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | **1. Estabilidad y auth** | Código completo; falta validar en Android 16/17 y otros fabricantes (18.1) |
 | **2. UI y UX** | Verificación de contacto · LICENSE/NOTICE · plantilla de issues (18.2). **[hecho]** |
 | **3. Teclado** | LatinIME + botón del panel cripto + ajustes propios del teclado + predicción apagada en vaultBoard (18.3). **[hecho]** |
-| **4. Privacidad / IDS** | Lo pendiente de la sección 10 + IDS (18.4) |
+| **4. Privacidad / IDS** | Ventanas superpuestas, accesibilidad e IDS (18.4). **[hecho]**, salvo lo que exige Android 14+ o la clave de release |
 | **5. Post-cuántico** | Diseño y consenso, luego implementación (18.5) |
 | **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
 
@@ -520,10 +540,10 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 **Objetivo**: detectar lo que compromete la ejecución, avisar y dificultar el acceso.
 
-- *Acordado*: la reacción completa de la sección 11 (bloqueo, alerta con reporte, palabra aleatoria en cada desbloqueo mientras dure el riesgo, y opción de desactivarla solo si ya hubo una detección). Todo local, sin Play Integrity.
-- *Por definir*: lista final de señales; cuáles bloquean y cuáles solo avisan (un lector de pantalla legítimo es un servicio de accesibilidad); cada cuánto se comprueba; dónde se guarda el historial de detecciones; tratamiento de emuladores y compilaciones debug, para no impedir el desarrollo.
-- *También entra*: `setAccessibilityDataSensitive`, `filterTouchesWhenObscured` y el resto de pendientes de la sección 10.
-- *Contexto técnico*: módulo nuevo `core-ids`. El paso extra va en `SecurityAuthBlock`, que comparten la Main App y el panel; el bloqueo usa `SessionVault.invalidate()`.
+- *Hecho*: ocultar ventanas superpuestas y restringir la accesibilidad (10); detección, alerta con palabra y vista Alerts (11).
+- *Cambio sobre lo previsto*: todas las alertas piden la palabra y cada una se silencia por separado, en lugar de una opción general. Así quien usa un servicio de accesibilidad o rooteó su teléfono decide sobre eso sin perder el resto de avisos.
+- *Probado* en Android 13 (2026-12-23): root con una app vacía que usa el identificador de Magisk, depurador real, servicio de accesibilidad real, ventana flotante real, y app manipulada y emulador simulados; palabra, interruptores y alerta nueva con la sesión abierta.
+- *Falta*: `setAccessibilityDataSensitive` en Android 14+; un root real; la comprobación de firma, con la clave de release (18.7).
 
 **Terminada cuando**: cada señal acordada se provoca en un dispositivo de prueba y la reacción es la descrita, sin falsos positivos en teléfonos normales.
 
@@ -549,6 +569,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 - **Historial de git**: **[resuelto]** el 2026-12-22 se retiraron de todos los commits la DB de prueba y `gradle-8.7-bin.zip` (128 MiB, por encima del límite de GitHub). Los identificadores de los commits cambiaron. Los autores usan un correo `noreply`.
 - **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
 - **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher, BouncyCastle y ML Kit, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
+- **Firma en el IDS**: poner el SHA-256 del certificado de release en `officialSignature` (`VaultBoardApplication`). Mientras sea `null`, una copia alterada no se detecta.
 - **Versión**: `versionName` sigue en `0.3-CP3` y `versionCode` en 1; acordar la numeración pública.
 - **Requisitos de Google Play** (sección 1): revisar permisos, política de privacidad y declaración de uso como teclado.
 
@@ -564,7 +585,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-23): fases 1 y 2 fusionadas en `main`. Fase 3 terminada en la rama `fase-3-teclado`, sin fusionar a `main`. Sigue la fase 4 (18.4). No hay repositorio remoto: se crea al terminar las fases.
+**Estado** (2026-12-23): fases 1, 2 y 3 fusionadas en `main`. Fase 4 terminada en la rama `fase-4-ids`, sin fusionar a `main`. Sigue la fase 5 (18.5). No hay repositorio remoto: se crea al terminar las fases.
 
 **Forma de trabajo acordada**
 

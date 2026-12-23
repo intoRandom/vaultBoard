@@ -37,6 +37,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showChangeSecurity by remember { mutableStateOf(false) }
+    var showAlerts by remember { mutableStateOf(false) }
 
     if (showChangeSecurity) {
         ChangeSecurityScreen(
@@ -53,6 +54,11 @@ fun SettingsScreen(
         return
     }
 
+    if (showAlerts) {
+        AlertsScreen(context.sessionComponents.riskMonitor, onBack = { showAlerts = false })
+        return
+    }
+
     MenuScreen(
         title = stringResource(R.string.settings_title),
         blocks = listOf(
@@ -62,6 +68,13 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_current_level, stringResource(level.label())))
                     DescriptionText(stringResource(R.string.settings_security_description))
                     PrimaryButton(stringResource(R.string.security_title), onClick = { showChangeSecurity = true })
+                }
+            },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.alerts_title), style = MaterialTheme.typography.titleMedium)
+                    DescriptionText(stringResource(R.string.alerts_settings_description))
+                    PrimaryButton(stringResource(R.string.alerts_open), onClick = { showAlerts = true })
                 }
             },
             { PrivacySection(privacySettings) }

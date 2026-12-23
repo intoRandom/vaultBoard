@@ -12,6 +12,13 @@
             android:name=".test.StorageTestActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".RiskSimulationActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
     </application>
 
 </manifest>

@@ -2,7 +2,9 @@
 
 package com.vaultboard.coresession.lifecycle
 
+import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -79,8 +81,29 @@ fun Window.blockCaptures(block: Boolean) {
 }
 
 /**
+ * Impide que otras apps dibujen sobre esta ventana mientras se ve. El filtro de toques es un
+ * respaldo: por sí solo, un filtro de luz azul dejaría la app sin responder y sin explicación.
+ */
+fun Window.blockOverlays() {
+    setHideOverlayWindows(true)
+    decorView.filterTouchesWhenObscured = true
+}
+
+/**
+ * Android 14+: oculta esta vista y sus hijas a los servicios de accesibilidad que no se declaran
+ * como herramienta de ayuda. En versiones anteriores no es posible; el IDS avisa de ellos.
+ */
+fun View.restrictToAccessibilityTools(restrict: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+    setAccessibilityDataSensitive(
+        if (restrict) View.ACCESSIBILITY_DATA_SENSITIVE_YES else View.ACCESSIBILITY_DATA_SENSITIVE_AUTO
+    )
+}
+
+/**
  * Regla única de ciclo de vida para las pantallas con datos sensibles (Main App y panel cripto,
- * definitions.md §5.8): ejecuta [onBackground] al pasar a segundo plano y bloquea capturas.
+ * definitions.md §5.8): ejecuta [onBackground] al pasar a segundo plano y bloquea capturas, ventanas
+ * superpuestas y la lectura por accesibilidad.
  *
  * La rotación y demás cambios de configuración no recrean la actividad: cada una los declara en
  * `android:configChanges` y Compose se redibuja solo, sin perder formularios ni operaciones en curso.
@@ -90,6 +113,8 @@ fun Window.blockCaptures(block: Boolean) {
  */
 fun ComponentActivity.installSecureScreen(onBackground: () -> Unit) {
     window.blockCaptures(true)
+    window.blockOverlays()
+    window.decorView.restrictToAccessibilityTools(true)
     enableEdgeToEdge()
     // Sin recreación, los iconos de las barras no seguirían un cambio de tema claro/oscuro.
     addOnConfigurationChangedListener { enableEdgeToEdge() }

@@ -10,6 +10,7 @@ import com.android.inputmethod.latin.LatinIME
 import com.vaultboard.corei18n.R as Strings
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.lifecycle.blockCaptures
+import com.vaultboard.coresession.lifecycle.restrictToAccessibilityTools
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.feature.cryptopanel.CryptoPanel
 import com.vaultboard.feature.cryptopanel.PendingInsertion
@@ -93,6 +94,7 @@ class SecureInputMethodService : LatinIME() {
     }
 
     private fun updateCaptureBlock() {
+        window?.window?.decorView?.restrictToAccessibilityTools(inOwnUi || passwordField)
         window?.window?.blockCaptures(
             CapturePolicy.shouldBlock(strict = strictCapture, inOwnUi = inOwnUi, passwordField = passwordField)
         )

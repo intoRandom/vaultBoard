@@ -139,6 +139,79 @@
     <string name="security_nothing_to_change_low">Choose another level</string>
     <string name="security_applying">Applying changes…</string>
 
+    <!-- Alertas del dispositivo -->
+    <string name="alerts_title">Alerts</string>
+    <string name="alerts_settings_description">Check whether something on this phone could expose your messages.</string>
+    <string name="alerts_open">View alerts</string>
+    <string name="alerts_description">Everything vaultBoard has detected on this phone. If you recognize something and trust it, turn its alert off and you won\'t be asked about it when unlocking.</string>
+    <string name="alerts_scan">Scan now</string>
+    <string name="alerts_checking">Checking this phone…</string>
+    <string name="alerts_scan_clean">Nothing detected. A scan can\'t find every threat.</string>
+    <string name="alerts_scan_found">Detected now: %1$d</string>
+    <string name="alerts_empty">Nothing has been detected yet.</string>
+    <string name="alerts_active">Detected now. Last seen: %1$s</string>
+    <string name="alerts_inactive">Not detected now. Last seen: %1$s</string>
+    <string name="alerts_found">This phone may not be safe</string>
+    <string name="alerts_word_instructions">Your messages, your passphrase or your keys could be exposed. If you trust what is listed above, type the word %1$s below to go on to unlock. If you don\'t recognize it, close vaultBoard and check your phone first. You can turn off each alert in Settings.</string>
+    <string name="alerts_word">Word from the text above</string>
+    <string name="alerts_word_required">Enter the word from the text above</string>
+    <string name="alerts_word_incorrect">That is not the word. It has changed: read the text again.</string>
+    <string name="alert_title_labeled">%1$s: %2$s</string>
+    <string name="alert_root">Root access</string>
+    <string name="alert_root_description">This phone seems to be rooted. Apps with root access can read everything vaultBoard protects.</string>
+    <string name="alert_tampering">App being modified</string>
+    <string name="alert_tampering_description">A tool that changes how apps work, such as Frida or Xposed, is running inside vaultBoard.</string>
+    <string name="alert_debugger">Debugger attached</string>
+    <string name="alert_debugger_description">Another program can inspect vaultBoard while it runs.</string>
+    <string name="alert_signature">Unofficial version</string>
+    <string name="alert_signature_description">This copy of vaultBoard was not signed by its developer and may have been altered.</string>
+    <string name="alert_emulator">Emulator</string>
+    <string name="alert_emulator_description">vaultBoard is not running on a real phone. Whoever controls the computer can read its data.</string>
+    <string name="alert_accessibility">Accessibility service</string>
+    <string name="alert_accessibility_description">This app can read the screen and act for you. Some need it to work, such as screen readers and password managers.</string>
+    <string-array name="alert_words">
+        <item>lantern</item>
+        <item>harbor</item>
+        <item>meadow</item>
+        <item>copper</item>
+        <item>orchard</item>
+        <item>pebble</item>
+        <item>velvet</item>
+        <item>thunder</item>
+        <item>saddle</item>
+        <item>willow</item>
+        <item>marble</item>
+        <item>compass</item>
+        <item>feather</item>
+        <item>garden</item>
+        <item>hammer</item>
+        <item>island</item>
+        <item>jacket</item>
+        <item>kettle</item>
+        <item>ladder</item>
+        <item>magnet</item>
+        <item>needle</item>
+        <item>oyster</item>
+        <item>pencil</item>
+        <item>quarry</item>
+        <item>ribbon</item>
+        <item>sailor</item>
+        <item>tunnel</item>
+        <item>umbrella</item>
+        <item>violin</item>
+        <item>walnut</item>
+        <item>yellow</item>
+        <item>zipper</item>
+        <item>anchor</item>
+        <item>basket</item>
+        <item>candle</item>
+        <item>desert</item>
+        <item>engine</item>
+        <item>falcon</item>
+        <item>glacier</item>
+        <item>helmet</item>
+    </string-array>
+
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_description">vaultBoard is a privacy-focused Android keyboard that encrypts your messages before they reach any messaging app. Your keys never leave your device.</string>

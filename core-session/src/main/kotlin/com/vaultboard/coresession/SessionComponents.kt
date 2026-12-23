@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import com.vaultboard.coredomain.data.SecureStoreOpener
+import com.vaultboard.coreids.RiskMonitor
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
@@ -19,7 +20,7 @@ import com.vaultboard.coresession.vault.SessionVault
  * La crea el Application y la expone vía [SessionComponentsOwner]; ningún módulo depende del
  * Application concreto.
  */
-class SessionComponents(context: Context, storeOpener: SecureStoreOpener) {
+class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val riskMonitor: RiskMonitor) {
 
     private val appContext = context.applicationContext
 
