@@ -22,14 +22,13 @@ dependencies {
     implementation(project(":core-storage"))
 
     implementation(libs.androidx.activity.compose)
-    // QR: generación (offline)
+    // QR: generación y lectura (offline)
     implementation(libs.zxing.core)
-    // QR: lectura on-device (offline)
-    implementation(libs.mlkit.barcode.scanning)
-    implementation(libs.kotlinx.coroutines.play.services)
     // Cámara
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
+
+    testImplementation(libs.junit4)
 }

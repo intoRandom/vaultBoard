@@ -23,6 +23,9 @@ internal interface ContactDao {
 
     @Update suspend fun update(contact: ContactEntity)
 
+    @Query("UPDATE contacts SET name = :name WHERE id = :contactId")
+    suspend fun rename(contactId: Long, name: String)
+
     @Query("UPDATE contacts SET verified = :verified WHERE id = :contactId")
     suspend fun setVerified(contactId: Long, verified: Boolean)
 

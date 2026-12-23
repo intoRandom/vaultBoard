@@ -2,9 +2,7 @@
 package com.vaultboard.feature.contacts.handshake.scan
 
 import android.util.Size
-import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -25,10 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.common.InputImage
 import com.vaultboard.corei18n.R
 import java.util.concurrent.Executors
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +66,8 @@ fun QrCameraPreview(
                             ResolutionSelector.Builder()
                                 .setResolutionStrategy(
                                     ResolutionStrategy(
-                                        Size(1280, 720),
+                                        // Un código post-cuántico tiene 117 cuadros por lado.
+                                        Size(1920, 1080),
                                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                                     )
                                 )
@@ -80,15 +77,15 @@ fun QrCameraPreview(
                         .build()
                         .also {
                             it.setAnalyzer(analysisExecutor) { imageProxy ->
-                                handleFrame(
-                                    imageProxy = imageProxy,
-                                    alreadyEmitted = hasEmittedResult,
-                                    scope = coroutineScope,
-                                    onResult = { result ->
-                                        hasEmittedResult = true
-                                        onResult(result)
+                                handleFrame(imageProxy, alreadyEmitted = hasEmittedResult) { result ->
+                                    // Al hilo principal, y solo si la pantalla sigue abierta.
+                                    coroutineScope.launch {
+                                        if (!hasEmittedResult) {
+                                            hasEmittedResult = true
+                                            onResult(result)
+                                        }
                                     }
-                                )
+                                }
                             }
                         }
 
@@ -112,39 +109,12 @@ fun QrCameraPreview(
     }
 }
 
-/**
- * Decides whether a frame should be analyzed and delegates the actual
- * decode to QrCodeReader on the given [scope]. Single-frame decode failures
- * are not reported — the next frame simply retries.
- */
-@OptIn(ExperimentalGetImage::class)
-private fun handleFrame(
-    imageProxy: ImageProxy,
-    alreadyEmitted: Boolean,
-    scope: CoroutineScope,
-    onResult: (QrScanResult) -> Unit
-) {
-    if (alreadyEmitted) {
-        imageProxy.close()
-        return
-    }
-
-    val mediaImage = imageProxy.image
-    if (mediaImage == null) {
-        imageProxy.close()
-        return
-    }
-
-    val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-
-    scope.launch {
-        // Sin close() CameraX deja de entregar frames.
-        try {
-            val result = QrCodeReader.decodeFromImageProxyBytes(inputImage)
-            val conclusive = result is QrScanResult.Success || (result is QrScanResult.Failure && result.conclusive)
-            if (conclusive) onResult(result)
-        } finally {
-            imageProxy.close()
-        }
+/** Un fotograma en el que no se lee nada no se informa: el siguiente lo reintenta. */
+private fun handleFrame(frame: ImageProxy, alreadyEmitted: Boolean, onResult: (QrScanResult) -> Unit) {
+    // Sin close() CameraX deja de entregar frames.
+    frame.use {
+        if (alreadyEmitted) return
+        val result = QrCodeReader.decodeFrame(it)
+        if (result is QrScanResult.Success || (result is QrScanResult.Failure && result.conclusive)) onResult(result)
     }
 }

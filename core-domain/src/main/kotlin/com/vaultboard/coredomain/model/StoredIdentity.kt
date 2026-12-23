@@ -3,7 +3,7 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Identidad local tal como se persiste: clave pública en claro + clave privada con doble
+ * Par de claves local (X25519 o ML-KEM) tal como se persiste: clave pública en claro + clave privada con doble
  * envoltura (definitions.md §4.1). Este tipo nunca contiene la clave privada en claro.
  *
  * inner*    = capa Keystore (sin auth requerida)

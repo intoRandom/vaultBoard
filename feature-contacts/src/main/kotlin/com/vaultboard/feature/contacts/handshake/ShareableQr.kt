@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -85,7 +84,8 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(kind.image),
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            // A todo el ancho: un código denso necesita los cuadros lo más grandes posible.
+            modifier = Modifier.fillMaxWidth()
         )
         DescriptionText(stringResource(kind.description))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

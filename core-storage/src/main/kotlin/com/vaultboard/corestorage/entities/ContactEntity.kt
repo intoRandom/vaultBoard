@@ -10,9 +10,8 @@ import androidx.room.PrimaryKey
  * fingerprint is derived (SHA-256 of publicKey, truncated for display), not a separate
  * cryptographic artifact — stored for fast lookup/display without recomputing on every read.
  *
- * ratchetMode is reserved for the future per-contact protection level (doc section 4.2:
- * none/symmetric/full Double Ratchet). Only symmetric exists today; this column exists so a future
- * value doesn't require a schema migration, but no logic branches on it yet.
+ * ratchetMode is RatchetMode.code (per-contact encryption type). kemKeyHash is only set for
+ * post-quantum contacts.
  */
 @Entity(tableName = "contacts")
 internal data class ContactEntity(
@@ -20,16 +19,10 @@ internal data class ContactEntity(
         val name: String,
         val publicKey: ByteArray,
         val fingerprint: String,
-        val ratchetMode: Int = RATCHET_MODE_SYMMETRIC,
-        @ColumnInfo(defaultValue = "0") val verified: Boolean = false
+        val ratchetMode: Int,
+        @ColumnInfo(defaultValue = "0") val verified: Boolean = false,
+        val kemKeyHash: ByteArray? = null
 ) {
-    companion object {
-        const val RATCHET_MODE_SYMMETRIC = 0
-        // Reserved for future use (doc section 4.2):
-        // const val RATCHET_MODE_NONE = 1
-        // const val RATCHET_MODE_FULL_DOUBLE_RATCHET = 2
-    }
-
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ContactEntity) return false
@@ -38,7 +31,8 @@ internal data class ContactEntity(
                 publicKey.contentEquals(other.publicKey) &&
                 fingerprint == other.fingerprint &&
                 ratchetMode == other.ratchetMode &&
-                verified == other.verified
+                verified == other.verified &&
+                kemKeyHash.contentEquals(other.kemKeyHash)
     }
 
     override fun hashCode(): Int {
@@ -48,6 +42,7 @@ internal data class ContactEntity(
         result = 31 * result + fingerprint.hashCode()
         result = 31 * result + ratchetMode
         result = 31 * result + verified.hashCode()
+        result = 31 * result + kemKeyHash.contentHashCode()
         return result
     }
 }

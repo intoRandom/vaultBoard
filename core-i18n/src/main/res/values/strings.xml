@@ -9,6 +9,7 @@
     <string name="action_close">Close</string>
     <string name="action_continue">Continue</string>
     <string name="action_done">Done</string>
+    <string name="action_save">Save</string>
     <string name="action_retry">Retry</string>
     <string name="loading">Loading…</string>
 
@@ -70,7 +71,6 @@
     <string name="contacts_description">Share an invitation to add a new contact, or scan theirs to finish one already in progress.</string>
     <string name="contacts_new">New contact</string>
     <string name="contacts_empty">No contacts yet.</string>
-    <string name="contact_delete_named">Delete %1$s</string>
     <string name="contact_delete">Delete contact</string>
     <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone.</string>
     <string name="contact_deleting">Deleting…</string>
@@ -80,9 +80,24 @@
     <string name="contact_name_error_short">Minimum %1$d characters</string>
     <string name="contact_name_error_duplicate">A contact with this name already exists</string>
 
+    <string name="contact_name_private">Only you can see this name.</string>
+    <string name="contact_edit_name">Edit name</string>
+    <string name="contact_summary">%1$s · %2$s</string>
+    <string name="contact_encryption">Encryption: %1$s</string>
+
+    <!-- Tipo de encriptación -->
+    <string name="encryption_choose">Choose how messages with this contact are encrypted. It can\'t be changed later: to use another type, add the person again as a new contact.</string>
+    <string name="encryption_standard">Standard</string>
+    <string name="encryption_standard_description">Each message uses its own key, which is then deleted. Recommended for most people.</string>
+    <string name="encryption_post_quantum">Post-quantum</string>
+    <string name="encryption_post_quantum_description">Like Standard, and also protects messages saved today from being read by future quantum computers. The QR codes are denser and harder to scan.</string>
+    <string name="encryption_passphrase_reason">Needed once, to create your post-quantum key.</string>
+
     <!-- Verificación de contacto -->
     <string name="contact_verified">Verified</string>
-    <string name="contact_not_verified">Not verified. Tap to verify.</string>
+    <string name="contact_verified_description">You compared the security code with this person.</string>
+    <string name="contact_not_verified">Not verified</string>
+    <string name="contact_not_verified_description">Compare the security code to be sure nobody else can read your messages.</string>
     <string name="verify_title">Verify contact</string>
     <string name="verify_description">Compare this code with %1$s in a call or in person. Never compare it in the chat where you shared the QR codes: whoever replaced a code there could replace this one too.</string>
     <string name="verify_both_phones">Both of you must have finished adding each other. The code is not secret, and each of you confirms it on your own phone.</string>
@@ -108,6 +123,7 @@
     <string name="qr_is_invitation">This is an invitation. Save the contact to get the reply code they need.</string>
     <string name="qr_is_reply">This is a reply to your invitation. Save the contact to finish.</string>
     <string name="qr_renews_contact">You already have this contact as %1$s. Continuing keeps the contact and renews its keys if the code is new.</string>
+    <string name="qr_additional_contact">You already have this person as %1$s, with %2$s encryption. Continuing adds a separate contact, so give it a different name. The current one keeps working.</string>
     <string name="qr_open_camera">Open camera</string>
     <string name="qr_from_gallery">From gallery</string>
     <string name="qr_completing">Completing…</string>

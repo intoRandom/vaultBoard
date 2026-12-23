@@ -9,18 +9,19 @@ import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
 
 /**
- * RATCHET_MODE_SYMMETRIC (definitions.md §4.1). Identificar un mensaje no depende de la cadena; solo
+ * Ratchet simétrico (definitions.md §4.1). Lo usan los tipos Standard y Post-quantum, que solo se
+ * diferencian en cómo se acordaron las claves iniciales. Identificar un mensaje no depende de la cadena; solo
  * descifrarlo la avanza. Las claves de los mensajes que faltan se guardan por si llegan más tarde.
  */
-object SymmetricRatchetStrategy : RatchetStrategy {
+class SymmetricRatchetStrategy(override val mode: RatchetMode) : RatchetStrategy {
 
-    /** Mensajes perdidos o sin enviar seguidos que se toleran antes de pedir renovar el contacto. */
-    const val MAX_SKIP = 1_000L
+    companion object {
+        /** Mensajes perdidos o sin enviar seguidos que se toleran antes de pedir renovar el contacto. */
+        const val MAX_SKIP = 1_000L
 
-    /** Al superarlo se descartan las más antiguas. */
-    const val MAX_STORED_KEYS = 100
-
-    override val mode = RatchetMode.SYMMETRIC
+        /** Al superarlo se descartan las más antiguas. */
+        const val MAX_STORED_KEYS = 100
+    }
 
     override fun locate(state: RatchetState, tag: ByteArray, nonce: ByteArray, maskedCounter: Long): Located? {
         val position = MessageLocator.locate(state.tagKeyReceive, tag, nonce, maskedCounter)

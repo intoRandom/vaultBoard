@@ -21,13 +21,13 @@ private fun ratchetModeOf(code: Int): RatchetMode =
 internal fun ContactEntity.toDomain() =
     Contact(
         id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
-        ratchetMode = ratchetModeOf(ratchetMode), verified = verified
+        ratchetMode = ratchetModeOf(ratchetMode), verified = verified, kemKeyHash = kemKeyHash
     )
 
 internal fun Contact.toEntity() =
     ContactEntity(
         id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
-        ratchetMode = ratchetMode.code, verified = verified
+        ratchetMode = ratchetMode.code, verified = verified, kemKeyHash = kemKeyHash
     )
 
 internal fun ContactSummaryRow.toDomain() =
@@ -37,20 +37,21 @@ internal fun RatchetStateEntity.toDomain(skippedKeys: List<SkippedKeyEntity>) =
     RatchetState(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
         skippedKeys.map { SkippedKey(it.position, it.messageKey) },
-        answered = answeredInitNonce?.let { init -> answeredResponseNonce?.let { AnsweredInvitation(init, it) } }
+        answered = answeredInitNonce?.let { init -> answeredResponseNonce?.let { AnsweredInvitation(init, it, answeredKemCiphertext) } }
     )
 
 internal fun RatchetState.toEntity() =
     RatchetStateEntity(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
-        answered?.initNonce, answered?.responseNonce
+        answered?.initNonce, answered?.responseNonce, answered?.kemCiphertext
     )
 
 internal fun IdentityEntity.toDomain() =
     StoredIdentity(publicKey, innerCiphertext, innerIv, envelopeCiphertext, envelopeIv, envelopeSalt)
 
-internal fun StoredIdentity.toEntity() =
+internal fun StoredIdentity.toEntity(rowId: Int) =
     IdentityEntity(
+        id = rowId,
         publicKey = publicKey,
         innerCiphertext = innerCiphertext,
         innerIv = innerIv,

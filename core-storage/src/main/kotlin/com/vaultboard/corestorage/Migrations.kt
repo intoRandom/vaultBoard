@@ -46,8 +46,16 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** Contactos post-cuánticos (definitions.md §9). Conserva todo; los existentes siguen como Standard. */
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `contacts` ADD COLUMN `kemKeyHash` BLOB")
+        db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredKemCiphertext` BLOB")
+    }
+}
+
 /**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

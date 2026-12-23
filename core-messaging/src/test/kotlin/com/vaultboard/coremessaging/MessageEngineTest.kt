@@ -4,6 +4,7 @@ package com.vaultboard.coremessaging
 
 import com.vaultboard.corecrypto.RatchetInit
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coreformat.Sk1Header
 import com.vaultboard.coreformat.Sk1Message
@@ -38,7 +39,7 @@ class MessageEngineTest {
         }
     }
 
-    private fun conversation(): Pair<Side, Side> {
+    private fun conversation(mode: RatchetMode = RatchetMode.SYMMETRIC): Pair<Side, Side> {
         val secret = Random.nextBytes(32)
         val salt = Random.nextBytes(32)
         val aliceKey = Random.nextBytes(32)
@@ -46,7 +47,7 @@ class MessageEngineTest {
         fun side(id: Long, name: String, local: ByteArray, remote: ByteArray): Side {
             val keys = RatchetInit.deriveSession(secret, local, remote, salt)
             return Side(
-                Contact(id = id, name = name, publicKey = remote, fingerprint = "fp-$id"),
+                Contact(id = id, name = name, publicKey = remote, fingerprint = "fp-$id", ratchetMode = mode),
                 RatchetState(id, keys.sendChainKey, keys.receiveChainKey, keys.sendTagKey, keys.receiveTagKey)
             )
         }
@@ -170,5 +171,20 @@ class MessageEngineTest {
         val v1 = original.header.copy(version = (Sk1Header.CURRENT_VERSION - 1).toByte())
         val wire = Sk1Message.build(original.routingTag, v1, original.payload)
         assertEquals(IncomingMatch.UnsupportedVersion, bob.identify(wire))
+    }
+
+    @Test
+    fun `the same person with both encryption types - each message goes to its contact`() {
+        val (alice, bob) = conversation()
+        val (alicePq, bobPq) = conversation(RatchetMode.POST_QUANTUM)
+        val standard = Contact(1, "alice", bob.contact.publicKey, "fp")
+        val postQuantum = Contact(2, "alice pq", bob.contact.publicKey, "fp", RatchetMode.POST_QUANTUM)
+        fun ownerOf(text: String) = engine.identify(text, listOf(standard, postQuantum)) {
+            if (it == 1L) bob.state else bobPq.state
+        }
+        assertEquals("alice", (ownerOf(alice.send("a")) as IncomingMatch.Readable).contact.name)
+        val pqMessage = alicePq.send("b")
+        assertEquals("alice pq", (ownerOf(pqMessage) as IncomingMatch.Readable).contact.name)
+        assertEquals("b", bobPq.read(pqMessage))
     }
 }

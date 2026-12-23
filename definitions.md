@@ -21,7 +21,9 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 ## 2. Licencia y distribución
 
 - **Licencia**: Apache-2.0 (`LICENSE` + `NOTICE`). Exige conservar el crédito en forks y redistribuciones. **[implementado]**
-- **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es LatinIME (AOSP/LineageOS, Apache-2.0); su aviso de copyright se conserva en `NOTICE`.
+- **Código de terceros**: solo licencias compatibles con Apache-2.0, sin copyleft (se descartan GPL como HeliBoard/OpenBoard). El teclado base es LatinIME (AOSP/LineageOS, Apache-2.0); su aviso de copyright se conserva en `NOTICE`, junto con los de las demás librerías. Al añadir o actualizar una, revisar su licencia y `NOTICE`.
+- **Alcance**: estas reglas se aplican a lo que se distribuye con la app. Las herramientas de desarrollo y test que no van en el APK pueden usar otra licencia libre (JUnit usa EPL).
+- **Sin librerías cerradas ni servicios de Google**: los QR se generan y se leen con ZXing. ML Kit se retiró porque es código cerrado y arrastraba telemetría.
 - **Reportes de errores**: plantilla de issues en `.github/ISSUE_TEMPLATE` (pasos, versión, dispositivo, nivel de seguridad), con aviso de no incluir datos privados. No hay reportes automáticos. **[implementado]**
 - **SDK**: `minSdk = 31` (Android 12). `targetSdk`/`compileSdk` en la última versión estable, siempre que no rompa el funcionamiento en Android 12 (hoy `targetSdk 37`, `compileSdk 37.2`; edge-to-edge en Main App e IME). **[implementado]**, validado en Android 12 y 13; falta validar en Android 16/17 antes de publicar.
 
@@ -36,6 +38,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Intercambio de identidad vía QR (Crear QR / Escanear QR) | [implementado] |
 | Contactos: crear vía handshake, listar, eliminar (gateado) | [implementado] |
 | Verificación de contacto con código de seguridad | [implementado] (sección 4) |
+| Tipo de encriptación por contacto (Standard / Post-quantum) y edición del nombre | [implementado] (4 y 9); en pruebas |
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
 | Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado] |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
@@ -44,7 +47,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | Descartado (sección 12) |
 | IDS local: detección, alerta con palabra al desbloquear y vista Alerts | [implementado] (sección 11) |
-| Protección post-cuántica (híbrida) | [a definir] |
+| Protección post-cuántica (híbrida) | [implementado] (sección 9); en pruebas |
 | Envío de archivos cifrados (`.vbx`) | [a definir] |
 | Vault cifrado de archivos y textos | [a definir] |
 | Respaldo / recuperación de identidad | backlog (fuera de esta etapa) |
@@ -52,7 +55,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 ## 4. Arquitectura criptográfica
 
 ```
-X25519 (acuerdo de clave por contacto)   [+ ML-KEM híbrido: a definir, sección 9]
+X25519 (acuerdo de clave por contacto)   [+ ML-KEM-768 en contactos Post-quantum, sección 9]
 ↓
 HKDF con salt aleatorio por intercambio (por dirección: chain_key_0 y tag_key)
 ↓
@@ -63,7 +66,15 @@ AEAD (AES-GCM)
 
 - Las claves privadas nunca se comparten ni se exportan.
 - El ratchet provee forward secrecy hacia atrás. No cubre mensajes futuros (no hay DH ratchet completo) — limitación aceptada.
-- `ratchetMode` por contacto determina el comportamiento. Hoy solo existe `RATCHET_MODE_SYMMETRIC`. "Sin ratchet" y "ratchet completo" quedan en backlog con el campo ya reservado.
+- **Tipo de encriptación** (`RatchetMode`): se elige al crear la invitación y **no se puede cambiar**. Para usar otro con la misma persona se crea un contacto adicional; el anterior sigue funcionando.
+
+| Tipo | Código | Qué hace |
+| --- | --- | --- |
+| Standard (por defecto) | 0 | X25519 + ratchet **simétrico**. No es doble ratchet: si copian las claves, hay que repetir el QR |
+| Post-quantum | 3 | El mismo ratchet, con claves iniciales de X25519 + ML-KEM-768 (sección 9) |
+| Doble ratchet | 2, reservado | Futuro (backlog): se recuperaría solo si copian las claves |
+
+El código 1 ("sin ratchet") se descartó: era la única opción más débil y no debe reutilizarse.
 
 ### Primitivas implementadas (`core-crypto`)
 
@@ -77,7 +88,7 @@ AEAD (AES-GCM)
 
 - `identify(text, contacts, stateOf)` → `NoMessage | UnsupportedVersion | UnknownSender | Own(contact) | AlreadyRead(contact) | OutOfSync(contact) | Readable(contact, message, position)`. Busca mensajes en cualquier parte del texto; si hay varios, prefiere el primero legible.
 - `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(Readable, state)` → `Decrypted(content, nextState)`.
-- Cada `ratchetMode` es una `RatchetStrategy` registrada (hoy solo `SymmetricRatchetStrategy`).
+- Cada `ratchetMode` es una `RatchetStrategy` registrada. Los dos tipos actuales usan `SymmetricRatchetStrategy`.
 - `MessageContent` (hoy solo `Text`) + `MessageContentCodec` (v1 = UTF-8 sin marco). Los tipos nuevos van dentro del plaintext cifrado, señalizados con una nueva `Sk1Header.version`.
 
 ### 4.1 Sincronización del ratchet **[implementado]**
@@ -95,7 +106,6 @@ Identificar un mensaje es independiente de la cadena; solo descifrarlo la avanza
 - **Con ratchet**: `tag = HMAC(tag_key, 0x01 || posición)[:8]`, con una `tag_key` por contacto y dirección, fija durante la sesión. Cambia en cada mensaje y permite reconocer cualquier posición, en cualquier orden, sin ventana de búsqueda.
 - **Posición oculta**: `counter = posición XOR HMAC(tag_key, 0x02 || nonce)[:8]`. Un observador no ve el orden ni la cantidad de mensajes.
 - **Límite aceptado**: quien extraiga la DB ya descifrada obtiene la `tag_key` y puede saber qué mensajes antiguos eran de cada contacto, aunque no leerlos.
-- **Sin ratchet (backlog)**: a definir.
 
 ### Fingerprint de contacto
 
@@ -107,7 +117,8 @@ Detecta que alguien haya **sustituido los QR** durante un intercambio a distanci
 
 - **Código** (`SafetyNumber`): 40 dígitos en 8 grupos de 5, derivados con SHA-512 de una etiqueta de versión y las dos claves públicas ordenadas. Sale igual en ambos teléfonos; si hubo sustitución, cada uno ve uno distinto. No es secreto.
 - **Cómo compararlo**: en una llamada, reconociendo a la persona, o en persona. **Nunca por el mismo chat**: quien cambió el QR también puede cambiar el número. El canal no tiene que ser secreto, solo difícil de suplantar.
-- **Pantalla** (`VerifyContactScreen`): se abre al tocar un contacto, tras `CRITICAL_ACTION`. "Coincide" lo marca como verificado; "No coincide" lo deja sin verificar y propone eliminarlo y repetir el intercambio. La marca se puede quitar. Cada persona confirma en su teléfono.
+- **Post-quantum** (`SafetyNumber.ofPostQuantum`): cubre también la clave ML-KEM de cada uno, con su propia etiqueta. Sin eso se podría sustituir solo la parte post-cuántica sin que se notara. El código de los contactos Standard no cambió.
+- **Pantalla** (`VerifyContactScreen`): se abre desde los datos del contacto (`ContactDetailsScreen`), tras `CRITICAL_ACTION`. "Coincide" lo marca como verificado; "No coincide" lo deja sin verificar y propone eliminarlo y repetir el intercambio. La marca se puede quitar. Cada persona confirma en su teléfono.
 - **Siempre explícita**: escanear con la cámara no verifica, porque la app no distingue el teléfono de la persona de otra pantalla.
 - **Una vez por contacto**: renovar la sesión conserva la clave pública y, por tanto, la verificación. Si la persona reinstala, tiene otra clave y aparece como contacto nuevo sin verificar.
 - **Avisos**: en la lista y en el panel cripto, al elegir el contacto y al leer un mensaje suyo. Nunca impiden enviar.
@@ -216,7 +227,7 @@ Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay p
 
 ### 5.9 Esquema de la DB y migraciones **[implementado]**
 
-- El esquema actual es **v4** (v3 fue el primero congelado; v4 agrega `contacts.verified`). Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- El esquema actual es **v5** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`). La clave ML-KEM propia ocupa una segunda fila de `identity`. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
 - Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
 - `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
 - Excepción anterior a la publicación: 1→2 elimina los contactos.
@@ -303,31 +314,28 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 
 `HandshakeCompletionController` es el único orquestador de la mitad del handshake que toca la DB.
 
-**QR v2 [implementado]**: `INIT` lleva un nonce aleatorio y `RESPONSE` lo repite junto con el suyo; ambos forman el salt de la sesión. Consecuencias:
+**QR v3 [implementado]**: igual que v2, más el tipo de encriptación en ambos códigos y, en Post-quantum, el material ML-KEM (sección 9). Desde v2, `INIT` lleva un nonce aleatorio y `RESPONSE` lo repite junto con el suyo; ambos forman el salt de la sesión. Consecuencias:
 
 - El intercambio funciona entero a distancia: invitación y respuesta se muestran igual (`ShareableQr`: QR, Share y Download). Share bloquea la app. La invitación continúa con Scan QR (también más tarde, desde Contacts) y la respuesta termina con Done.
 - `ScanQrScreen` lee el código antes de autenticar (es público, y así no hay claves en memoria durante la galería), detecta si es invitación o respuesta y después pide el nombre, ya rellenado si el contacto existe.
 - Escanear de nuevo la misma invitación devuelve **la misma respuesta** (`AnsweredInvitation`, guardada con la sesión actual), por si el QR se perdió al bloquear. Una invitación anterior a la sesión actual crea una sesión nueva: nunca se recuperan claves viejas.
 - Repetir el intercambio con una invitación nueva nunca reutiliza claves, y el intercambio siempre necesita los dos pasos: uno escanea y el otro escanea la respuesta.
-- Escanear a un contacto que ya existe (misma clave pública) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
+- Escanear a un contacto que ya existe (misma clave pública y mismo tipo) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
 - Se rechazan con su propio aviso: el QR propio, la respuesta a la invitación de otra persona y los códigos de otra versión.
 
 El QR puede llegar por otro medio en lugar de escanearse en persona. En ese caso conviene verificar el contacto (sección 4). El intercambio ya funciona de forma asíncrona; solo queda en backlog mostrar las invitaciones en curso.
 
-Con la protección post-cuántica (sección 9) el payload del QR crece notablemente; el diseño del QR debe contemplarlo.
+## 9. Protección post-cuántica **[implementado — en pruebas]**
 
-## 9. Protección post-cuántica **[a definir — fase 5]**
+Protege los mensajes que alguien guarde hoy para descifrarlos en el futuro con un ordenador cuántico. Es el tipo **Post-quantum** de un contacto.
 
-Dirección acordada: esquema **híbrido** (X25519 + KEM post-cuántico, candidato ML-KEM-768 vía BouncyCastle, ya dependencia del proyecto). El secreto compartido combina ambos en el HKDF, así que la seguridad se mantiene si cualquiera de los dos se rompe.
-
-Puntos a definir antes de implementar:
-
-- Tamaño del payload QR: ML-KEM-768 agrega unos 1,2 KB de clave pública y 1,1 KB de ciphertext. Evaluar la densidad del QR y la división en varios códigos.
-- Encaje en el handshake iniciador/secundador: el secundador encapsula y el iniciador desencapsula.
-- Almacenamiento de la identidad ML-KEM con la misma doble envoltura que la identidad X25519.
-- Señalización: modo de acuerdo de clave por contacto y versión de payload/header.
-- Contactos existentes: requieren repetir el handshake para obtener protección PQ.
-- Alcance: sin DH ratchet, la protección PQ cubre el secreto inicial. AES-256 y HMAC-SHA256 ya son resistentes con su tamaño actual.
+- **Híbrido**: X25519 + ML-KEM-768 (FIPS 203, BouncyCastle). Hay que romper los dos. El HKDF combina ambos secretos e incluye un resumen de la clave y del cifrado ML-KEM (`RatchetInit.derivePostQuantumSession`).
+- **Intercambio**: quien invita envía su clave ML-KEM (1.184 bytes); quien responde devuelve el cifrado (1.088) y el resumen de la suya (32). El resumen permite que el código de seguridad sea el mismo aunque después invite el otro.
+- **Un solo QR**: 1.235 bytes como máximo, 117 cuadros por lado, con redundancia L. La imagen usa al menos 10 px por cuadro para resistir la compresión de los chats. Lo lee ZXing (`QrImage`), con la cámara a 1920×1080. En una imagen fija reintenta a varios tamaños, porque con códigos densos falla en algunos.
+- **Clave propia**: se crea la primera vez que se usa este tipo, con la misma doble envoltura que la identidad. En Medium pide la passphrase esa vez. Cambiar la passphrase la reenvuelve (`SecurityUpdateController`).
+- **Siempre aleatoria, nunca derivada de la identidad X25519**: quien rompiera X25519 obtendría también esta clave.
+- **Mensajes**: no cambian de formato ni de tamaño. AES-256 y HMAC-SHA256 ya resisten.
+- **Límites**: no protege si roban las claves del teléfono, ni los mensajes de contactos Standard. El QR muestra qué tipo se está usando antes de guardar el contacto.
 
 ## 10. Privacidad
 
@@ -343,7 +351,7 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 | Predicción | Desactivada en todas las pantallas de vaultBoard; aprendizaje apagado por defecto (6.1) | [implementado] |
 | Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
 | Segundo plano | Bloqueo inmediato al salir de la Main App o del panel (5.8) | [implementado] |
-| Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"` sobre ML Kit) | [implementado] |
+| Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"`, por si una librería los pidiera) | [implementado] |
 | Backups | `allowBackup=false` (nube) + `dataExtractionRules` que excluye todo, incluida la transferencia entre dispositivos (Android 12+) | [implementado] |
 
 ## 11. IDS local **[implementado]**
@@ -423,7 +431,7 @@ vaultBoard/
 ├── build-logic/          # convention plugins: vaultboard.android.{application,library,compose}, .jvm.library
 ├── gradle/libs.versions.toml   # única fuente de versiones
 │
-├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, SafetyNumber, RatchetInit
+├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, SafetyNumber, RatchetInit, KeyEncapsulation (ML-KEM)
 ├── core-format/          (JVM)     Sk1Header, Sk1Message, QrPayload, Base64Codec
 ├── core-domain/          (JVM)     model/ · repository/ (contratos) · data/ (SecureTransaction, SecureStoreOpener)
 ├── core-messaging/       (JVM)     MessageEngine, ratchet/, content/
@@ -437,7 +445,7 @@ vaultBoard/
 │
 ├── feature-onboarding/   OnboardingWizardScreen, WizardController
 ├── feature-auth/         LoginScreen
-├── feature-contacts/     ContactsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
+├── feature-contacts/     ContactsScreen, ContactDetailsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
 ├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AlertsScreen, AboutScreen
 ├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
 ├── feature-ime/          SecureInputMethodService, StripKeys, CapturePolicy
@@ -467,10 +475,10 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
-| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v4) | [implementado] (5.9) |
+| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v5) | [implementado] (5.9) |
 | Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado] |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
-| Post-cuántico | Híbrido X25519 + ML-KEM | [a definir] (9) |
+| Post-cuántico | Híbrido X25519 + ML-KEM-768, por contacto | [implementado] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
@@ -491,7 +499,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | **2. UI y UX** | Verificación de contacto · LICENSE/NOTICE · plantilla de issues (18.2). **[hecho]** |
 | **3. Teclado** | LatinIME + botón del panel cripto + ajustes propios del teclado + predicción apagada en vaultBoard (18.3). **[hecho]** |
 | **4. Privacidad / IDS** | Ventanas superpuestas, accesibilidad e IDS (18.4). **[hecho]**, salvo lo que exige Android 14+ o la clave de release |
-| **5. Post-cuántico** | Diseño y consenso, luego implementación (18.5) |
+| **5. Post-cuántico** | Tipo de encriptación por contacto y ML-KEM híbrido (18.5). Código completo; en pruebas |
 | **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
 
 Cada fase se detalla y se acuerda antes de escribir código. En las secciones siguientes, **Acordado** es decisión tomada, **Por definir** se resuelve con el responsable del proyecto al empezar la fase, y **Propuesta** es solo una sugerencia sin aprobar.
@@ -551,10 +559,9 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 **Objetivo**: que los mensajes guardados hoy no puedan leerse en el futuro con un ordenador cuántico.
 
-- *Acordado*: esquema híbrido X25519 + KEM post-cuántico, para no depender de uno solo (sección 9).
-- *Por definir*: los puntos de la sección 9. El decisivo es cómo caben las claves en el QR, porque determina el flujo de intercambio.
-- *Contexto técnico*: `RatchetInit.deriveSession` ya combina el secreto con un salt por HKDF, así que basta ampliar la entrada. `QrPayload.version` y `Sk1Header.version` permiten avisar de versiones distintas. Guardar la identidad ML-KEM exige una migración. Quien ya tenga contactos deberá repetir el intercambio, lo que renueva la sesión sin duplicarlos.
-- *Orden*: si se hace antes de tener muchos usuarios, menos personas tendrán que repetir el intercambio.
+- *Hecho*: tipo de encriptación por contacto, Post-quantum híbrido en un solo QR (9), datos del contacto con nombre editable, y verificación que cubre las dos claves (4).
+- *Decidido*: el doble ratchet pasa a una fase posterior; "sin ratchet" se descarta; los contactos existentes siguen como Standard sin repetir el intercambio.
+- *Falta*: probarlo entre los dos teléfonos en los tres niveles.
 
 ### 18.6 Fase 6 — Archivos y vault
 
@@ -568,7 +575,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 - **Historial de git**: **[resuelto]** el 2026-12-22 se retiraron de todos los commits la DB de prueba y `gradle-8.7-bin.zip` (128 MiB, por encima del límite de GitHub). Los identificadores de los commits cambiaron. Los autores usan un correo `noreply`.
 - **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
-- **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher, BouncyCastle y ML Kit, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
+- **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher y BouncyCastle, una pantalla de licencias visible en la app (la pide Zetetic para SQLCipher), y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
 - **Firma en el IDS**: poner el SHA-256 del certificado de release en `officialSignature` (`VaultBoardApplication`). Mientras sea `null`, una copia alterada no se detecta.
 - **Versión**: `versionName` sigue en `0.3-CP3` y `versionCode` en 1; acordar la numeración pública.
 - **Requisitos de Google Play** (sección 1): revisar permisos, política de privacidad y declaración de uso como teclado.
@@ -577,7 +584,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 - Respaldo / recuperación de identidad y contactos.
 - Lista visible de "invitaciones en curso" (el intercambio asíncrono ya funciona, sección 8).
-- Modos de ratchet "sin ratchet" y "ratchet completo" (Double Ratchet).
+- Doble ratchet como tercer tipo de encriptación (código 2 ya reservado). Es la parte más compleja y alarga cada mensaje.
 - Rotación del par de identidad raíz.
 - Passphrase de coacción: una segunda passphrase que, al escribirla en el login, borra todo. No aplica en Low y necesita diseño propio (riesgo de borrado accidental, sin respaldo).
 - Minimización fina de memoria en Medium/High.
@@ -585,7 +592,7 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-23): fases 1, 2 y 3 fusionadas en `main`. Fase 4 terminada en la rama `fase-4-ids`, sin fusionar a `main`. Sigue la fase 5 (18.5). No hay repositorio remoto: se crea al terminar las fases.
+**Estado** (2026-12-23): fases 1 a 4 fusionadas en `main`. Fase 5 con el código completo en la rama `fase-5-postcuantico`, en pruebas (18.5). No hay repositorio remoto: se crea al terminar las fases.
 
 **Forma de trabajo acordada**
 
@@ -607,6 +614,7 @@ Los tests de dispositivo se instalan como app aparte (`com.vaultboard.corestorag
 **Puntos delicados**
 
 - Un cambio en `SafetyNumber` hace que dos versiones muestren códigos distintos para el mismo contacto, como si hubiera un ataque.
+- Actualizar BouncyCastle puede dejar a todos fuera si cambia Argon2id: `PassphraseKdfTest` lo comprueba con un valor fijo.
 - Un cambio en `Sk1Header`, `QrPayload` o `RatchetInit` rompe la compatibilidad entre teléfonos: exige subir la versión del formato.
 - Un cambio de tablas exige migración (5.9). Desinstalar la app borra la identidad y los contactos, y no hay respaldo.
 - Ninguna salida a otra app debe mantener la sesión abierta, salvo que tenga que volver con un resultado (`ExternalFlow`, 5.8).

@@ -20,6 +20,7 @@ interface ContactRepository {
     /** Inserta y devuelve el id asignado. Falla si ya existe. */
     suspend fun insert(contact: Contact): Long
     suspend fun update(contact: Contact)
+    suspend fun rename(contactId: Long, name: String)
     suspend fun setVerified(contactId: Long, verified: Boolean)
     suspend fun deleteById(contactId: Long)
     suspend fun getById(contactId: Long): Contact?
@@ -38,6 +39,10 @@ interface IdentityRepository {
     suspend fun get(): StoredIdentity?
     /** Inserta o reemplaza (identidad única). */
     suspend fun save(identity: StoredIdentity)
+
+    /** Par ML-KEM, con la misma protección. null hasta que se usa el primer contacto post-cuántico. */
+    suspend fun getKem(): StoredIdentity?
+    suspend fun saveKem(identity: StoredIdentity)
 }
 
 interface SettingsRepository {

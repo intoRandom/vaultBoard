@@ -30,7 +30,8 @@ internal data class RatchetStateEntity(
     val counterSend: Long = 0,
     val counterReceive: Long = 0,
     val answeredInitNonce: ByteArray? = null,
-    val answeredResponseNonce: ByteArray? = null
+    val answeredResponseNonce: ByteArray? = null,
+    val answeredKemCiphertext: ByteArray? = null
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -43,7 +44,8 @@ internal data class RatchetStateEntity(
                 counterSend == other.counterSend &&
                 counterReceive == other.counterReceive &&
                 answeredInitNonce.contentEquals(other.answeredInitNonce) &&
-                answeredResponseNonce.contentEquals(other.answeredResponseNonce)
+                answeredResponseNonce.contentEquals(other.answeredResponseNonce) &&
+                answeredKemCiphertext.contentEquals(other.answeredKemCiphertext)
     }
 
     override fun hashCode(): Int {
@@ -56,6 +58,7 @@ internal data class RatchetStateEntity(
         result = 31 * result + counterReceive.hashCode()
         result = 31 * result + answeredInitNonce.contentHashCode()
         result = 31 * result + answeredResponseNonce.contentHashCode()
+        result = 31 * result + answeredKemCiphertext.contentHashCode()
         return result
     }
 }

@@ -39,4 +39,25 @@ class SafetyNumberTest {
         val high = ByteArray(32) { (200 + it).toByte() } // bytes negativos en Kotlin: orden sin signo
         assertEquals("35533 70934 00345 48682 47604 46214 35390 36227", SafetyNumber.of(high, low).joinToString(" "))
     }
+
+    @Test
+    fun `post-quantum - same code on both phones, and a replaced ML-KEM key changes it`() {
+        val a = SafetyNumber.Identity(ana, Random.nextBytes(32))
+        val b = SafetyNumber.Identity(luis, Random.nextBytes(32))
+        assertEquals(SafetyNumber.ofPostQuantum(a, b), SafetyNumber.ofPostQuantum(b, a))
+        val replaced = SafetyNumber.Identity(luis, Random.nextBytes(32))
+        assertNotEquals(SafetyNumber.ofPostQuantum(a, b), SafetyNumber.ofPostQuantum(a, replaced))
+        assertNotEquals(SafetyNumber.of(ana, luis), SafetyNumber.ofPostQuantum(a, b))
+    }
+
+    @Test
+    fun `post-quantum - known keys give the known code`() {
+        fun run(start: Int) = ByteArray(32) { (start + it).toByte() }
+        assertEquals(
+            "51769 12962 98396 53634 91508 45508 06535 47678",
+            SafetyNumber.ofPostQuantum(
+                SafetyNumber.Identity(run(200), run(20)), SafetyNumber.Identity(run(0), run(10))
+            ).joinToString(" ")
+        )
+    }
 }

@@ -6,7 +6,8 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Single-row table: the app's own identity. Never more than one row (id is fixed).
+ * The app's own key pairs, one fixed row each: X25519 identity ([IDENTITY_ROW_ID]) and, once a
+ * post-quantum contact is used, ML-KEM ([KEM_ROW_ID]). Same double wrapping for both.
  *
  * The private key is wrapped twice before reaching this table (doc: identity key requires
  * passphrase, not biometrics — the DB itself is the biometric gate):
@@ -19,7 +20,7 @@ import androidx.room.PrimaryKey
  */
 @Entity(tableName = "identity")
 internal data class IdentityEntity(
-        @PrimaryKey val id: Int = SINGLE_ROW_ID,
+        @PrimaryKey val id: Int,
         val publicKey: ByteArray,
         val innerCiphertext: ByteArray,
         val innerIv: ByteArray,
@@ -28,7 +29,8 @@ internal data class IdentityEntity(
         val envelopeSalt: ByteArray
 ) {
     companion object {
-        const val SINGLE_ROW_ID = 0
+        const val IDENTITY_ROW_ID = 0
+        const val KEM_ROW_ID = 1
     }
 
     override fun equals(other: Any?): Boolean {

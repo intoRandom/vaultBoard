@@ -2,6 +2,8 @@
 
 package com.vaultboard.corecrypto
 
+import java.security.MessageDigest
+
 /**
  * Deriva las claves iniciales de una sesión con un contacto a partir del secreto ECDH: una cadena y
  * una tagKey ([MessageLocator]) por dirección.
@@ -16,6 +18,7 @@ object RatchetInit {
 
     private const val KEY_SIZE_BYTES = 32
     private const val CONTEXT = "vaultboard-session-v2"
+    private const val CONTEXT_POST_QUANTUM = "vaultboard-session-pq-v1"
 
     class SessionKeys(
         val sendChainKey: ByteArray,
@@ -29,6 +32,40 @@ object RatchetInit {
         localPublicKey: ByteArray,
         remotePublicKey: ByteArray,
         sessionSalt: ByteArray
+    ): SessionKeys = derive(CONTEXT, sharedSecret, localPublicKey, remotePublicKey, sessionSalt)
+
+    /**
+     * Sesión híbrida (definitions.md §9): hacen falta los dos secretos, el de X25519 y el de ML-KEM. La
+     * clave y el cifrado ML-KEM entran en la derivación: si alguien los cambia, las claves no coinciden.
+     */
+    fun derivePostQuantumSession(
+        sharedSecret: ByteArray,
+        kemSecret: ByteArray,
+        kemPublicKey: ByteArray,
+        kemCiphertext: ByteArray,
+        localPublicKey: ByteArray,
+        remotePublicKey: ByteArray,
+        sessionSalt: ByteArray
+    ): SessionKeys {
+        val exchange = MessageDigest.getInstance("SHA-256").run {
+            update(kemPublicKey)
+            digest(kemCiphertext)
+        }
+        val combined = sharedSecret + kemSecret
+        try {
+            return derive(CONTEXT_POST_QUANTUM, combined, localPublicKey, remotePublicKey, sessionSalt, exchange)
+        } finally {
+            combined.fill(0)
+        }
+    }
+
+    private fun derive(
+        context: String,
+        secret: ByteArray,
+        localPublicKey: ByteArray,
+        remotePublicKey: ByteArray,
+        sessionSalt: ByteArray,
+        exchange: ByteArray = ByteArray(0)
     ): SessionKeys {
         val localIsFirst = compareBytes(localPublicKey, remotePublicKey) < 0
         val first = if (localIsFirst) localPublicKey else remotePublicKey
@@ -37,9 +74,9 @@ object RatchetInit {
         val receive = if (localIsFirst) "B-to-A" else "A-to-B"
 
         fun derive(purpose: String, direction: String): ByteArray = Hkdf.derive(
-            inputKeyMaterial = sharedSecret,
+            inputKeyMaterial = secret,
             salt = sessionSalt,
-            info = "$CONTEXT:$purpose:$direction:".toByteArray(Charsets.UTF_8) + first + second,
+            info = "$context:$purpose:$direction:".toByteArray(Charsets.UTF_8) + first + second + exchange,
             outputLengthBytes = KEY_SIZE_BYTES
         )
 

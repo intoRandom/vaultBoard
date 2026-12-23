@@ -16,11 +16,13 @@ import com.vaultboard.corestorage.dao.ContactDao
 import com.vaultboard.corestorage.dao.IdentityDao
 import com.vaultboard.corestorage.dao.RatchetStateDao
 import com.vaultboard.corestorage.entities.AppSettingsEntity
+import com.vaultboard.corestorage.entities.IdentityEntity
 import com.vaultboard.corestorage.entities.SkippedKeyEntity
 
 internal class RoomContactRepository(private val dao: ContactDao) : ContactRepository {
     override suspend fun insert(contact: Contact): Long = dao.insert(contact.toEntity())
     override suspend fun update(contact: Contact) = dao.update(contact.toEntity())
+    override suspend fun rename(contactId: Long, name: String) = dao.rename(contactId, name)
     override suspend fun setVerified(contactId: Long, verified: Boolean) = dao.setVerified(contactId, verified)
     override suspend fun deleteById(contactId: Long) = dao.deleteById(contactId)
     override suspend fun getById(contactId: Long): Contact? = dao.getById(contactId)?.toDomain()
@@ -45,8 +47,10 @@ internal class RoomRatchetStateRepository(private val dao: RatchetStateDao) : Ra
 }
 
 internal class RoomIdentityRepository(private val dao: IdentityDao) : IdentityRepository {
-    override suspend fun get(): StoredIdentity? = dao.get()?.toDomain()
-    override suspend fun save(identity: StoredIdentity) = dao.insert(identity.toEntity())
+    override suspend fun get(): StoredIdentity? = dao.get(IdentityEntity.IDENTITY_ROW_ID)?.toDomain()
+    override suspend fun save(identity: StoredIdentity) = dao.insert(identity.toEntity(IdentityEntity.IDENTITY_ROW_ID))
+    override suspend fun getKem(): StoredIdentity? = dao.get(IdentityEntity.KEM_ROW_ID)?.toDomain()
+    override suspend fun saveKem(identity: StoredIdentity) = dao.insert(identity.toEntity(IdentityEntity.KEM_ROW_ID))
 }
 
 internal class RoomSettingsRepository(private val dao: AppSettingsDao) : SettingsRepository {

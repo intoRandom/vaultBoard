@@ -30,6 +30,7 @@ import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.ErrorText
+import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PassphraseField
@@ -39,12 +40,14 @@ import com.vaultboard.coreui.components.VaultTextField
 import com.vaultboard.coreui.components.rememberFieldValidation
 import com.vaultboard.coreui.components.validateAll
 import com.vaultboard.feature.contacts.contactNameError
+import com.vaultboard.feature.contacts.description
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.HandshakeResult
 import com.vaultboard.feature.contacts.handshake.QrKind
 import com.vaultboard.feature.contacts.handshake.ScannedCode
 import com.vaultboard.feature.contacts.handshake.ShareableQr
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
+import com.vaultboard.feature.contacts.title
 import kotlinx.coroutines.CancellationException
 
 /** Every transient/sensitive value this flow holds — cleared on dispose regardless of exit path. */
@@ -64,7 +67,7 @@ private sealed class ScanQrStep {
     object Scanning : ScanQrStep()
     data class Authorizing(val payload: QrPayload) : ScanQrStep()
     data class Inspecting(val payload: QrPayload) : ScanQrStep()
-    data class EnteringDetails(val payload: QrPayload, val existingName: String?) : ScanQrStep()
+    data class EnteringDetails(val payload: QrPayload, val code: ScannedCode.Usable) : ScanQrStep()
     data class Completing(val details: EnteringDetails) : ScanQrStep()
     data class RespondingAsSecondary(val responseQr: Bitmap) : ScanQrStep()
     data class Error(@param:StringRes val message: Int) : ScanQrStep()
@@ -194,7 +197,7 @@ fun ScanQrScreen(
                                 when (val code = handshakeController.inspect(current.payload, flowState.freshDbKey)) {
                                     is ScannedCode.Usable -> {
                                         contactName = code.existingName.orEmpty()
-                                        step = ScanQrStep.EnteringDetails(current.payload, code.existingName)
+                                        step = ScanQrStep.EnteringDetails(current.payload, code)
                                     }
                                     is ScannedCode.OwnCode -> scanAgain(R.string.qr_error_own_code)
                                     is ScannedCode.OtherRecipient -> scanAgain(R.string.qr_error_other_recipient)
@@ -215,7 +218,25 @@ fun ScanQrScreen(
                                     else R.string.qr_is_reply
                                 )
                             )
-                            current.existingName?.let { DescriptionText(stringResource(R.string.qr_renews_contact, it)) }
+                            ItemCard(
+                                title = stringResource(
+                                    R.string.contact_encryption, stringResource(current.code.mode.title())
+                                ),
+                                description = stringResource(current.code.mode.description())
+                            )
+                            val existingName = current.code.existingName
+                            val otherContact = current.code.otherContact
+                            if (existingName != null) {
+                                DescriptionText(stringResource(R.string.qr_renews_contact, existingName))
+                            } else if (otherContact != null) {
+                                DescriptionText(
+                                    stringResource(
+                                        R.string.qr_additional_contact,
+                                        otherContact.name,
+                                        stringResource(otherContact.ratchetMode.title())
+                                    )
+                                )
+                            }
 
                             VaultTextField(
                                 value = contactName,

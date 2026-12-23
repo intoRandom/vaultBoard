@@ -50,10 +50,22 @@ fun rememberQrImagePickerLauncher(
     }
 }
 
+/** Una foto más grande se reduce: gastaría memoria sin leerse mejor. */
+private const val MAX_IMAGE_SIDE = 2400
+
 private suspend fun decodeBitmapFromUri(uri: Uri, context: android.content.Context): Bitmap? = withContext(Dispatchers.IO) {
     try {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
-        ImageDecoder.decodeBitmap(source)
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // QrCodeReader lee los píxeles
+            val largest = maxOf(info.size.width, info.size.height)
+            if (largest > MAX_IMAGE_SIDE) {
+                decoder.setTargetSize(
+                    (info.size.width * MAX_IMAGE_SIDE / largest).coerceAtLeast(1),
+                    (info.size.height * MAX_IMAGE_SIDE / largest).coerceAtLeast(1)
+                )
+            }
+        }
     } catch (e: Exception) {
         null
     }

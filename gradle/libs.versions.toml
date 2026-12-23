@@ -23,10 +23,8 @@ camerax = "1.7.0"
 room = "2.8.5"
 sqlcipher = "4.14.1"
 sqlite = "2.7.1"
-bouncycastle = "1.78.1"
+bouncycastle = "1.80.2"
 zxing = "3.5.3"
-mlkitBarcode = "17.3.0"
-coroutinesPlayServices = "1.8.1"
 
 # Dependencias de LatinIME (keyboard-latin).
 autofill = "1.1.0"
@@ -74,8 +72,6 @@ androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "sqlite" }
 
 bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
-mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }
-kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
 
 androidx-autofill = { module = "androidx.autofill:autofill", version.ref = "autofill" }
 androidx-preference = { module = "androidx.preference:preference", version.ref = "preference" }

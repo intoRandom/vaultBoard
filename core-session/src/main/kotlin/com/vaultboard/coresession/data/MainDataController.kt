@@ -22,6 +22,13 @@ class MainDataController(private val dataAccess: SecureDataAccess) {
         _data.value = MainAppData(contacts = contacts)
     }
 
+    suspend fun renameContact(contactId: Long, name: String, freshDbKeyForHigh: ByteArray? = null) {
+        dataAccess.transaction(freshDbKeyForHigh) {
+            contacts.rename(contactId, name)
+            setData(contacts = contacts.getAllSummaries())
+        }
+    }
+
     /**
      * Mutation + reload in the same DB session, reusing the same freshDbKeyForHigh already derived
      * for this authenticated flow — doc: never trigger a second, separate auth just to refresh.

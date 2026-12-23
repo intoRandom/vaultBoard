@@ -3,14 +3,18 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Modo de protección por contacto (definitions.md §3). [code] es el valor persistido y el que
+ * Tipo de encriptación de un contacto; se elige al crearlo y no cambia (definitions.md §4). [code] es el valor persistido y el que
  * viaja en Sk1Header.ratchetMode; nunca reutilizar un código.
  *
- * Reservados para el futuro: NONE = 1, DOUBLE_RATCHET = 2 — se agregan aquí junto con su
- * RatchetStrategy en core-messaging, sin tocar el resto del código.
+ * Reservados: 1 ("sin ratchet", descartado) y 2 (DOUBLE_RATCHET, futuro) — se agregan aquí junto con
+ * su RatchetStrategy en core-messaging.
  */
 enum class RatchetMode(val code: Int) {
-    SYMMETRIC(0);
+    /** "Standard": claves iniciales de X25519 y ratchet simétrico. */
+    SYMMETRIC(0),
+
+    /** El mismo ratchet, con claves iniciales de X25519 + ML-KEM-768 (definitions.md §9). */
+    POST_QUANTUM(3);
 
     companion object {
         fun fromCode(code: Int): RatchetMode? = entries.firstOrNull { it.code == code }

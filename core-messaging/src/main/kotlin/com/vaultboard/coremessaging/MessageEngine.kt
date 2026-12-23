@@ -21,7 +21,10 @@ import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
  * operación de DB.
  */
 class MessageEngine(
-    strategies: List<RatchetStrategy> = listOf(SymmetricRatchetStrategy),
+    strategies: List<RatchetStrategy> = listOf(
+        SymmetricRatchetStrategy(RatchetMode.SYMMETRIC),
+        SymmetricRatchetStrategy(RatchetMode.POST_QUANTUM)
+    ),
     private val codec: MessageContentCodec = TextContentCodecV1
 ) {
     private val strategyByMode: Map<RatchetMode, RatchetStrategy> = strategies.associateBy { it.mode }

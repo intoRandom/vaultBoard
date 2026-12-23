@@ -4,6 +4,8 @@ package com.vaultboard.feature.settings
 
 import android.content.Context
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.corekeystore.WrappedKeyMaterial
 import com.vaultboard.coresession.auth.SecurityLevelStore
 import com.vaultboard.coresession.data.SecureDataAccess
 import com.vaultboard.coresession.vault.SessionVault
@@ -41,7 +43,7 @@ class SecurityUpdateController(
      */
     suspend fun applyNewSecurity(
             authenticatedCipher: Cipher,
-            currentInnerWrapped: com.vaultboard.corekeystore.WrappedKeyMaterial,
+            currentInnerWrapped: WrappedKeyMaterial,
             newLevel: SecurityLevel,
             newPassphrase: String
     ) = withContext(NonCancellable) {
@@ -56,22 +58,10 @@ class SecurityUpdateController(
                 // DB_KEY), only its passphrase layer changes.
                 val newDbEnvelope = envelopeCipher.wrap(currentInnerWrapped, newPassphrase)
 
-                // Re-wrap identity key: decrypt with its own inner Keystore layer first (no auth
-                // gate, doc 4.1), then re-wrap the passphrase layer with the new passphrase.
-                val identityInnerWrapped =
-                        com.vaultboard.corekeystore.WrappedKeyMaterial(
-                                ciphertext = storedIdentity.innerCiphertext,
-                                iv = storedIdentity.innerIv
-                        )
-                val newIdentityEnvelope = envelopeCipher.wrap(identityInnerWrapped, newPassphrase)
-
-                identity.save(
-                        storedIdentity.withEnvelope(
-                                ciphertext = newIdentityEnvelope.ciphertext,
-                                iv = newIdentityEnvelope.iv,
-                                salt = newIdentityEnvelope.salt
-                        )
-                )
+                // Own private keys: only their passphrase layer changes. Leaving one behind would make
+                // it unreadable with the new passphrase.
+                identity.save(rewrap(storedIdentity, newPassphrase))
+                identity.getKem()?.let { identity.saveKem(rewrap(it, newPassphrase)) }
 
                 settings.setSecurityLevel(newLevel)
 
@@ -83,5 +73,10 @@ class SecurityUpdateController(
         }
 
         sessionVault.invalidate()
+    }
+
+    private suspend fun rewrap(stored: StoredIdentity, newPassphrase: String): StoredIdentity {
+        val envelope = envelopeCipher.wrap(WrappedKeyMaterial(stored.innerCiphertext, stored.innerIv), newPassphrase)
+        return stored.withEnvelope(envelope.ciphertext, envelope.iv, envelope.salt)
     }
 }

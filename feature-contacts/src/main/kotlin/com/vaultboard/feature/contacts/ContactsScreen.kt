@@ -5,10 +5,6 @@ package com.vaultboard.feature.contacts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +39,7 @@ fun ContactsScreen(
     val mainData by mainDataController.data.collectAsState()
     var showCreateQr by remember { mutableStateOf(false) }
     var showScanQr by remember { mutableStateOf(false) }
+    var selectedContactId by remember { mutableStateOf<Long?>(null) }
     var contactToVerify by remember { mutableStateOf<ContactSummary?>(null) }
     var contactToDelete by remember { mutableStateOf<ContactSummary?>(null) }
 
@@ -97,6 +94,21 @@ fun ContactsScreen(
         return
     }
 
+    // Por id: tras editarlo se ven los datos nuevos, y si se elimina vuelve a la lista.
+    mainData.contacts.firstOrNull { it.id == selectedContactId }?.let { contact ->
+        ContactDetailsScreen(
+                contact = contact,
+                otherNames = mainData.contacts.filter { it.id != contact.id }.map { it.name },
+                level = level,
+                entryController = entryController,
+                mainDataController = mainDataController,
+                onVerify = { contactToVerify = contact },
+                onDelete = { contactToDelete = contact },
+                onClose = { selectedContactId = null }
+        )
+        return
+    }
+
     MenuScreen(
             title = stringResource(R.string.contacts_title),
             description = stringResource(R.string.contacts_description),
@@ -125,18 +137,14 @@ fun ContactsScreen(
                                             ItemCard(
                                                     title = contact.name,
                                                     description = stringResource(
-                                                            if (contact.verified) R.string.contact_verified
-                                                            else R.string.contact_not_verified
+                                                            R.string.contact_summary,
+                                                            stringResource(
+                                                                    if (contact.verified) R.string.contact_verified
+                                                                    else R.string.contact_not_verified
+                                                            ),
+                                                            stringResource(contact.ratchetMode.title())
                                                     ),
-                                                    onClick = { contactToVerify = contact },
-                                                    trailing = {
-                                                        IconButton(onClick = { contactToDelete = contact }) {
-                                                            Icon(
-                                                                    Icons.Filled.Delete,
-                                                                    contentDescription = stringResource(R.string.contact_delete_named, contact.name)
-                                                            )
-                                                        }
-                                                    }
+                                                    onClick = { selectedContactId = contact.id }
                                             )
                                         }
                                     }

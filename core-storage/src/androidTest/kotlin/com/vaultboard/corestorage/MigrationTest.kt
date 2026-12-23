@@ -4,7 +4,12 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vaultboard.coredomain.data.SecureStoreSession
+import com.vaultboard.coredomain.model.AnsweredInvitation
+import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.RatchetMode
+import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coredomain.model.StoredIdentity
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
@@ -119,5 +124,51 @@ class MigrationTest {
             assertEquals(5L, state.counterSend)
             assertEquals(0x0B, state.answered!!.responseNonceFor(byteArrayOf(0x0A))!!.single().toInt())
         }
+    }
+
+    @Test
+    fun from4_keepsContactsVerifiedAndStandard_withoutPostQuantumKey() {
+        createDatabase(
+            4,
+            "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 0, 1)",
+            "INSERT INTO ratchet_states VALUES (1, x'01', x'02', x'03', x'04', 5, 9, x'0A', x'0B')"
+        )
+        openMigrated {
+            val contact = contacts.getAll().single()
+            assertTrue(contact.verified)
+            assertEquals(RatchetMode.SYMMETRIC, contact.ratchetMode)
+            assertNull(contact.kemKeyHash)
+            val state = ratchetStates.getByContactId(1)!!
+            assertEquals(5L, state.counterSend)
+            assertNull(state.answered!!.kemCiphertext)
+            assertNull(identity.getKem())
+        }
+    }
+
+    @Test
+    fun postQuantumData_isStoredApartFromTheIdentity() = openMigrated {
+        fun keys(seed: Int) = List(6) { byteArrayOf((seed + it).toByte()) }
+            .let { StoredIdentity(it[0], it[1], it[2], it[3], it[4], it[5]) }
+        identity.save(keys(10))
+        identity.saveKem(keys(20))
+        assertEquals(10, identity.get()!!.publicKey.single().toInt())
+        assertEquals(20, identity.getKem()!!.publicKey.single().toInt())
+
+        val contact = Contact(
+            name = "Luis", publicKey = byteArrayOf(1), fingerprint = "f",
+            ratchetMode = RatchetMode.POST_QUANTUM, kemKeyHash = byteArrayOf(7)
+        )
+        val id = contacts.insert(contact)
+        contacts.rename(id, "Luis M")
+        val stored = contacts.getById(id)!!
+        assertEquals("Luis M", stored.name)
+        assertEquals(RatchetMode.POST_QUANTUM, stored.ratchetMode)
+        assertEquals(7, stored.kemKeyHash!!.single().toInt())
+
+        val key = byteArrayOf(1)
+        ratchetStates.save(
+            RatchetState(id, key, key, key, key, answered = AnsweredInvitation(key, key, byteArrayOf(9)))
+        )
+        assertEquals(9, ratchetStates.getByContactId(id)!!.answered!!.kemCiphertext!!.single().toInt())
     }
 }
