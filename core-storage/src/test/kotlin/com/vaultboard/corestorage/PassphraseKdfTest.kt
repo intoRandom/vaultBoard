@@ -14,7 +14,7 @@ class PassphraseKdfTest {
         val key = PassphraseKdf.deriveKey("Correct-Horse-1ñ", ByteArray(16) { it.toByte() })
         assertEquals(
             "736b23612190b7f2129acb501605ef968f3a725cf3e22bd2ced5a29285da039c",
-            key.encoded.joinToString("") { "%02x".format(it) }
+            key.joinToString("") { "%02x".format(it) }
         )
     }
 }

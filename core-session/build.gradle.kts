@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core-ui"))
     api(project(":core-keystore")) // WrappedKeyMaterial es parte de AuthBlockResult/EntryController
     implementation(project(":core-storage"))
+    implementation(project(":core-crypto"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -23,4 +24,13 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.datastore.preferences)
     testImplementation(libs.junit4)
+}
+
+// ArchitectureTest lee el código de todos los módulos: un cambio en cualquiera debe volver a ejecutarlo.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        fileTree(rootDir) {
+            include("*/src/main/**/*.kt", "*/src/main/**/*.java")
+        }
+    ).withPropertyName("appSources").withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -12,8 +12,7 @@ data class HostContext(val packageName: String, val timestamp: Long)
 
 /**
  * Unified session vault, shared by Main App and IME via SessionComponents. Pure state/
- * decision logic — no UI, no biometric prompting. Owns DB_KEY's lifetime, the identity private
- * key's lifetime, the single-focus host rule, and delegates inactivity timing to SessionGuard.
+ * decision logic — no UI, no biometric prompting. Owns DB_KEY's lifetime, the single-focus host rule, and delegates inactivity timing to SessionGuard.
  *
  * level starts unresolved (null) — the vault is constructed once at process start, before entry
  * flow has read level_app. UI reacts to [invalidations] by simply
@@ -23,19 +22,18 @@ class SessionVault(private val guard: SessionGuard) {
 
     private var level: SecurityLevel? = null
     private var dbKey: ByteArray? = null
-    private var identityKey: ByteArray? = null
     private var activeHostContext: HostContext? = null
 
     private val _isSessionActive = MutableStateFlow(false)
     val isSessionActive: StateFlow<Boolean> = _isSessionActive
 
-    private val _invalidations = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _invalidations = MutableSharedFlow<LockReason>(extraBufferCapacity = 1)
 
     /**
      * Un aviso por cada [invalidate]. Para quien conserva una key propia en High (panel cripto):
      * ahí [isSessionActive] nunca llega a true, así que no sirve como señal.
      */
-    val invalidations: SharedFlow<Unit> = _invalidations
+    val invalidations: SharedFlow<LockReason> = _invalidations
 
     val currentLevel: SecurityLevel?
         get() = level
@@ -43,7 +41,7 @@ class SessionVault(private val guard: SessionGuard) {
     fun registerHost(packageName: String, timestamp: Long = System.currentTimeMillis()): Boolean {
         val previous = activeHostContext
         val displaced = previous != null && previous.packageName != packageName
-        if (displaced) invalidate()
+        if (displaced) invalidate(LockReason.LEFT_APP)
         activeHostContext = HostContext(packageName, timestamp)
         return displaced
     }
@@ -62,14 +60,6 @@ class SessionVault(private val guard: SessionGuard) {
         dbKey = rawDbKey
         _isSessionActive.value = true
         guard.resetTimer()
-    }
-
-    /**
-     * Identity private key follows its own rule (doc 4.1): passphrase-gated, never biometric-only.
-     */
-    fun adoptUnlockedIdentityKey(rawIdentityKey: ByteArray) {
-        identityKey?.fill(0)
-        identityKey = rawIdentityKey
     }
 
     /**
@@ -104,35 +94,21 @@ class SessionVault(private val guard: SessionGuard) {
         }
     }
 
-    fun <T> withIdentityKey(block: (ByteArray) -> T): T {
-        val key = identityKey ?: throw IllegalStateException("Identity key not unlocked")
-        val result = block(key)
-        guard.resetTimer()
-        return result
-    }
-
-    fun invalidate() {
+    fun invalidate(reason: LockReason) {
         dbKey?.fill(0)
         dbKey = null
-        identityKey?.fill(0)
-        identityKey = null
         // activeHostContext se conserva: si se borrara, una sesión nueva abierta tras el timeout
         // sobreviviría al siguiente cambio de app.
         guard.cancel()
         _isSessionActive.value = false
-        _invalidations.tryEmit(Unit)
+        _invalidations.tryEmit(reason)
     }
 
     /**
      * [packageName] pasó a segundo plano. Android puede avisar tarde: si otra app ya es el host, la
      * sesión actual es suya y no se toca (la anterior se invalidó en [registerHost]).
      */
-    fun releaseHost(packageName: String) {
-        if (activeHostContext?.packageName == packageName) invalidate()
-    }
-
-    fun changeLevel(newLevel: SecurityLevel) {
-        invalidate()
-        level = newLevel
+    fun releaseHost(packageName: String, reason: LockReason) {
+        if (activeHostContext?.packageName == packageName) invalidate(reason)
     }
 }

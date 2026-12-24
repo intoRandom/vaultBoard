@@ -19,10 +19,6 @@ class IdentityKeyProvider(
                 )
 ) {
 
-    fun ensureWrappingKeyExists() {
-        wrapper.ensureWrappingKeyExists()
-    }
-
     fun ensureFreshWrappingKey() {
         wrapper.ensureFreshWrappingKey()
     }

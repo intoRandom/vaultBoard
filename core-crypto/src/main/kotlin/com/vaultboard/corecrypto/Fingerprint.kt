@@ -2,11 +2,9 @@
 
 package com.vaultboard.corecrypto
 
-import java.security.MessageDigest
-
 /**
  * Derives a display/lookup fingerprint from a contact's public key — SHA-256, truncated, hex
- * encoded. Distinct from RoutingTag (which derives from a chain key for per-message routing); this
+ * encoded. Distinct from [MessageLocator] (per-message tags); this
  * is a static, human/DB-facing identifier for the contact itself.
  */
 object Fingerprint {
@@ -17,10 +15,10 @@ object Fingerprint {
 
     /** Referencia corta a una identidad dentro de un QR; no sirve para verificarla. */
     fun shortBytes(publicKey: ByteArray): ByteArray =
-        MessageDigest.getInstance("SHA-256").digest(publicKey).copyOf(SHORT_LENGTH_BYTES)
+        Hashes.sha256(publicKey).copyOf(SHORT_LENGTH_BYTES)
 
     fun of(publicKey: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(publicKey)
+        val digest = Hashes.sha256(publicKey)
         val truncated = digest.copyOfRange(0, TRUNCATED_LENGTH_BYTES)
         return truncated.joinToString(separator = "") { "%02x".format(it) }
     }

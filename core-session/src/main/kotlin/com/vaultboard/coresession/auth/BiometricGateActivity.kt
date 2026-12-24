@@ -8,9 +8,9 @@ import androidx.lifecycle.lifecycleScope
 import com.vaultboard.corei18n.R
 import com.vaultboard.corekeystore.BiometricUnlock
 import com.vaultboard.corekeystore.BiometricUnlockResult
+import com.vaultboard.coresession.lifecycle.LockException
 import com.vaultboard.coresession.lifecycle.blockCaptures
 import com.vaultboard.coresession.lifecycle.blockOverlays
-import javax.crypto.Cipher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  * no CryptoObject, no Keystore operation, just presence check. Non-null cipher means an actual
  * unwrap/unlock gate (entry flow or High-level critical action).
  */
-class BiometricGateActivity : FragmentActivity() {
+internal class BiometricGateActivity : FragmentActivity() {
 
     private var resolved = false
 
@@ -34,58 +34,36 @@ class BiometricGateActivity : FragmentActivity() {
 
         val cipher = BiometricGateChannel.takeCipher()
 
-        lifecycleScope.launch {
+        val prompt = lifecycleScope.launch {
             val outcome =
                 try {
-                    authenticate(cipher)
+                    BiometricUnlock.authenticate(
+                        this@BiometricGateActivity,
+                        title = getString(
+                            if (cipher != null) R.string.biometric_unlock_title else R.string.biometric_confirm_title
+                        ),
+                        cipher = cipher
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    BiometricUnlockOutcome.Failure(null)
+                    BiometricUnlockResult.Failure(null)
                 }
             resolved = true
             BiometricGateChannel.resolve(outcome)
             finish()
         }
+        lifecycleScope.launch {
+            LockException.revocations.collect {
+                prompt.cancel() // cierra también el aviso del sistema
+                finish()
+            }
+        }
     }
 
     /** Cerrada sin respuesta (p. ej. por el sistema): libera a quien espera en vez de colgarlo. */
     override fun onDestroy() {
-        if (isFinishing && !resolved) BiometricGateChannel.resolve(BiometricUnlockOutcome.Cancelled)
+        if (isFinishing && !resolved) BiometricGateChannel.resolve(BiometricUnlockResult.Cancelled)
         super.onDestroy()
     }
-
-    private suspend fun authenticate(cipher: Cipher?): BiometricUnlockOutcome =
-        if (cipher != null) {
-            when (val result =
-                            BiometricUnlock.authenticate(
-                                    this@BiometricGateActivity,
-                                    cipher,
-                                    title = getString(R.string.biometric_unlock_title)
-                            )
-            ) {
-                is BiometricUnlockResult.Success ->
-                        BiometricUnlockOutcome.Success(result.authenticatedCipher)
-                is BiometricUnlockResult.SimpleSuccess ->
-                        BiometricUnlockOutcome.Failure(null)
-                is BiometricUnlockResult.Failure ->
-                        BiometricUnlockOutcome.Failure(result.message)
-                is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
-            }
-        } else {
-            when (val result =
-                            BiometricUnlock.authenticateSimple(
-                                    this@BiometricGateActivity,
-                                    title = getString(R.string.biometric_confirm_title)
-                            )
-            ) {
-                is BiometricUnlockResult.SimpleSuccess ->
-                        BiometricUnlockOutcome.Success(null)
-                is BiometricUnlockResult.Failure ->
-                        BiometricUnlockOutcome.Failure(result.message)
-                is BiometricUnlockResult.Cancelled -> BiometricUnlockOutcome.Cancelled
-                is BiometricUnlockResult.Success ->
-                        BiometricUnlockOutcome.Failure(null)
-            }
-        }
 }

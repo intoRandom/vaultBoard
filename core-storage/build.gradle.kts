@@ -15,7 +15,6 @@ android {
 dependencies {
     implementation(project(":core-keystore"))
     implementation(project(":core-crypto"))
-    implementation(libs.androidx.core.ktx)
     implementation(libs.bouncycastle.prov)
 
     api(project(":core-domain"))

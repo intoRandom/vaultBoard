@@ -2,8 +2,6 @@
 
 package com.vaultboard.corecrypto
 
-import java.security.MessageDigest
-
 /**
  * Código que dos contactos comparan de viva voz para detectar un QR sustituido (definitions.md §4).
  * Depende de las dos claves públicas y sale igual en ambos teléfonos. No es secreto.
@@ -34,25 +32,12 @@ object SafetyNumber {
 
     private fun compute(domain: ByteArray, a: ByteArray, b: ByteArray): List<String> {
         val (first, second) = listOf(a, b).sortedWith(::compareUnsigned)
-        val digest = MessageDigest.getInstance("SHA-512").run {
-            update(domain)
-            update(first)
-            digest(second)
-        }
+        val digest = Hashes.sha512(domain, first, second)
         return List(GROUPS) { group ->
             val value = (0 until BYTES_PER_GROUP).fold(0L) { acc, i ->
                 (acc shl 8) or (digest[group * BYTES_PER_GROUP + i].toLong() and 0xFF)
             }
             (value % GROUP_MODULUS).toString().padStart(5, '0')
         }
-    }
-
-    private fun compareUnsigned(a: ByteArray, b: ByteArray): Int {
-        require(a.size == b.size) { "Claves de distinto tamaño" }
-        for (i in a.indices) {
-            val difference = (a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF)
-            if (difference != 0) return difference
-        }
-        return 0
     }
 }

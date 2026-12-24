@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 
-private const val FOREGROUND_TIMEOUT_MS = 2 * 60 * 1000L // Main App / IME panel open
-private const val IME_BACKGROUND_TIMEOUT_MS = 5 * 60 * 1000L // IME authenticated, panel closed
 private const val REQUEST_CODE = 1001
 
 /**
@@ -20,11 +18,14 @@ private const val REQUEST_CODE = 1001
  * changes (Main App open, IME panel open/closed). resetTimer() re-arms using whatever mode is
  * currently set — this is the single hook SessionVault calls on every successful DB_KEY use.
  */
-class SessionGuard(private val context: Context) {
+class SessionGuard(private val context: Context, private val times: LockTimes) {
 
-    private enum class Mode { NONE, FOREGROUND, IME_BACKGROUND }
+    private enum class Mode(val time: LockTime?) {
+        NONE(null), FOREGROUND(LockTime.INACTIVITY), IME_BACKGROUND(LockTime.KEYBOARD_SESSION)
+    }
 
     private var mode: Mode = Mode.NONE
+    private var paused = false
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -38,23 +39,30 @@ class SessionGuard(private val context: Context) {
         )
     }
 
-    fun enterForegroundContext() {
-        mode = Mode.FOREGROUND
-        arm(FOREGROUND_TIMEOUT_MS)
-    }
+    fun enterForegroundContext() = enter(Mode.FOREGROUND)
 
-    fun enterImeBackgroundContext() {
-        mode = Mode.IME_BACKGROUND
-        arm(IME_BACKGROUND_TIMEOUT_MS)
+    fun enterImeBackgroundContext() = enter(Mode.IME_BACKGROUND)
+
+    private fun enter(newMode: Mode) {
+        mode = newMode
+        resetTimer()
     }
 
     /** Called on every successful DB_KEY use — re-arms using whichever mode is currently active. */
     fun resetTimer() {
-        when (mode) {
-            Mode.FOREGROUND -> arm(FOREGROUND_TIMEOUT_MS)
-            Mode.IME_BACKGROUND -> arm(IME_BACKGROUND_TIMEOUT_MS)
-            Mode.NONE -> Unit
-        }
+        if (paused) return
+        mode.time?.let { arm(times.valueOf(it)) }
+    }
+
+    /** Mientras dura una LockException cuenta el límite de esta; al terminar, el plazo empieza de cero. */
+    internal fun pause() {
+        paused = true
+        alarmManager.cancel(pendingIntent)
+    }
+
+    internal fun resume() {
+        paused = false
+        resetTimer()
     }
 
     fun cancel() {

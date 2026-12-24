@@ -20,7 +20,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Color;
-import android.os.Bundle;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -34,8 +34,6 @@ import android.view.View.OnLongClickListener;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.inputmethod.InlineSuggestion;
-import android.view.inputmethod.InlineSuggestionsRequest;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -59,7 +57,6 @@ import com.android.inputmethod.latin.utils.ImportantNoticeUtils;
 import com.android.inputmethod.latin.utils.SplitKeyboardUtils;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -78,6 +75,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
 
     static final boolean DBG = DebugFlags.DEBUG_ENABLED;
     private static final float DEBUG_INFO_TEXT_SIZE_IN_DIP = 6.0f;
+    private static final int CHIP_BACKGROUND_ALPHA = 0x1F;
     private static final int TOOL_KEY_ALPHA_ON = 255;
     private static final int TOOL_KEY_ALPHA_OFF = 128;
     private static final String SENSITIVE_CLIPBOARD_LABEL = "\u2022\u2022\u2022\u2022\u2022\u2022";
@@ -88,12 +86,9 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     private final ViewGroup mHostKeys;
     private final int mDockedStripMargin;
     private final View mImportantNoticeStrip;
-    private final InlineSuggestionsStrip mInlineSuggestionsStrip;
     private final ViewGroup mClipboardSuggestionStrip;
     @Nullable
     private ClipboardSuggestion mClipboardSuggestion;
-    private boolean mShouldBeVisible = true;
-    private boolean mIsFullscreenMode;
     MainKeyboardView mMainKeyboardView;
 
     private final View mMoreSuggestionsContainer;
@@ -115,17 +110,14 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         private final View mSuggestionStripView;
         private final View mSuggestionsStrip;
         private final View mImportantNoticeStrip;
-        private final InlineSuggestionsStrip mInlineSuggestionsStrip;
         private final View mClipboardSuggestionStrip;
 
         public StripVisibilityGroup(final View suggestionStripView,
                 final ViewGroup suggestionsStrip, final View importantNoticeStrip,
-                final InlineSuggestionsStrip inlineSuggestionsStrip,
                 final View clipboardSuggestionStrip) {
             mSuggestionStripView = suggestionStripView;
             mSuggestionsStrip = suggestionsStrip;
             mImportantNoticeStrip = importantNoticeStrip;
-            mInlineSuggestionsStrip = inlineSuggestionsStrip;
             mClipboardSuggestionStrip = clipboardSuggestionStrip;
             showSuggestionsStrip(false /* showsClipboardSuggestion */);
         }
@@ -139,18 +131,14 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         }
 
         public void showSuggestionsStrip(final boolean showsClipboardSuggestion) {
-            final boolean showsInline = mInlineSuggestionsStrip.hasSuggestions();
-            final boolean showsClipboard = !showsInline && showsClipboardSuggestion;
-            mSuggestionsStrip.setVisibility(showsInline || showsClipboard ? INVISIBLE : VISIBLE);
+            mSuggestionsStrip.setVisibility(showsClipboardSuggestion ? INVISIBLE : VISIBLE);
             mImportantNoticeStrip.setVisibility(INVISIBLE);
-            mInlineSuggestionsStrip.setVisibility(showsInline ? VISIBLE : INVISIBLE);
-            mClipboardSuggestionStrip.setVisibility(showsClipboard ? VISIBLE : INVISIBLE);
+            mClipboardSuggestionStrip.setVisibility(showsClipboardSuggestion ? VISIBLE : INVISIBLE);
         }
 
         public void showImportantNoticeStrip() {
             mSuggestionsStrip.setVisibility(INVISIBLE);
             mImportantNoticeStrip.setVisibility(VISIBLE);
-            mInlineSuggestionsStrip.setVisibility(INVISIBLE);
             mClipboardSuggestionStrip.setVisibility(INVISIBLE);
         }
 
@@ -182,10 +170,9 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         mDockedStripMargin =
                 ((MarginLayoutParams) mSuggestionsStrip.getLayoutParams()).getMarginStart();
         mImportantNoticeStrip = findViewById(R.id.important_notice_strip);
-        mInlineSuggestionsStrip = findViewById(R.id.inline_suggestions_strip);
         mClipboardSuggestionStrip = findViewById(R.id.clipboard_suggestion_strip);
         mStripVisibilityGroup = new StripVisibilityGroup(this, mSuggestionsStrip,
-                mImportantNoticeStrip, mInlineSuggestionsStrip, mClipboardSuggestionStrip);
+                mImportantNoticeStrip, mClipboardSuggestionStrip);
 
         for (int pos = 0; pos < SuggestedWords.MAX_SUGGESTIONS; pos++) {
             final TextView word = new TextView(context, null, R.attr.suggestionWordStyle);
@@ -231,10 +218,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     }
 
     public void updateVisibility(final boolean shouldBeVisible, final boolean isFullscreenMode) {
-        mShouldBeVisible = shouldBeVisible;
-        mIsFullscreenMode = isFullscreenMode;
-        final boolean isVisible = shouldBeVisible || mInlineSuggestionsStrip.hasSuggestions();
-        final int visibility = isVisible ? VISIBLE : (isFullscreenMode ? GONE : INVISIBLE);
+        final int visibility = shouldBeVisible ? VISIBLE : (isFullscreenMode ? GONE : INVISIBLE);
         setVisibility(visibility);
         updateSplitKey();
         updateFloatKey();
@@ -292,7 +276,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         final int end = Math.max(margin, getHostKeysWidth());
         setHorizontalMargins(mSuggestionsStrip, margin, end);
         setHorizontalMargins(mImportantNoticeStrip, margin, end);
-        setHorizontalMargins(mInlineSuggestionsStrip, margin, end);
         setHorizontalMargins(mClipboardSuggestionStrip, margin, end);
     }
 
@@ -330,21 +313,6 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         mStripVisibilityGroup.showSuggestionsStrip(shouldShowClipboardSuggestion());
     }
 
-    @Nullable
-    public InlineSuggestionsRequest createInlineSuggestionsRequest(@Nonnull final Bundle uiExtras) {
-        return mInlineSuggestionsStrip.createRequest(uiExtras,
-                getToolKeyTintList().getDefaultColor());
-    }
-
-    public void setInlineSuggestions(@Nonnull final List<InlineSuggestion> suggestions) {
-        mInlineSuggestionsStrip.setSuggestions(suggestions);
-        if (isShowingMoreSuggestionPanel()) {
-            dismissMoreSuggestionsPanel();
-        }
-        mStripVisibilityGroup.showSuggestionsStrip(shouldShowClipboardSuggestion());
-        updateVisibility(mShouldBeVisible, mIsFullscreenMode);
-    }
-
     public void setClipboardSuggestion(@Nullable final ClipboardSuggestion suggestion) {
         mClipboardSuggestion = suggestion;
         mClipboardSuggestionStrip.removeAllViews();
@@ -366,7 +334,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         chip.setTextColor(tint);
         chip.setCompoundDrawableTintList(tint);
         chip.setBackgroundTintList(ColorStateList.valueOf(
-                InlineSuggestionsStrip.getChipBackgroundColor(tint.getDefaultColor())));
+                getChipBackgroundColor(tint.getDefaultColor())));
         chip.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 match.getType() == ClipboardSuggestion.Type.CODE
                         ? R.drawable.ic_suggestion_code : R.drawable.ic_suggestion_clipboard,
@@ -379,6 +347,10 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
         chip.setTag(match);
         chip.setOnClickListener(this);
         return chip;
+    }
+
+    private static int getChipBackgroundColor(final int textColor) {
+        return ColorUtils.setAlphaComponent(textColor, CHIP_BACKGROUND_ALPHA);
     }
 
     private boolean shouldShowClipboardSuggestion() {
@@ -398,7 +370,7 @@ public final class SuggestionStripView extends RelativeLayout implements OnClick
     public boolean maybeShowImportantNoticeTitle() {
         final SettingsValues currentSettingsValues = Settings.getInstance().getCurrent();
         if (!ImportantNoticeUtils.shouldShowImportantNotice(getContext(), currentSettingsValues)
-                || mInlineSuggestionsStrip.hasSuggestions() || shouldShowClipboardSuggestion()) {
+                || shouldShowClipboardSuggestion()) {
             return false;
         }
         if (getWidth() <= 0) {

@@ -9,7 +9,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":core-crypto"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)

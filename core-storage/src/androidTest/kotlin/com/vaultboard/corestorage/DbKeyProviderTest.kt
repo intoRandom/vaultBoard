@@ -27,17 +27,17 @@ class DbKeyProviderTest {
     }
 
     @Test
-    fun ensureWrappingKeyExists_createsKeyInAndroidKeyStore() {
-        provider.ensureWrappingKeyExists()
+    fun ensureFreshWrappingKey_createsKeyInAndroidKeyStore() {
+        provider.ensureFreshWrappingKey()
 
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertTrue(keyStore.containsAlias(testAlias))
     }
 
     @Test
-    fun ensureWrappingKeyExists_isIdempotent() {
-        provider.ensureWrappingKeyExists()
-        provider.ensureWrappingKeyExists()
+    fun ensureFreshWrappingKey_replacesAnExistingKey() {
+        provider.ensureFreshWrappingKey()
+        provider.ensureFreshWrappingKey()
 
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertTrue(keyStore.containsAlias(testAlias))
@@ -50,11 +50,11 @@ class DbKeyProviderTest {
      */
     @Test
     fun generateAndWrap_withoutRecentAuthentication_fails() {
-        provider.ensureWrappingKeyExists()
+        provider.ensureFreshWrappingKey()
 
         var failedAsExpected = false
         try {
-            provider.generateAndWrapWithoutAuth()
+            provider.generateAndWrap(provider.createEncryptCipher())
         } catch (e: android.security.keystore.UserNotAuthenticatedException) {
             failedAsExpected = true
         } catch (e: javax.crypto.IllegalBlockSizeException) {
@@ -62,7 +62,7 @@ class DbKeyProviderTest {
         }
 
         assertTrue(
-                "Expected generateAndWrapWithoutAuth() to fail without recent authentication",
+                "Expected generateAndWrap() to fail without recent authentication",
                 failedAsExpected
         )
     }

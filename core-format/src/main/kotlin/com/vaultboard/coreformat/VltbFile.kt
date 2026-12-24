@@ -19,7 +19,16 @@ import java.io.OutputStream
 object VltbFile {
 
     const val EXTENSION = "vltb"
+
+    /** Los chats no conocen la extensión: viaja como un archivo cualquiera. */
+    const val MIME_TYPE = "application/octet-stream"
     const val CURRENT_VERSION = 1
+
+    /** Tamaño máximo del original. */
+    const val MAX_CONTENT_BYTES = 100L * 1024 * 1024
+
+    /** Tamaño máximo del `.vltb`: el original más lo que añaden el cifrado y la cabecera. */
+    const val MAX_FILE_BYTES = MAX_CONTENT_BYTES + 1024 * 1024
     private val MAGIC = "VLTB".toByteArray(Charsets.US_ASCII)
 
     /** Muy por encima de un sobre real; evita reservar memoria por un archivo malicioso. */

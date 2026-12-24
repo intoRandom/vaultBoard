@@ -9,7 +9,7 @@ import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 /**
  * Derives the raw X25519 shared secret between a local private key and a
  * remote public key (ECDH). This is the pre-KDF secret — HKDF and ratchet
- * derivation happen downstream (CP4), not here.
+ * derivation happen downstream ([RatchetInit]), not here.
  */
 object KeyAgreement {
     fun deriveSharedSecret(

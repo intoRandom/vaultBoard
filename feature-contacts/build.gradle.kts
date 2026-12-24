@@ -18,8 +18,6 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(project(":core-crypto"))
     implementation(project(":core-format"))
-    implementation(project(":core-keystore"))
-    implementation(project(":core-storage"))
 
     implementation(libs.androidx.activity.compose)
     // QR: generación y lectura (offline)

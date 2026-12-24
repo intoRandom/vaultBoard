@@ -6,6 +6,15 @@
     <!-- Oculta las ventanas de otras apps sobre las nuestras. Se concede sin preguntar. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
+    <!-- Permite saber qué app de sistema es el selector de archivos (FilePicker). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <application>
 
         <activity

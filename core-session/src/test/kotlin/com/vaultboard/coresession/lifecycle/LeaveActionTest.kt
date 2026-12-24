@@ -7,17 +7,16 @@ class LeaveActionTest {
 
     @Test
     fun leavingTheApp_locks() {
-        assertEquals(LeaveAction.LOCK, LeaveAction.resolve(false, externalFlow = false, biometrics = false))
+        assertEquals(LeaveAction.LOCK, LeaveAction.resolve(changingConfiguration = false, lockException = false))
     }
 
     @Test
-    fun rotationAndExpectedFlows_keepTheSession() {
-        assertEquals(LeaveAction.KEEP, LeaveAction.resolve(true, externalFlow = false, biometrics = false))
-        assertEquals(LeaveAction.KEEP, LeaveAction.resolve(false, externalFlow = true, biometrics = false))
+    fun rotation_keepsTheSession() {
+        assertEquals(LeaveAction.KEEP, LeaveAction.resolve(changingConfiguration = true, lockException = false))
     }
 
     @Test
-    fun biometrics_waitsBeforeLocking() {
-        assertEquals(LeaveAction.WAIT_FOR_BIOMETRICS, LeaveAction.resolve(false, externalFlow = false, biometrics = true))
+    fun lockException_waitsForTheReturn() {
+        assertEquals(LeaveAction.WAIT_FOR_RETURN, LeaveAction.resolve(changingConfiguration = false, lockException = true))
     }
 }

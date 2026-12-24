@@ -3,7 +3,6 @@
 package com.vaultboard.coresession.lifecycle
 
 import android.os.Build
-import android.os.SystemClock
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -18,64 +17,26 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import com.vaultboard.coresession.auth.BiometricGateChannel
 import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coresession.vault.LockReason
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Margen para volver a primer plano tras cerrarse el prompt biométrico. */
-private const val RETURN_FROM_BIOMETRICS_MS = 1_000L
+/** Margen para volver a primer plano tras terminar una [LockException]. */
+private const val RETURN_MS = 1_000L
 
 /** Qué hacer cuando una pantalla protegida deja de verse. */
 internal enum class LeaveAction {
-    KEEP, WAIT_FOR_BIOMETRICS, LOCK;
+    KEEP, WAIT_FOR_RETURN, LOCK;
 
     companion object {
-        fun resolve(changingConfiguration: Boolean, externalFlow: Boolean, biometrics: Boolean): LeaveAction = when {
-            changingConfiguration || externalFlow -> KEEP
-            biometrics -> WAIT_FOR_BIOMETRICS
+        fun resolve(changingConfiguration: Boolean, lockException: Boolean): LeaveAction = when {
+            changingConfiguration -> KEEP
+            lockException -> WAIT_FOR_RETURN
             else -> LOCK
         }
-    }
-}
-
-/**
- * Salida a otra app que debe volver aquí con un resultado (elegir una imagen o un archivo): no bloquea al salir,
- * pero solo durante [MAX_MS] desde que empieza, se muestre encima de la app o a pantalla completa.
- * El timer, el apagado de pantalla y el cambio de host siguen aplicando mientras tanto.
- *
- * No usar para salidas sin retorno, como Compartir: esas deben bloquear.
- */
-object ExternalFlow {
-
-    internal const val MAX_MS = 60_000L
-
-    private var startedAt: Long? = null
-
-    /** Tiempo que queda (0 = vencido), o null si no hay ninguna salida en curso. */
-    internal fun remainingMs(now: Long = SystemClock.elapsedRealtime()): Long? =
-        startedAt?.let { (it + MAX_MS - now).coerceAtLeast(0) }
-
-    /** Hay otra app abierta que debe devolver un resultado: es un paso de vaultBoard, no otro host. */
-    val isActive: Boolean
-        get() = (remainingMs() ?: 0) > 0
-
-    fun launch(start: () -> Unit) = launch(SystemClock.elapsedRealtime(), start)
-
-    internal fun launch(now: Long, start: () -> Unit) {
-        startedAt = now
-        try {
-            start()
-        } catch (e: Exception) {
-            startedAt = null
-            throw e
-        }
-    }
-
-    internal fun finish() {
-        startedAt = null
     }
 }
 
@@ -105,9 +66,9 @@ fun View.restrictToAccessibilityTools(restrict: Boolean) {
 }
 
 /**
- * Regla única de ciclo de vida para las pantallas con datos sensibles (Main App y panel cripto,
- * definitions.md §5.8): ejecuta [onBackground] al pasar a segundo plano y bloquea capturas, ventanas
- * superpuestas y la lectura por accesibilidad.
+ * Regla única de ciclo de vida, aplicada por [SecureActivity] (Main App y panel cripto,
+ * definitions.md §5.8): ejecuta [onLock] al pasar a segundo plano, salvo con una [LockException]
+ * vigente, y bloquea capturas, ventanas superpuestas, autocompletado y lectura por accesibilidad.
  *
  * La rotación y demás cambios de configuración no recrean la actividad: cada una los declara en
  * `android:configChanges` y Compose se redibuja solo, sin perder formularios ni operaciones en curso.
@@ -115,49 +76,67 @@ fun View.restrictToAccessibilityTools(restrict: Boolean) {
  * Con [Window.blockCaptures], Android tampoco guarda la miniatura de Recientes: la dibuja con el
  * color de fondo del tema. Ese dibujo es del sistema y no admite contenido propio (icono, blur).
  */
-fun ComponentActivity.installSecureScreen(onBackground: () -> Unit) {
+internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLock: (LockReason) -> Unit) {
+    /** Bloquear incluye siempre cerrar el selector: si no, quedaría encima de una app ya bloqueada. */
+    fun lock(reason: LockReason) {
+        closePicker()
+        onLock(reason)
+    }
+
     window.blockCaptures(true)
     window.blockOverlays()
     window.decorView.restrictToAccessibilityTools(true)
+    // El servicio de autocompletado (p. ej. Google) no ve estos campos ni ofrece guardar la passphrase.
+    window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
     enableEdgeToEdge()
     // Sin recreación, los iconos de las barras no seguirían un cambio de tema claro/oscuro.
     addOnConfigurationChangedListener { enableEdgeToEdge() }
 
     lifecycle.addObserver(object : DefaultLifecycleObserver {
-        private var externalFlowLimit: Job? = null
+        private var waitingForReturn: Job? = null
 
-        // Si el proceso estuvo suspendido, el límite pudo vencer sin ejecutarse: se comprueba al volver.
-        override fun onStart(owner: LifecycleOwner) {
-            if (ExternalFlow.remainingMs() == 0L) onBackground()
+        /** Tras [RETURN_MS], si el usuario no está aquí, se bloquea como en cualquier salida. */
+        private suspend fun lockUnlessReturned() {
+            delay(RETURN_MS)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) lock(LockReason.LEFT_APP)
         }
 
-        override fun onResume(owner: LifecycleOwner) {
-            externalFlowLimit?.cancel()
-            ExternalFlow.finish()
-        }
-
-        override fun onPause(owner: LifecycleOwner) {
-            val remaining = ExternalFlow.remainingMs() ?: return
-            externalFlowLimit = lifecycleScope.launch {
-                delay(remaining)
-                onBackground()
+        init {
+            lifecycleScope.launch {
+                LockException.revocations.collect { reason ->
+                    waitingForReturn?.cancel()
+                    lock(reason)
+                    // El panel pide el desbloqueo sin cerrarse: no debe quedar abierto si no se vuelve a él.
+                    waitingForReturn = lifecycleScope.launch { lockUnlessReturned() }
+                }
+            }
+            // Ya bloqueada (pantalla apagada, inactividad…): lo que devuelva la otra app no cuenta.
+            lifecycleScope.launch {
+                sessionComponents.sessionVault.invalidations.collect {
+                    LockException.end()
+                    closePicker()
+                }
             }
         }
 
+        override fun onStart(owner: LifecycleOwner) {
+            waitingForReturn?.cancel()
+            LockException.revokeIfExpired()
+        }
+
+        override fun onResume(owner: LifecycleOwner) {
+            // Se volvió sin que el selector respondiera. La biometría termina por su cuenta.
+            if (LockException.current.value?.reason == LockException.Reason.PICKER) LockException.end()
+        }
+
         override fun onStop(owner: LifecycleOwner) {
-            when (LeaveAction.resolve(
-                changingConfiguration = isChangingConfigurations,
-                externalFlow = ExternalFlow.isActive,
-                biometrics = BiometricGateChannel.inFlight.value
-            )) {
+            when (LeaveAction.resolve(isChangingConfigurations, LockException.isActive)) {
                 LeaveAction.KEEP -> Unit
-                LeaveAction.LOCK -> onBackground()
-                // El PIN del sistema puede tapar la pantalla del todo: se espera a que termine y, si
-                // el usuario no volvió, se bloquea igual.
-                LeaveAction.WAIT_FOR_BIOMETRICS -> lifecycleScope.launch {
-                    BiometricGateChannel.inFlight.first { !it }
-                    delay(RETURN_FROM_BIOMETRICS_MS)
-                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onBackground()
+                LeaveAction.LOCK -> lock(LockReason.LEFT_APP)
+                // Si al terminar la excepción el usuario no está aquí, se bloquea igual.
+                LeaveAction.WAIT_FOR_RETURN -> waitingForReturn = lifecycleScope.launch {
+                    LockException.current.first { it == null }
+                    lockUnlessReturned()
                 }
             }
         }
@@ -169,8 +148,8 @@ fun ComponentActivity.installSecureScreen(onBackground: () -> Unit) {
  * los tres niveles, también con la app en segundo plano, cuando Compose no se redibuja.
  */
 @Composable
-fun OnSessionInvalidated(action: () -> Unit) {
+fun OnSessionInvalidated(action: (LockReason) -> Unit) {
     val sessionVault = LocalContext.current.sessionComponents.sessionVault
     val currentAction by rememberUpdatedState(action)
-    LaunchedEffect(sessionVault) { sessionVault.invalidations.collect { currentAction() } }
+    LaunchedEffect(sessionVault) { sessionVault.invalidations.collect { currentAction(it) } }
 }

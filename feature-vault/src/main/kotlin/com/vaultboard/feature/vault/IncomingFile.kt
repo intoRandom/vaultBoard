@@ -24,9 +24,6 @@ import kotlinx.coroutines.withContext
  */
 object IncomingFile {
 
-    /** Original de 100 MB más lo que añade el cifrado y la cabecera. */
-    private const val MAX_BYTES = 101L * 1024 * 1024
-
     private val _pending = MutableStateFlow<File?>(null)
     val pending: StateFlow<File?> = _pending
 
@@ -49,7 +46,7 @@ object IncomingFile {
                 FileOutputStream(file).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
-                    while (total <= MAX_BYTES) {
+                    while (total <= VltbFile.MAX_FILE_BYTES) {
                         ensureActive()
                         val read = source.read(buffer)
                         if (read < 0) break
@@ -58,7 +55,7 @@ object IncomingFile {
                         output.write(buffer, 0, read)
                         total += read
                     }
-                    total <= MAX_BYTES
+                    total <= VltbFile.MAX_FILE_BYTES
                 }
             }
             result = if (!fits) Result.TOO_LARGE else when (file.inputStream().use(VltbFile::readHeader)) {

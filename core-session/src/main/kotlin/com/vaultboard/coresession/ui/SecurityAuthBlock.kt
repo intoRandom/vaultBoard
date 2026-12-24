@@ -21,13 +21,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
+import com.vaultboard.corekeystore.BiometricUnlockResult
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import com.vaultboard.coresession.auth.BiometricGateActivity
 import com.vaultboard.coresession.auth.BiometricGateChannel
-import com.vaultboard.coresession.auth.BiometricUnlockOutcome
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.auth.PassphraseValidator
+import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.corestorage.DbKeyProvider
+import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PassphraseField
@@ -58,6 +60,18 @@ enum class AuthBlockMode {
 }
 
 
+/**
+ * Única regla de cuándo se pide la passphrase actual (definitions.md §5.2). El orden es siempre el mismo:
+ * passphrase, si toca, y después biometría.
+ */
+internal fun asksCurrentPassphrase(mode: AuthBlockMode, level: SecurityLevel, usesPrivateKey: Boolean): Boolean =
+        when (mode) {
+            AuthBlockMode.SETUP_NEW -> false
+            AuthBlockMode.LOGIN, AuthBlockMode.CHANGE_SECURITY -> level != SecurityLevel.LOW
+            AuthBlockMode.CRITICAL_ACTION ->
+                level == SecurityLevel.HIGH || (level == SecurityLevel.MEDIUM && usesPrivateKey)
+        }
+
 sealed class AuthBlockResult {
     data class Ready(
             val currentPassphrase: String,
@@ -75,6 +89,10 @@ fun SecurityAuthBlock(
         currentLevel: SecurityLevel,
         /** Solo CHANGE_SECURITY: pedir también una passphrase nueva. */
         askNewPassphrase: Boolean = false,
+        /** Solo CRITICAL_ACTION: la acción abre la clave privada propia, y en Medium eso pide la passphrase. */
+        usesPrivateKey: Boolean = false,
+        /** Solo LOGIN: explica por qué se bloqueó y no abre la biometría sola, que taparía el texto. */
+        lockReason: LockReason? = null,
         entryController: EntryController?=null,
         /** Validación extra de la pantalla al pulsar el botón; false detiene el envío. */
         beforeSubmit: () -> Boolean = { true },
@@ -85,7 +103,7 @@ fun SecurityAuthBlock(
 ) {
     RiskGate(mode) {
         AuthForm(
-                mode, currentLevel, askNewPassphrase, entryController, beforeSubmit, onProcessing, onReady, onCancelled
+                mode, currentLevel, askNewPassphrase, usesPrivateKey, lockReason, entryController, beforeSubmit, onProcessing, onReady, onCancelled
         )
     }
 }
@@ -95,6 +113,8 @@ private fun AuthForm(
         mode: AuthBlockMode,
         currentLevel: SecurityLevel,
         askNewPassphrase: Boolean,
+        usesPrivateKey: Boolean,
+        lockReason: LockReason?,
         entryController: EntryController?,
         beforeSubmit: () -> Boolean,
         onProcessing: (Boolean) -> Unit,
@@ -104,12 +124,7 @@ private fun AuthForm(
     val context = LocalContext.current
     val resources = LocalResources.current
 
-	val showCurrent = when (mode) {
-        AuthBlockMode.SETUP_NEW -> false
-        AuthBlockMode.LOGIN -> currentLevel != SecurityLevel.LOW
-        AuthBlockMode.CHANGE_SECURITY -> currentLevel != SecurityLevel.LOW
-        AuthBlockMode.CRITICAL_ACTION -> currentLevel == SecurityLevel.HIGH
-    }
+    val showCurrent = asksCurrentPassphrase(mode, currentLevel, usesPrivateKey)
     val showNew = when (mode) {
         AuthBlockMode.SETUP_NEW -> currentLevel != SecurityLevel.LOW
         AuthBlockMode.LOGIN -> false
@@ -134,8 +149,8 @@ private fun AuthForm(
         resources.confirmationError(newPassphrase, it)
     }
     // Sin campos que llenar, la biometría se abre directamente. Cambiar la seguridad es la excepción:
-    // antes hay que elegir el nivel.
-    val autoSubmit = !showCurrent && !showNew &&
+    // antes hay que elegir el nivel. Tras un bloqueo, primero se lee el motivo.
+    val autoSubmit = lockReason == null && !showCurrent && !showNew &&
             (mode == AuthBlockMode.LOGIN || mode == AuthBlockMode.CRITICAL_ACTION)
     var submitting by remember { mutableStateOf(autoSubmit) }
     val currentOnProcessing by rememberUpdatedState(onProcessing)
@@ -150,10 +165,10 @@ private fun AuthForm(
      * El prompt no debe aparecer sobre otra app: si el usuario salió mientras se derivaba la key, se
      * cancela; si iba a abrirse solo (p. ej. el login tras apagar la pantalla), espera a que vuelva.
      */
-    suspend fun requestBiometrics(cipher: Cipher?): BiometricUnlockOutcome {
+    suspend fun requestBiometrics(cipher: Cipher?): BiometricUnlockResult {
         if (autoSubmit) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockOutcome.Cancelled
-        val result = BiometricGateChannel.request(cipher)
+        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockResult.Cancelled
+        val result = BiometricGateChannel.request(context, cipher)
         context.startActivity(
                 Intent(context, BiometricGateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
@@ -166,93 +181,52 @@ private fun AuthForm(
             try {
                 val effectiveCurrentPassphrase = if (showCurrent) currentPassphrase else ""
 
-                if (!useCipherBiometric) {
-                    // Low/Medium critical action: simple biometric confirmation, no cipher, no
-                    // envelope to resolve (DB_KEY already cached in SessionVault).
-                    when (val outcome = requestBiometrics(null)) {
-                        is BiometricUnlockOutcome.Success ->
-                                onReady(
-                                        AuthBlockResult.Ready(
-                                                currentPassphrase = effectiveCurrentPassphrase,
-                                                newPassphrase = null,
-                                                authenticatedCipher = null,
-                                                currentInnerWrapped = null,
-                                                freshDbKey = null
-                                        )
-                                )
-                        is BiometricUnlockOutcome.Failure -> {
-                            failure = outcome.message ?: resources.getString(R.string.error_generic)
-                            submitting = false
-                        }
-                        is BiometricUnlockOutcome.Cancelled -> {
-                            submitting = false
-                            onCancelled()
-                        }
+                // SETUP_NEW aún no tiene envelope; las acciones de Low/Medium no abren nada: la DB_KEY ya
+                // está en SessionVault y la biometría solo confirma al dueño.
+                val opensEnvelope = useCipherBiometric && mode != AuthBlockMode.SETUP_NEW
+                val controller = if (opensEnvelope || showCurrent) {
+                    requireNotNull(entryController) { "entryController is required for mode=$mode" }
+                } else null
+                // Comprueba la passphrase antes de la biometría, en todos los casos en que se pide.
+                val resolved = controller?.resolveInnerWrapped(effectiveCurrentPassphrase)
+                val innerWrapped = if (opensEnvelope) resolved else null
+
+                val dbKeyProvider = DbKeyProvider()
+                val cipher = when {
+                    !useCipherBiometric -> null
+                    innerWrapped != null -> requireNotNull(controller).buildDecryptCipher(innerWrapped.iv)
+                    else -> withContext(Dispatchers.Default) {
+                        dbKeyProvider.ensureFreshWrappingKey()
+                        dbKeyProvider.createEncryptCipher()
                     }
-                    return@LaunchedEffect
                 }
 
-                // Cipher-based path: resolve/unwrap current envelope (SETUP_NEW skips this — no
-                // envelope exists yet, encrypt cipher is built directly), then run biometrics.
-                val controller =
-                        entryController
-                                ?: if (mode != AuthBlockMode.SETUP_NEW) {
-                                    error("entryController is required for mode=$mode")
+                when (val outcome = requestBiometrics(cipher)) {
+                    is BiometricUnlockResult.Success -> {
+                        val authenticatedCipher = outcome.authenticatedCipher
+                        val freshDbKey =
+                                if (mode == AuthBlockMode.CRITICAL_ACTION && innerWrapped != null) {
+                                    withContext(Dispatchers.Default) {
+                                        dbKeyProvider.unwrap(requireNotNull(authenticatedCipher), innerWrapped)
+                                    }
                                 } else {
                                     null
                                 }
-
-                val innerWrapped =
-                        if (mode == AuthBlockMode.SETUP_NEW) {
-                            null
-                        } else {
-                            controller!!.resolveInnerWrapped(effectiveCurrentPassphrase)
-                        }
-
-                val dbKeyProvider = DbKeyProvider()
-                val cipher =
-                        if (mode == AuthBlockMode.SETUP_NEW) {
-                            withContext(Dispatchers.Default) {
-                                dbKeyProvider.ensureFreshWrappingKey()
-                                dbKeyProvider.createEncryptCipher()
-                            }
-                        } else {
-                            controller!!.buildDecryptCipher(innerWrapped!!.iv)
-                        }
-
-                when (val outcome = requestBiometrics(cipher)) {
-                    is BiometricUnlockOutcome.Success -> {
-                        val authenticatedCipher = outcome.authenticatedCipher
-                        if (authenticatedCipher == null) {
-                            failure = resources.getString(R.string.error_generic)
-                            submitting = false
-                        } else {
-                            val freshDbKey =
-                                    if (mode == AuthBlockMode.CRITICAL_ACTION &&
-                                                    innerWrapped != null
-                                    ) {
-                                        withContext(Dispatchers.Default) {
-                                            dbKeyProvider.unwrap(authenticatedCipher, innerWrapped)
-                                        }
-                                    } else {
-                                        null
-                                    }
-                            onReady(
-                                    AuthBlockResult.Ready(
-                                            currentPassphrase = effectiveCurrentPassphrase,
-                                            newPassphrase = if (showNew) newPassphrase else null,
-                                            authenticatedCipher = authenticatedCipher,
-                                            currentInnerWrapped = innerWrapped,
-                                            freshDbKey = freshDbKey
-                                    )
-                            )
-                        }
+                        onReady(
+                                AuthBlockResult.Ready(
+                                        currentPassphrase = effectiveCurrentPassphrase,
+                                        newPassphrase = if (showNew) newPassphrase else null,
+                                        authenticatedCipher = authenticatedCipher,
+                                        currentInnerWrapped = innerWrapped,
+                                        freshDbKey = freshDbKey
+                                )
+                        )
                     }
-                    is BiometricUnlockOutcome.Failure -> {
+                    is BiometricUnlockResult.Failure -> {
                         failure = outcome.message ?: resources.getString(R.string.error_generic)
                         submitting = false
                     }
-                    is BiometricUnlockOutcome.Cancelled -> {
+                    is BiometricUnlockResult.Cancelled -> {
                         // Vuelve al formulario: si el caller se queda en esta pantalla (login), el
                         // usuario puede reintentar en vez de quedar atrapado en la carga.
                         submitting = false
@@ -274,6 +248,7 @@ private fun AuthForm(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        lockReason?.let { DescriptionText(stringResource(it.message)) }
         if (showCurrent) {
             PassphraseField(
                     value = currentPassphrase,

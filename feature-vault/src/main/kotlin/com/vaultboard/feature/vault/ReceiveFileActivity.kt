@@ -20,6 +20,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.lifecycle.openMainApp
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
@@ -61,18 +62,15 @@ class ReceiveFileActivity : ComponentActivity() {
         lifecycleScope.launchCatching(onError = { error = R.string.vault_error_unreadable }) {
             val result = IncomingFile.receive(this@ReceiveFileActivity, uri)
             error = result.error
-            if (result == IncomingFile.Result.READY) openMainApp()
+            if (result == IncomingFile.Result.READY) {
+                openMainApp()
+                finish()
+            }
         }
     }
 
     private fun sharedUri(): Uri? = when (intent.action) {
         Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
         else -> intent.data
-    }
-
-    private fun openMainApp() {
-        packageManager.getLaunchIntentForPackage(packageName)
-            ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        finish()
     }
 }

@@ -27,6 +27,7 @@ Los cambios de código llevan un comentario `vaultBoard`.
 ## Eliminado
 
 - Descarga de diccionarios (`dictionarypack`, `BinaryDictionaryFileDumper`), cuentas, contactos, asistente inicial, corrector para otras apps (`spellcheck`), petición de permisos, copia de seguridad, ajustes de depuración, volcado de diccionarios e icono.
+- Sugerencias de autocompletado en la franja (`InlineSuggestionsStrip`, `androidx.autofill`): mostraban el gestor de contraseñas de Google.
 - Dictado por voz: icono, ajuste y paso al servicio de voz de otra app.
 - Todos los permisos salvo `VIBRATE`, y el permiso y receptor `HIDE_SOFT_INPUT`.
 

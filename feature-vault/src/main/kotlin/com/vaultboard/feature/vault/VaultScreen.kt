@@ -2,18 +2,16 @@
 
 package com.vaultboard.feature.vault
 
+import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,11 +33,13 @@ import com.vaultboard.coredomain.model.VaultText
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
-import com.vaultboard.coresession.lifecycle.ExternalFlow
-import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
+import com.vaultboard.coresession.files.PickFileButton
+import com.vaultboard.coresession.files.saveToDownloads
 import com.vaultboard.coresession.ui.AuthBlockMode
+import com.vaultboard.coresession.ui.ConfirmAction
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.rememberHighKey
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.DestructiveButton
 import com.vaultboard.coreui.components.EmptyState
@@ -48,28 +48,16 @@ import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
-import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
 import com.vaultboard.coreui.components.SelectField
-
-/** Key de High, viva solo mientras la vista está abierta, igual que en el panel (definitions.md §5.4). */
-private class VaultKey {
-    var value: ByteArray? = null
-        private set
-
-    fun replace(key: ByteArray?) {
-        value?.fill(0)
-        value = key
-    }
-}
 
 private sealed class VaultStep {
     object Locked : VaultStep()
     object Loading : VaultStep()
     object Listing : VaultStep()
-    data class Viewing(val item: VaultItem, @param:StringRes val error: Int? = null) : VaultStep()
+    data class Viewing(val item: VaultItem) : VaultStep()
     data class ConfirmingDelete(val item: VaultItem) : VaultStep()
-    data class ConfirmingExport(val item: VaultFile, val authorizing: Boolean = false) : VaultStep()
+    data class ConfirmingExport(val item: VaultFile) : VaultStep()
 
     /** El archivo recibido no se pudo guardar. */
     data class Rejected(val result: ImportResult.Rejected) : VaultStep()
@@ -85,16 +73,13 @@ internal fun VaultScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val key = remember { VaultKey() }
+    val key = rememberHighKey()
     var step by remember {
         mutableStateOf(if (level == SecurityLevel.HIGH) VaultStep.Locked else VaultStep.Loading)
     }
     var items by remember { mutableStateOf(emptyList<VaultItemSummary>()) }
     var receiveError by remember { mutableStateOf<Int?>(null) }
     var sender by remember(requestedSender) { mutableStateOf(requestedSender) }
-
-    DisposableEffect(Unit) { onDispose { key.replace(null) } }
-    OnSessionInvalidated { key.replace(null) }
 
     fun run(action: suspend () -> VaultStep) {
         step = VaultStep.Loading
@@ -132,16 +117,13 @@ internal fun VaultScreen(
         IncomingFile.pending.drop(1).filterNotNull().collect { if (step !is VaultStep.Locked) import(it) }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            step = VaultStep.Loading
-            receiveError = null
-            scope.launchCatching(onError = { step = VaultStep.Error(it.userMessage()) }) {
-                val result = IncomingFile.receive(context, uri)
-                if (result != IncomingFile.Result.READY) {
-                    receiveError = result.error
-                    step = VaultStep.Listing
-                }
+    fun receive(uri: Uri) {
+        step = VaultStep.Loading
+        scope.launchCatching(onError = { step = VaultStep.Error(it.userMessage()) }) {
+            val result = IncomingFile.receive(context, uri)
+            if (result != IncomingFile.Result.READY) {
+                receiveError = result.error
+                step = VaultStep.Listing
             }
         }
     }
@@ -174,59 +156,46 @@ internal fun VaultScreen(
             sender = sender,
             receiveError = receiveError,
             onSenderSelected = { sender = it },
-            onOpenFile = {
-                receiveError = null
-                ExternalFlow.launch { picker.launch("*/*") }
-            },
+            onOpenPicker = { receiveError = null },
+            onFilePicked = ::receive,
             onOpen = { item -> run { VaultStep.Viewing(controller.open(item.id, key.value)) } }
         )
 
         is VaultStep.Viewing -> ItemDetails(
             item = current.item,
-            error = current.error,
             controller = controller,
             onBack = { step = VaultStep.Listing },
             onExport = { step = VaultStep.ConfirmingExport(it) },
             onDelete = { step = VaultStep.ConfirmingDelete(current.item) }
         )
 
-        is VaultStep.ConfirmingExport -> MenuScreen(
+        is VaultStep.ConfirmingExport -> ConfirmAction(
             title = stringResource(R.string.vault_export),
-            description = stringResource(R.string.vault_export_warning),
-            onBack = { step = VaultStep.Viewing(current.item) },
-            blocks = listOf {
-                if (current.authorizing) {
-                    SecurityAuthBlock(
-                        mode = AuthBlockMode.CRITICAL_ACTION,
-                        currentLevel = level,
-                        entryController = entryController,
-                        onReady = { result ->
-                            result.freshDbKey?.fill(0) // la clave del archivo ya está cargada
-                            step = VaultStep.Loading
-                            scope.launchCatching(onError = {
-                                step = VaultStep.Viewing(current.item, R.string.vault_export_failed)
-                            }) {
-                                exportToDownloads(context, controller, current.item)
-                                Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
-                                step = VaultStep.Viewing(current.item)
-                            }
-                        },
-                        onCancelled = { step = VaultStep.ConfirmingExport(current.item) }
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PrimaryButton(
-                            stringResource(R.string.vault_export),
-                            onClick = { step = current.copy(authorizing = true) }
-                        )
-                        SecondaryButton(
-                            stringResource(R.string.action_cancel),
-                            onClick = { step = VaultStep.Viewing(current.item) }
-                        )
-                    }
-                }
-            }
-        )
+            warning = stringResource(R.string.vault_export_warning),
+            destructive = false,
+            level = level,
+            entryController = entryController,
+            onCancel = { step = VaultStep.Viewing(current.item) },
+            failureMessage = R.string.vault_export_failed
+        ) {
+            val file = current.item.file
+            // A partir de aquí, vaultBoard ya no protege esa copia.
+            saveToDownloads(context, file.name, file.mimeType) { controller.decrypt(current.item, it) }
+            Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
+            step = VaultStep.Viewing(current.item)
+        }
+
+        is VaultStep.ConfirmingDelete -> ConfirmAction(
+            title = stringResource(R.string.vault_delete),
+            warning = stringResource(R.string.vault_delete_warning, current.item.sender.name),
+            destructive = true,
+            level = level,
+            entryController = entryController,
+            onCancel = { step = VaultStep.Viewing(current.item) }
+        ) { keyForHigh ->
+            items = controller.delete(current.item, keyForHigh)
+            step = VaultStep.Listing
+        }
 
         is VaultStep.Rejected -> MenuScreen(
             title = stringResource(R.string.vault_title),
@@ -236,26 +205,6 @@ internal fun VaultScreen(
                     actionLabel = stringResource(R.string.action_close),
                     onAction = { load() }
                 )
-            }
-        )
-
-        is VaultStep.ConfirmingDelete -> MenuScreen(
-            title = stringResource(R.string.vault_delete),
-            description = stringResource(R.string.vault_delete_warning, current.item.sender.name),
-            onBack = { step = VaultStep.Viewing(current.item) },
-            blocks = listOf {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DestructiveButton(stringResource(R.string.vault_delete), onClick = {
-                        run {
-                            items = controller.delete(current.item, key.value)
-                            VaultStep.Listing
-                        }
-                    })
-                    SecondaryButton(
-                        stringResource(R.string.action_cancel),
-                        onClick = { step = VaultStep.Viewing(current.item) }
-                    )
-                }
             }
         )
 
@@ -278,7 +227,8 @@ private fun VaultList(
     sender: VaultSender?,
     @StringRes receiveError: Int?,
     onSenderSelected: (VaultSender?) -> Unit,
-    onOpenFile: () -> Unit,
+    onOpenPicker: () -> Unit,
+    onFilePicked: (Uri) -> Unit,
     onOpen: (VaultItemSummary) -> Unit
 ) {
     val everyone = stringResource(R.string.vault_all_contacts)
@@ -291,7 +241,10 @@ private fun VaultList(
         description = stringResource(R.string.vault_description),
         blocks = listOf(
             {
-                SecondaryButton(stringResource(R.string.vault_open_file), onClick = onOpenFile)
+                PickFileButton(
+                    stringResource(R.string.vault_open_file), mimeType = "*/*",
+                    onOpen = onOpenPicker, onPicked = onFilePicked
+                )
                 receiveError?.let { ErrorText(stringResource(it)) }
                 if (senders.isNotEmpty()) {
                     SelectField(
@@ -340,7 +293,6 @@ private fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalC
 @Composable
 private fun ItemDetails(
     item: VaultItem,
-    @StringRes error: Int?,
     controller: VaultController,
     onBack: () -> Unit,
     onExport: (VaultFile) -> Unit,
@@ -370,7 +322,6 @@ private fun ItemDetails(
             },
             {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    error?.let { ErrorText(stringResource(it)) }
                     if (item is VaultFile) {
                         SecondaryButton(stringResource(R.string.vault_export), onClick = { onExport(item) })
                     }
@@ -391,7 +342,9 @@ private fun FileContent(item: VaultFile, controller: VaultController) {
     val current = preview
     when {
         failed -> ErrorText(stringResource(R.string.vault_error_damaged))
-        current == null -> LoadingBlock(stringResource(R.string.vault_decrypting))
+        current == null -> PreviewFrame(bitmap = null, description = null) {
+            LoadingBlock(stringResource(R.string.vault_decrypting))
+        }
         else -> FilePreviewBlock(current)
     }
 }

@@ -72,7 +72,7 @@
     <string name="contacts_new">New contact</string>
     <string name="contacts_empty">No contacts yet.</string>
     <string name="contact_delete">Delete contact</string>
-    <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone. What you saved from them in the vault is kept.</string>
+    <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone.\n\nMessages and files from them that you haven\'t opened in vaultBoard yet can no longer be opened. What you saved from them in the vault is kept.</string>
     <string name="contact_deleting">Deleting…</string>
     <string name="contact_labeled">Contact: %1$s</string>
     <string name="contact_name">Contact name</string>
@@ -99,6 +99,8 @@
     <string name="vault_decrypting">Decrypting…</string>
     <string name="vault_image">Received image</string>
     <string name="vault_no_preview">vaultBoard can\'t show this type of file. You can export it to open it with another app.</string>
+    <string name="vault_full_screen">View full screen</string>
+    <string name="vault_full_screen_hint">Tap to view full screen and zoom in.</string>
     <string name="vault_page">Page %1$d of %2$d</string>
     <string name="vault_page_previous">Previous</string>
     <string name="vault_page_next">Next</string>
@@ -123,7 +125,6 @@
     <string name="encryption_standard_description">Each message uses its own key, which is then deleted. Recommended for most people.</string>
     <string name="encryption_post_quantum">Post-quantum</string>
     <string name="encryption_post_quantum_description">Like Standard, and also protects messages saved today from being read by future quantum computers. The QR codes are denser and harder to scan.</string>
-    <string name="encryption_passphrase_reason">Needed once, to create your post-quantum key.</string>
 
     <!-- Verificación de contacto -->
     <string name="contact_verified">Verified</string>
@@ -151,13 +152,12 @@
     <string name="qr_save_failed">Couldn\'t save image</string>
     <string name="qr_have_reply">Already have their reply? Scan it to finish adding them. You can also do it later from Contacts, with Scan QR.</string>
     <string name="qr_scan_description">Scan the code your contact showed or sent you. It can be an invitation or a reply.</string>
-    <string name="qr_passphrase_reason">Needed to use your identity key.</string>
     <string name="qr_is_invitation">This is an invitation. Save the contact to get the reply code they need.</string>
     <string name="qr_is_reply">This is a reply to your invitation. Save the contact to finish.</string>
     <string name="qr_renews_contact">You already have this contact as %1$s. Continuing keeps the contact and renews its keys if the code is new.</string>
     <string name="qr_additional_contact">You already have this person as %1$s, with %2$s encryption. Continuing adds a separate contact, so give it a different name. The current one keeps working.</string>
     <string name="qr_open_camera">Open camera</string>
-    <string name="qr_from_gallery">From gallery</string>
+    <string name="qr_from_image">Choose a picture</string>
     <string name="qr_completing">Completing…</string>
     <string name="qr_response_image">Response QR code</string>
     <string name="qr_response_share_chooser">Share reply</string>
@@ -305,4 +305,31 @@
     <string name="keyboard_open_panel">Encrypted messages</string>
     <string name="keyboard_open_app">Open vaultBoard</string>
     <string name="keyboard_paste_encrypted">Paste encrypted message</string>
+
+    <!-- Selector de archivos y tiempos de bloqueo -->
+    <plurals name="duration_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="duration_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="picker_time_limit">You have %1$s to choose. vaultBoard locks after that, or if you leave the file picker.</string>
+    <string name="lock_reason_left_app">vaultBoard locked because you left it or the screen turned off.</string>
+    <string name="lock_reason_inactivity">vaultBoard locked because it wasn\'t used for a while. You can change this time in Settings, Lock times.</string>
+    <string name="lock_reason_picker_timeout">vaultBoard locked because the time to choose a file ran out. You can change this time in Settings, Lock times.</string>
+    <string name="lock_reason_biometrics_timeout">vaultBoard locked because the time to confirm it\'s you ran out.</string>
+    <string name="lock_reason_security_changed">vaultBoard locked because your security settings changed.</string>
+    <string name="lock_reason_new_alert">vaultBoard locked because there was a new security alert.</string>
+    <string name="picker_unavailable">This phone\'s file picker can\'t be opened.</string>
+    <string name="lock_times_title">Lock times</string>
+    <string name="lock_times_description">Leaving vaultBoard or turning off the screen always locks it, whatever you choose here.</string>
+    <string name="lock_times_change">Change lock times</string>
+    <string name="lock_time_inactivity">When not in use</string>
+    <string name="lock_time_inactivity_description">With vaultBoard or its panel open.</string>
+    <string name="lock_time_keyboard">After closing the panel</string>
+    <string name="lock_time_keyboard_description">In Low and Medium, you can reopen the panel in the same app without unlocking during this time. High always asks.</string>
+    <string name="lock_time_picker">When choosing a file</string>
+    <string name="lock_time_picker_description">Time to choose a file or a picture of a code.</string>
 </resources>

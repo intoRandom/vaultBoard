@@ -23,7 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
  * a successful biometric result).
  */
 class IdentityKeystoreWrapper(
-    private val keyAlias: String = DEFAULT_ALIAS,
+    private val keyAlias: String,
     private val requireUserAuthentication: Boolean = true
 ) {
 
@@ -69,9 +69,7 @@ class IdentityKeystoreWrapper(
      * necessarily leftover from a previous install.
      */
     fun ensureFreshWrappingKey() {
-        if (keyStore.containsAlias(keyAlias)) {
-            keyStore.deleteEntry(keyAlias)
-        }
+        destroyWrappingKey()
         ensureWrappingKeyExists()
     }
 
@@ -101,16 +99,6 @@ class IdentityKeystoreWrapper(
         return authenticatedCipher.doFinal(ciphertext)
     }
 
-    /**
-     * Convenience path with NO authentication gate — used only by automated
-     * instrumented tests to assert the negative case (operation must fail
-     * without auth). Not used by production UI code.
-     */
-    fun wrap(plainPrivateKey: ByteArray): WrappedKeyMaterial {
-        val cipher = createEncryptCipher()
-        return finishWrap(cipher, plainPrivateKey)
-    }
-
     fun destroyWrappingKey() {
         if (keyStore.containsAlias(keyAlias)) {
             keyStore.deleteEntry(keyAlias)
@@ -128,7 +116,6 @@ class IdentityKeystoreWrapper(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_LENGTH_BITS = 128
-        const val DEFAULT_ALIAS = "vaultboard_identity_wrapping_key"
     }
 }
 

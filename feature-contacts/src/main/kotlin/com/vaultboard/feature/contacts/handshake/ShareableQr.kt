@@ -2,12 +2,7 @@
 
 package com.vaultboard.feature.contacts.handshake
 
-import android.content.ContentValues
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -26,23 +21,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.coroutines.launchCatching
-import com.vaultboard.coresession.lifecycle.ExternalFlow
+import com.vaultboard.coresession.files.SharedCopies
+import com.vaultboard.coresession.files.saveToDownloads
 import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
-/** Las copias compartidas se borran al compartir de nuevo, con margen para que la otra app las lea. */
-private const val SHARED_FILE_LIFETIME_MS = 60 * 60 * 1000L
+private const val PNG = "image/png"
 
 /** Los dos códigos del intercambio; ambos pueden mostrarse en persona o enviarse a distancia. */
 internal enum class QrKind(
@@ -93,7 +84,10 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
                 stringResource(R.string.qr_share),
                 modifier = Modifier.weight(1f),
                 enabled = !exporting,
-                onClick = { export(failure = null) { shareQr(context, bitmap, kind, shareTitle) } }
+                onClick = { export(failure = null) {
+                    val uri = SharedCopies.create(context, kind.fileName(), bitmap::writePng)
+                    SharedCopies.send(context, uri, PNG, shareTitle)
+                 } }
             )
             SecondaryButton(
                 stringResource(R.string.qr_download),
@@ -101,7 +95,7 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
                 enabled = !exporting,
                 onClick = {
                     export(failure = R.string.qr_save_failed) {
-                        saveQrToDownloads(context, bitmap, kind)
+                        saveToDownloads(context, kind.fileName(), PNG, bitmap::writePng)
                         Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -111,33 +105,8 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
     }
 }
 
-private suspend fun saveQrToDownloads(context: Context, bitmap: Bitmap, kind: QrKind) = withContext(Dispatchers.IO) {
-    val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, "vaultboard_${kind.filePrefix}_${System.currentTimeMillis()}.png")
-        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-    }
-    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-        ?: throw IOException("MediaStore no creó el archivo")
-    val output = resolver.openOutputStream(uri) ?: throw IOException("MediaStore no abrió el archivo")
-    output.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-}
+private fun QrKind.fileName() = "vaultboard_${filePrefix}_${System.currentTimeMillis()}.png"
 
-private suspend fun shareQr(context: Context, bitmap: Bitmap, kind: QrKind, title: String) {
-    val uri = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, "shared_qr").apply { mkdirs() }
-        val expired = System.currentTimeMillis() - SHARED_FILE_LIFETIME_MS
-        directory.listFiles { file -> file.lastModified() < expired }?.forEach { it.delete() }
-        val file = File(directory, "${kind.filePrefix}_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    // Salida normal, sin ExternalFlow: al abrirse la app elegida, vaultBoard queda bloqueada.
-    context.startActivity(Intent.createChooser(intent, title))
+private fun Bitmap.writePng(output: OutputStream) {
+    if (!compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("No se pudo escribir la imagen")
 }

@@ -35,7 +35,6 @@ android {
 
 dependencies {
     implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.autofill)
     implementation(libs.androidx.preference)
     implementation(libs.androidx.viewpager2)
     implementation(libs.jsr305)

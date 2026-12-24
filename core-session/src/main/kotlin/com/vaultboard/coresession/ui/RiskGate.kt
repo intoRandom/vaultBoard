@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.vaultboard.corei18n.R
 import com.vaultboard.coreids.Alert
 import com.vaultboard.coresession.sessionComponents
+import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PrimaryButton
@@ -50,7 +51,7 @@ internal fun RiskGate(mode: AuthBlockMode, content: @Composable () -> Unit) {
                 alerts = session.riskMonitor.scanForUnlock()
                 allowed = alerts.isEmpty()
             }
-            session.riskMonitor.hasUnseenAlerts() -> session.sessionVault.invalidate()
+            session.riskMonitor.hasUnseenAlerts() -> session.sessionVault.invalidate(LockReason.NEW_ALERT)
             else -> allowed = true
         }
     }

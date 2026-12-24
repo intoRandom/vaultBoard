@@ -18,6 +18,7 @@ import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.coresession.vault.SessionVault
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.MenuScreen
@@ -30,6 +31,8 @@ private sealed class LoginStep {
 @Composable
 fun LoginScreen(
         level: SecurityLevel,
+        /** null: se acaba de abrir la app. */
+        lockReason: LockReason?,
         entryController: EntryController,
         mainDataController: MainDataController,
         sessionVault: SessionVault,
@@ -48,6 +51,7 @@ fun LoginScreen(
                                 SecurityAuthBlock(
                                         mode = AuthBlockMode.LOGIN,
                                         currentLevel = level,
+                                        lockReason = lockReason,
                                         entryController = entryController,
                                         onReady = { result ->
                                             val cipher = result.authenticatedCipher

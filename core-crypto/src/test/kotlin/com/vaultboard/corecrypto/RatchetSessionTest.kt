@@ -9,8 +9,8 @@ import kotlin.random.Random
 
 /**
  * End-to-end simulation of A and B exchanging N messages using only the
- * symmetric ratchet (no DH ratchet — single continuous turn, per CP4 scope).
- * Not tied to CP3's real ECDH output at runtime; the shared secret is mocked
+ * symmetric ratchet (no DH ratchet — single continuous turn).
+ * Not tied to the real ECDH output at runtime; the shared secret is mocked
  * here to isolate this checkpoint.
  */
 class RatchetSessionTest {

@@ -6,15 +6,16 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,22 +24,20 @@ import com.vaultboard.coreformat.QrPayload
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
-import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
+import com.vaultboard.coresession.files.PickFileButton
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.rememberHighKey
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorBlock
 import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.MenuScreen
-import com.vaultboard.coreui.components.PassphraseField
 import com.vaultboard.coreui.components.PrimaryButton
-import com.vaultboard.coreui.components.SecondaryButton
 import com.vaultboard.coreui.components.VaultTextField
 import com.vaultboard.coreui.components.rememberFieldValidation
-import com.vaultboard.coreui.components.validateAll
 import com.vaultboard.feature.contacts.contactNameError
 import com.vaultboard.feature.contacts.description
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
@@ -49,18 +48,7 @@ import com.vaultboard.feature.contacts.handshake.ShareableQr
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
 import com.vaultboard.feature.contacts.title
 import kotlinx.coroutines.CancellationException
-
-/** Every transient/sensitive value this flow holds — cleared on dispose regardless of exit path. */
-private class ScanQrFlowState {
-    var freshDbKey: ByteArray? = null
-    var passphrase: String = ""
-
-    fun clear() {
-        freshDbKey?.fill(0)
-        freshDbKey = null
-        passphrase = ""
-    }
-}
+import kotlinx.coroutines.launch
 
 private sealed class ScanQrStep {
     object ChoosingSource : ScanQrStep()
@@ -90,21 +78,18 @@ fun ScanQrScreen(
     onCancel: () -> Unit,
     onFinished: () -> Unit
 ) {
-    val flowState = remember { ScanQrFlowState() }
     var step by remember { mutableStateOf<ScanQrStep>(ScanQrStep.ChoosingSource) }
     var contactName by remember { mutableStateOf("") }
-    var mediumPassphrase by remember { mutableStateOf("") }
+    /** La del desbloqueo (vacía en Low): abre la clave privada propia al completar. */
+    var passphrase by remember { mutableStateOf("") }
+    val highKey = rememberHighKey(onClear = { passphrase = "" })
 
-    val needsPassphraseInput = level == SecurityLevel.MEDIUM
     var scanError by remember { mutableStateOf<Int?>(null) }
 
     val resources = LocalResources.current
     val nameValidation = rememberFieldValidation(contactName) { name ->
         // El nombre repetido se comprueba al completar: si es el mismo contacto, se renueva.
         resources.contactNameError(name, existingNames = emptyList())
-    }
-    val passphraseValidation = rememberFieldValidation(mediumPassphrase) {
-        if (needsPassphraseInput && it.isEmpty()) resources.getString(R.string.passphrase_error_required) else null
     }
 
     fun fail(@StringRes message: Int) {
@@ -113,7 +98,8 @@ fun ScanQrScreen(
 
     /** El código leído no sirve: vuelve a elegir cómo escanear, con el motivo. */
     fun scanAgain(@StringRes reason: Int) {
-        flowState.clear()
+        highKey.clear()
+        passphrase = ""
         scanError = reason
         step = ScanQrStep.ChoosingSource
     }
@@ -125,21 +111,12 @@ fun ScanQrScreen(
         }
     }
 
-    val pickImage = rememberQrImagePickerLauncher(onResult = ::handleScan)
-
-    fun effectivePassphrase(): String = when (level) {
-        SecurityLevel.LOW -> ""
-        SecurityLevel.MEDIUM -> mediumPassphrase
-        SecurityLevel.HIGH -> flowState.passphrase
-    }
-
-    // En segundo plano Compose no se redibuja: la key se borra ya, sin esperar a onDispose.
-    OnSessionInvalidated { flowState.clear() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     MenuScreen(
         title = stringResource(R.string.qr_scan),
         onBack = onCancel,
-        onDispose = { flowState.clear() },
         blocks = listOf(
             {
                 when (val current = step) {
@@ -147,24 +124,18 @@ fun ScanQrScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             DescriptionText(stringResource(R.string.qr_scan_description))
                             scanError?.let { ErrorText(stringResource(it)) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PrimaryButton(
-                                    stringResource(R.string.qr_open_camera),
-                                    onClick = {
-                                        scanError = null
-                                        step = ScanQrStep.Scanning
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SecondaryButton(
-                                    stringResource(R.string.qr_from_gallery),
-                                    onClick = {
-                                        scanError = null
-                                        pickImage()
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            PrimaryButton(
+                                stringResource(R.string.qr_open_camera),
+                                onClick = {
+                                    scanError = null
+                                    step = ScanQrStep.Scanning
+                                }
+                            )
+                            PickFileButton(
+                                stringResource(R.string.qr_from_image),
+                                mimeType = "image/*",
+                                onOpen = { scanError = null }
+                            ) { uri -> scope.launch { handleScan(readQrFromImage(context, uri)) } }
                         }
                     }
 
@@ -178,12 +149,11 @@ fun ScanQrScreen(
                         SecurityAuthBlock(
                             mode = AuthBlockMode.CRITICAL_ACTION,
                             currentLevel = level,
+                            usesPrivateKey = true,
                             entryController = entryController,
                             onReady = { result ->
-                                flowState.freshDbKey = result.freshDbKey
-                                if (level == SecurityLevel.HIGH) {
-                                    flowState.passphrase = result.currentPassphrase
-                                }
+                                highKey.replace(result.freshDbKey)
+                                passphrase = result.currentPassphrase
                                 step = ScanQrStep.Inspecting(current.payload)
                             },
                             onCancelled = onCancel
@@ -194,7 +164,7 @@ fun ScanQrScreen(
                         LoadingBlock(stringResource(R.string.loading))
                         LaunchedEffect(current) {
                             try {
-                                when (val code = handshakeController.inspect(current.payload, flowState.freshDbKey)) {
+                                when (val code = handshakeController.inspect(current.payload, highKey.value)) {
                                     is ScannedCode.Usable -> {
                                         contactName = code.existingName.orEmpty()
                                         step = ScanQrStep.EnteringDetails(current.payload, code)
@@ -245,17 +215,8 @@ fun ScanQrScreen(
                                 error = nameValidation.error
                             )
 
-                            if (needsPassphraseInput) {
-                                PassphraseField(
-                                    value = mediumPassphrase,
-                                    onValueChange = { mediumPassphrase = it },
-                                    error = passphraseValidation.error,
-                                    description = stringResource(R.string.qr_passphrase_reason)
-                                )
-                            }
-
                             PrimaryButton(stringResource(R.string.action_continue), onClick = {
-                                if (validateAll(nameValidation, passphraseValidation)) {
+                                if (nameValidation.validate()) {
                                     step = ScanQrStep.Completing(current)
                                 }
                             })
@@ -269,12 +230,13 @@ fun ScanQrScreen(
                                 val result = handshakeController.completeHandshake(
                                     contactName = contactName.trim(),
                                     scanned = current.details.payload,
-                                    passphrase = effectivePassphrase(),
-                                    freshDbKeyForHigh = flowState.freshDbKey
+                                    passphrase = passphrase,
+                                    freshDbKeyForHigh = highKey.value
                                 )
                                 when (result) {
                                     is HandshakeResult.Completed -> {
-                                        flowState.clear() // key y passphrase ya no hacen falta
+                                        highKey.clear()
+                                        passphrase = ""
                                         mainDataController.setData(result.mainData.contacts)
                                         val response = result.response
                                         if (response != null) {
@@ -293,13 +255,7 @@ fun ScanQrScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: javax.crypto.AEADBadTagException) {
-                                if (needsPassphraseInput) {
-                                    // Vuelve al formulario sin perder el nombre ni el código leído.
-                                    passphraseValidation.reject(resources.getString(R.string.passphrase_error_incorrect))
-                                    step = current.details
-                                } else {
-                                    fail(R.string.qr_error_identity)
-                                }
+                                fail(R.string.qr_error_identity) // la passphrase ya se comprobó
                             } catch (e: Exception) {
                                 fail(e.userMessage())
                             }

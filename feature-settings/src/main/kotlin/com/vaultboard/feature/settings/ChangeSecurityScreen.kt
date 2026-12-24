@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.auth.SecurityController
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.AuthBlockResult
@@ -36,7 +37,7 @@ private sealed class ChangeSecurityStep {
 /** Cambia el nivel, la passphrase o ambos en un solo paso. Qué se pide lo decide [SecurityChange]. */
 @Composable
 fun ChangeSecurityScreen(
-    controller: SecurityUpdateController,
+    controller: SecurityController,
     currentLevel: SecurityLevel,
     entryController: EntryController,
     onCancel: () -> Unit,
@@ -54,7 +55,7 @@ fun ChangeSecurityScreen(
     fun applyChange(result: AuthBlockResult.Ready) {
         step = ChangeSecurityStep.Applying
         scope.launchCatching(onError = { step = ChangeSecurityStep.Error(it.userMessage()) }) {
-            controller.applyNewSecurity(
+            controller.change(
                 requireNotNull(result.authenticatedCipher),
                 requireNotNull(result.currentInnerWrapped),
                 change.target,

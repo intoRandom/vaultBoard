@@ -1,6 +1,7 @@
 package com.vaultboard.corestorage
 
 import android.util.Log
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vaultboard.coredomain.model.AnsweredInvitation
@@ -168,5 +169,42 @@ class RoomSecureStoreOpenerTest {
             session.vault.deleteById(id)
             assertEquals(null, session.vault.findFile(byteArrayOf(1, 2)))
         }
+    }
+
+    private fun <T> withDatabase(block: (SupportSQLiteDatabase) -> T): T {
+        val database = SecureDatabase.open(context, SqlCipherRawKey.encode(dbKey))
+        try {
+            return block(database.openHelper.writableDatabase)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun SupportSQLiteDatabase.pragma(name: String): Int =
+        query("PRAGMA $name").use { it.moveToFirst(); it.getInt(0) }
+
+    private suspend fun saveAndDeleteLongText() = opener.open(dbKey).use { session ->
+        val sender = session.contacts.getAll().single()
+        session.vault.deleteById(session.vault.saveText(sender, "x".repeat(100_000), savedAt = 1))
+    }
+
+    @Test
+    fun deletedData_isOverwritten() = withDatabase { assertEquals(1, it.pragma("secure_delete")) }
+
+    @Test
+    fun freeSpace_isCleanedOnce_keepingTheData() = runBlocking<Unit> {
+        opener.open(dbKey).use { it.contacts.insert(contact) }
+        saveAndDeleteLongText()
+        // Ya limpia: no se repite, y el espacio libre sigue ahí.
+        withDatabase {
+            assertEquals(CLEANED_ID, it.pragma("application_id"))
+            assertTrue(it.pragma("freelist_count") > 0)
+            it.execSQL("PRAGMA application_id = 0") // como una DB anterior a este cambio
+        }
+        withDatabase {
+            assertEquals(0, it.pragma("freelist_count"))
+            assertEquals(CLEANED_ID, it.pragma("application_id"))
+        }
+        assertEquals("Test contact", opener.open(dbKey).use { it.contacts.getAll().single().name })
     }
 }

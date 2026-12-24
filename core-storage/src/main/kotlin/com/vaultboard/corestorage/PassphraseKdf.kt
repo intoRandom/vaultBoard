@@ -2,8 +2,7 @@
 
 package com.vaultboard.corestorage
 
-import java.security.SecureRandom
-import javax.crypto.spec.SecretKeySpec
+import com.vaultboard.corecrypto.secureRandomBytes
 
 /**
  * Shared Argon2id derivation used by every passphrase-envelope layer (DbEnvelope,
@@ -12,7 +11,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 internal object PassphraseKdf {
 
-    fun deriveKey(passphrase: String, salt: ByteArray): SecretKeySpec {
+    fun deriveKey(passphrase: String, salt: ByteArray): ByteArray {
         val generator = org.bouncycastle.crypto.generators.Argon2BytesGenerator()
         val params =
                 org.bouncycastle.crypto.params.Argon2Parameters.Builder(
@@ -26,10 +25,10 @@ internal object PassphraseKdf {
         generator.init(params)
         val keyBytes = ByteArray(KDF_KEY_BITS / 8)
         generator.generateBytes(passphrase.toByteArray(Charsets.UTF_8), keyBytes)
-        return SecretKeySpec(keyBytes, "AES")
+        return keyBytes
     }
 
-    fun newSalt(): ByteArray = ByteArray(SALT_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
+    fun newSalt(): ByteArray = secureRandomBytes(SALT_SIZE_BYTES)
 
     const val SALT_SIZE_BYTES = 16
     private const val KDF_KEY_BITS = 256

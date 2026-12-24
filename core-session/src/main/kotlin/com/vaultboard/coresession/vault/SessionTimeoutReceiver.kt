@@ -9,6 +9,6 @@ import com.vaultboard.coresession.sessionComponents
 
 class SessionTimeoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        context.sessionComponents.sessionVault.invalidate()
+        context.sessionComponents.sessionVault.invalidate(LockReason.INACTIVITY)
     }
 }

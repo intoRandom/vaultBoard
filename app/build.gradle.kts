@@ -46,10 +46,4 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
-
-    // Solo para las herramientas de prueba manual de src/debug.
-    debugImplementation(project(":core-crypto"))
-    debugImplementation(project(":core-keystore"))
-    debugImplementation(libs.androidx.biometric)
-    debugImplementation(libs.androidx.lifecycle.runtime.ktx)
 }

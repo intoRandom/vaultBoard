@@ -42,14 +42,14 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Panel cripto de pantalla completa, independiente del teclado | [implementado] (sección 7) |
 | Sesión unificada (`SessionVault`) con matriz de invalidación (5.8) | [implementado] |
 | Wizard inicial (biometría, nivel, identidad, DB) | [implementado] |
-| Cambio de nivel / passphrase (`SecurityUpdateController`) | [implementado] |
+| Cambio de nivel / passphrase (`SecurityController`) | [implementado] |
 | Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | Descartado (sección 12) |
 | IDS local: detección, alerta con palabra al desbloquear y vista Alerts | [implementado] (sección 11) |
 | Protección post-cuántica (híbrida) | [implementado] (sección 9) |
-| Envío de archivos cifrados (`.vbx`) | [a definir] |
-| Vault cifrado de archivos y textos | [a definir] |
+| Envío y recepción de archivos cifrados (`.vltb`) | [implementado] |
+| Vault cifrado de archivos y textos | [implementado] |
 | Respaldo / recuperación de identidad | backlog (fuera de esta etapa) |
 
 ## 4. Arquitectura criptográfica
@@ -80,7 +80,8 @@ El código 1 ("sin ratchet") se descartó: era la única opción más débil y n
 
 - **`SymmetricRatchet`**: avanza la chain key un paso por mensaje vía HMAC-SHA256, derivando una message key distinta por paso (`advance()`), sin reconstrucción hacia atrás. `currentChainKey()` permite leer el estado sin avanzar.
 - **`MessageLocator`**: identificador de mensaje. `tag = HMAC(tag_key, 0x01 || posición)[:8]`; la posición viaja enmascarada con el nonce (ver "Routing tag").
-- **`AeadCipher`**: AES-GCM sobre la message key derivada por paso. Nonce aleatorio de 96 bits por mensaje. Autentica también el tag y la cabecera (datos asociados). Ante autenticación inválida lanza `AEADBadTagException`, sin resultado parcial.
+- **`AeadCipher`**: único AES-256-GCM con claves en memoria (`javax.crypto`): mensajes, archivos (`FileCipher`) y claves protegidas con passphrase. Lo que cifra Android Keystore va aparte, porque su clave nunca sale del sistema. Nonce aleatorio de 96 bits por mensaje. Autentica también el tag y la cabecera (datos asociados). Ante autenticación inválida lanza `AEADBadTagException`, sin resultado parcial.
+- **`Hashes`** (SHA-256, SHA-512, HMAC) y **`secureRandomBytes`**: únicos sitios para resúmenes y bytes aleatorios del protocolo.
 
 ### Motor de mensajería (`core-messaging`)
 
@@ -130,7 +131,7 @@ Detecta que alguien haya **sustituido los QR** durante un intercambio a distanci
 SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 ```
 
-- **`Sk1Header`**: binario fijo, 10 bytes (`version: Byte`, `ratchetMode: Byte`, `counter: Long` big-endian, enmascarado). Versión actual: 2. Otra versión se informa como tal, no como desconocido.
+- **`Sk1Header`**: binario fijo, 10 bytes (`version: Byte`, `ratchetMode: Byte`, `counter: Long` big-endian, enmascarado). Versión 2 para mensajes y 3 para el sobre de un archivo (14). Otra versión se informa como tal, no como desconocido.
 - **`Sk1Message`**: `routingTag` + `header` + `payload` (`nonce` de 12 bytes + ciphertext AEAD). Segmentos en Base64 URL-safe sin padding.
 - `Sk1Message.parse(text)` retorna `null` ante texto no-SK1 o malformado — nunca lanza para input no reconocido.
 - **Protección contra contaminación de input**: un único `commitText(mensaje)` al insertar; `Sk1Message.findAll` localiza los mensajes aunque el chat copie fecha, nombre o texto alrededor.
@@ -146,7 +147,7 @@ SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 
 Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private key, una vez dentro de la DB, solo requiere passphrase.
 
-**Nivel LOW — KDF precalculado [implementado]**: en LOW la passphrase es `""`. El resultado de Argon2id(`""`, salt) se calcula una vez al crear o cambiar el envelope (wizard / `SecurityUpdateController`) y se guarda junto al envelope de DB_KEY (`emptyPassphraseKey`), así que desbloquear no ejecuta Argon2. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Un envelope LOW anterior se completa solo en su primer desbloqueo. El envelope de la identity key no lo guarda: solo se abre al agregar un contacto, que ya muestra un estado de carga.
+**Nivel LOW — KDF precalculado [implementado]**: en LOW la passphrase es `""`. El resultado de Argon2id(`""`, salt) se calcula una vez al crear o cambiar el envelope (wizard / `SecurityController`) y se guarda junto al envelope de DB_KEY (`emptyPassphraseKey`), así que desbloquear no ejecuta Argon2. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Un envelope LOW anterior se completa solo en su primer desbloqueo. El envelope de la identity key no lo guarda: solo se abre al agregar un contacto, que ya muestra un estado de carga.
 
 **Ejecución del KDF [implementado]**: Argon2id (64 MB, 3 iteraciones, paralelismo 4) se ejecuta siempre fuera del hilo principal (`Dispatchers.Default`): `PassphraseEnvelopeCipher.wrap/unwrap` son `suspend` y cambian de hilo por sí mismas, así que ningún caller puede bloquear la UI. Antes corría en el hilo principal y era la causa verificada de los ANR ("la app no responde").
 
@@ -157,8 +158,20 @@ Nivel global de la app. Main App y Teclado (IME) comparten `SessionVault` y un �
 | Nivel | Passphrase de usuario | Frecuencia de re-confirmación |
 | --- | --- | --- |
 | **Low** | No (`""`, KDF precalculado) | Solo biometría, una vez por sesión |
-| **Medium** | Sí | Biometría de entrada una vez; passphrase se re-pide solo para operaciones que usan la identity private key |
+| **Medium** | Sí | Passphrase + biometría al entrar; en acciones críticas, biometría, y además passphrase si la acción usa la clave privada propia |
 | **High** | Sí | Passphrase en cada acción crítica; DB_KEY nunca persiste entre operaciones. Excepción: mientras el panel cripto está abierto, la key del login del panel se conserva (5.4) |
+
+**Qué pide cada acción.** Un solo flujo, siempre en este orden: passphrase, si toca → biometría → acción. El nivel solo decide si se pide la passphrase (`asksCurrentPassphrase`, en `SecurityAuthBlock`). "Huella" admite también el PIN del teléfono.
+
+| Acción | Low | Medium | High |
+| --- | --- | --- | --- |
+| Entrar en la Main App o en el panel | Huella | Passphrase + huella | Passphrase + huella |
+| Volver al panel desde la misma app, dentro de su tiempo (5.7) | Nada | Nada | Passphrase + huella |
+| Leer, cifrar, adjuntar o guardar dentro del panel | Nada | Nada | Nada |
+| Entrar en Vault | Nada | Nada | Passphrase + huella |
+| Crear QR; renombrar, verificar o eliminar contacto; exportar o borrar en Vault; cambiar tiempos | Huella | Huella | Passphrase + huella |
+| Usa la clave privada: leer QR; crear QR Post-quantum por primera vez | Huella | Passphrase + huella | Passphrase + huella |
+| Cambiar nivel o passphrase | Huella | Passphrase + huella | Passphrase + huella |
 
 ### 5.3 `level_app` vs `level_db`
 
@@ -174,13 +187,13 @@ class SessionVault(private val guard: SessionGuard) {
     fun registerHost(packageName: String): Boolean
     fun adoptUnlockedDbKey(rawDbKey: ByteArray)
     suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T
-    fun invalidate()
+    fun invalidate(reason: LockReason)
 }
 ```
 
 - **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
-- **High**: `SessionVault` nunca cachea nada; `isSessionActive` nunca queda `true`. El caller deriva la key una vez por flujo completo y la zeroiza al terminar.
-- **High en el panel cripto [implementado]**: el panel abierto se trata como un único flujo. `CryptoPanelViewModel` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrarse. Como en High `isSessionActive` nunca cambia, `SessionVault.invalidations` emite un aviso en cada `invalidate()` y el panel se cierra al recibirlo.
+- **High**: `SessionVault` nunca cachea nada; `isSessionActive` nunca queda `true`. El caller deriva la key una vez por flujo completo. Las pantallas y el panel la guardan solo en `HighKey` (`rememberHighKey`), que la borra al salir y al invalidarse la sesión, también en segundo plano.
+- **High en el panel cripto [implementado]**: el panel abierto se trata como un único flujo. `CryptoPanelViewModel` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrarse. Como en High `isSessionActive` nunca cambia, `SessionVault.invalidations` emite un aviso en cada `invalidate()` y el panel se cierra al recibirlo, salvo si se agotó el tiempo del selector (5.8).
 - `adoptUnlockedDbKey` zeroiza la key previa antes de reemplazarla **[implementado]**.
 - Ningún consumidor toca la DB directamente: todos pasan por `SecureDataAccess.transaction(freshKeyForHigh) { … }` (`core-session`), que abre la DB, expone los repositorios de `core-domain` dentro del bloque y la cierra al terminar. Los flujos con DB_KEY propia fuera de la sesión (wizard, cambio de seguridad) usan `withRawKey(dbKey) { … }`. Nunca se mantiene una conexión ni repositorios como estado entre llamadas.
 - Entidades Room, DAOs y `SecureDatabase` son `internal` a `core-storage`; su única puerta pública es `RoomSecureStoreOpener`.
@@ -194,7 +207,10 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 - Los campos son inputs nativos. En `CHANGE_SECURITY`, la pantalla decide si se pide una passphrase nueva (`SecurityChange`): sin marcar la casilla se conserva la actual.
 - **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
 - Antes de pedir nada comprueba el dispositivo (`RiskGate`, sección 11). Va dentro del bloque para que ninguna pantalla pueda olvidarlo.
+- **Ninguna pantalla pide la passphrase por su cuenta.** Si la acción abre la clave privada, pasa `usesPrivateKey = true`: el bloque la pide y la comprueba antes de la biometría.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)`.
+
+**`ConfirmAction`** (`core-session/ui`) es el único recorrido de lo que se confirma antes de hacerse (borrar y exportar en el vault, eliminar un contacto): aviso → botón → `CRITICAL_ACTION` → acción.
 
 ### 5.6 Flujo de biometría **[implementado]**
 
@@ -203,34 +219,54 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 
 ### 5.7 `SessionGuard` — timers de inactividad
 
-Basado en `AlarmManager.setAndAllowWhileIdle`. Foreground (2 min) mientras hay pantalla de sesión activa o panel cripto abierto; IME background (5 min) con IME ya autenticado, panel cerrado, mismo host activo.
+Basado en `AlarmManager.setAndAllowWhileIdle`, que puede retrasarse un poco. Los tiempos están solo en `LockTimes` y se cambian en Settings → Lock times, con autenticación. Son listas cerradas, sin "nunca". Se guardan sin cifrar; un valor no válido usa el inicial.
+
+| Tiempo | Opciones | Inicial |
+| --- | --- | --- |
+| Inactividad, con la Main App o el panel abiertos | 1, 2, 5, 10 min | 2 min |
+| Sesión del teclado con el panel cerrado, en la misma app (Low y Medium) | 1, 2, 5, 10 min | 5 min |
+| Selector de archivos (5.8) | 30 s, 1, 2, 3 min | 1 min |
+
+No se suman: durante una `LockException` cuenta solo su límite, y la inactividad empieza de cero al volver.
 
 ### 5.8 Invalidación de sesión — matriz completa
 
 | Evento | ¿Invalida? | Mecanismo / estado |
 | --- | --- | --- |
 | Rotación, tema, idioma, tamaño de fuente, multiventana, plegable | **No** | `android:configChanges`: la actividad no se recrea y Compose se redibuja — [implementado] |
-| Prompt biométrico (`BiometricGateActivity`, actividad propia) | **No** | [implementado] |
+| Aviso de biometría | **No**, durante 1 minuto como máximo | `LockException.BIOMETRICS` |
 | Diálogo de permiso del sistema (cámara) | **No** | Solo pausa la actividad |
-| Selector de imágenes (QR desde galería) | **No**, durante 1 minuto desde que se abre; después **sí** | `ExternalFlow.launch { }`; vale igual si se muestra encima de la app o a pantalla completa — [implementado] |
+| Selector de archivos (QR, adjuntar, Open file) | **No**, durante su tiempo (5.7) | `LockException.PICKER` |
+| Inicio, Recientes, apagar la pantalla o escribir en otra app durante cualquiera de los dos anteriores | **Sí, inmediato** | `LockException.revoke`; cierra también el selector |
 | Compartir un QR | **Sí**, al abrirse la app elegida | Salida normal, sin excepción: ningún paso posterior necesita que la app siga abierta — [implementado] |
 | Cortina de notificaciones | **No** | |
 | Main App o panel cripto pasan a segundo plano (Home / Recientes / Atrás) | **Sí, inmediato** | `installSecureScreen` (`onStop`) — [implementado]. No se usa `ProcessLifecycleOwner`: da falsos `ON_STOP` con `BiometricGateActivity` |
 | Timer de inactividad vencido | **Sí** | `AlarmManager` → `SessionTimeoutReceiver` |
 | Cambio de host (Main ↔ IME, app A ↔ app B en el IME) | **Sí** | `SessionVault.registerHost(packageName)` |
 | Bloqueo real de pantalla | **Sí** | `ACTION_SCREEN_OFF` |
-| Cambio de nivel / passphrase | **Sí** | `SecurityUpdateController` |
+| Cambio de nivel / passphrase | **Sí** | `SecurityController` |
 | Alerta del IDS que el usuario no ha visto, al abrir el panel o en una acción crítica | **Sí** | `RiskMonitor.hasUnseenAlerts()`, sección 11 — [implementado]. En el panel no lo cierra: pide el desbloqueo ahí mismo |
 | Muerte del proceso | **Sí** | Implícito (nada persiste en memoria) |
 
-**Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles llama a `installSecureScreen(onBackground)` y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
+**Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles hereda de `SecureActivity`, que aplica `installSecureScreen`, y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
+
+**Excepciones: solo `LockException`** (`core-session/lifecycle`). Toda pantalla protegida se bloquea al salir; esta es la única forma de evitarlo, con dos motivos y siempre con límite. No se añade otra sin acordarlo.
+
+- **Compilador**: es `internal`. Las features solo pueden usar `PickFileButton` y `SecurityAuthBlock`.
+- **`ArchitectureTest`** falla si se abre otra app esperando un resultado fuera de `SecureActivity`, si otro código usa `LockException` o si una actividad no hereda de `SecureActivity`.
+- **Bloquear cierra también el selector**: `SecureActivity` lo abre con un código propio y lo cierra con `finishActivity` antes de bloquear, por cualquier motivo. No se avisa con un `Toast`: Android lo descarta mientras el selector se cierra y la huella lo tapa.
+- **Motivo del bloqueo**: cada `invalidate(LockReason)` dice por qué, y `SecurityAuthBlock` lo muestra en el desbloqueo de siempre. Con un motivo, la biometría no se abre sola en Low: hay que pulsar Continue. Al abrir la app por primera vez no hay motivo y se abre directamente. En el panel solo se ve al agotarse el tiempo del selector: olvida el mensaje y pide el desbloqueo ahí mismo; los demás bloqueos lo cierran.
+- **Un resultado tardío se descarta**: cada salida tiene su propio identificador.
+- **Selector único**: `PickFileButton` abre siempre el de Android (`ACTION_OPEN_DOCUMENT`), no la galería ni otras apps. Al saber cuál es, escribir en cualquier otra bloquea.
+- **Límite conocido**: Inicio y Recientes se detectan con `ACTION_CLOSE_SYSTEM_DIALOGS`, que Android no garantiza en todos los fabricantes. Si faltara, queda el tiempo máximo. Comprobado con gestos en Android 13 (MIUI).
 
 ### 5.9 Esquema de la DB y migraciones **[implementado]**
 
-- El esquema actual es **v5** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`). La clave ML-KEM propia ocupa una segunda fila de `identity`. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- El esquema actual es **v6** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`; v6, la tabla `vault_items`). La clave ML-KEM propia ocupa una segunda fila de `identity`. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
 - Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
 - `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
 - Excepción anterior a la publicación: 1→2 elimina los contactos.
+- **Borrado sin restos**: `PRAGMA secure_delete` en cada conexión; lo borrado se sobrescribe. `application_id` marca que ya se compactó (`VACUUM`) una vez para limpiar los borrados anteriores a esto.
 
 ## 6. Teclado (IME)
 
@@ -243,7 +279,7 @@ El teclado es **LatinIME**, el de Android (AOSP), en la versión que mantiene Li
 - **Predicción**: se activa o desactiva en los ajustes del teclado. En las pantallas de vaultBoard no hay nunca sugerencias, corrección ni aprendizaje; se decide por paquete (`InputAttributes.isHostApp`), no por lo que declare cada campo.
 - **Aprendizaje**: apagado por defecto. Si se activa, se guarda en el almacenamiento privado de la app sin nuestro cifrado, y al apagarlo se borra.
 - **Clipboard**: sin historial; solo se sugiere lo último copiado.
-- **Sin salidas a otros servicios**: no hay dictado por voz (dependía de otra app) ni paso a otros teclados. Mantener pulsado el espacio cambia de idioma. El selector de teclados de la barra de navegación es de Android y no se puede quitar.
+- **Sin salidas a otros servicios**: no hay sugerencias de autocompletado (mostraban el gestor de contraseñas de Google), ni dictado por voz (dependía de otra app), ni paso a otros teclados. Mantener pulsado el espacio cambia de idioma. El selector de teclados de la barra de navegación es de Android y no se puede quitar.
 - El uso diario mantiene el IME abierto mucho tiempo: los timers (5.7) y la regla de cambio de host (5.8) siguen aplicando solo a la sesión cripto, no al uso del teclado.
 
 ### 6.2 Teclado obligatorio **[implementado]**
@@ -317,7 +353,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 **QR v3 [implementado]**: igual que v2, más el tipo de encriptación en ambos códigos y, en Post-quantum, el material ML-KEM (sección 9). Desde v2, `INIT` lleva un nonce aleatorio y `RESPONSE` lo repite junto con el suyo; ambos forman el salt de la sesión. Consecuencias:
 
 - El intercambio funciona entero a distancia: invitación y respuesta se muestran igual (`ShareableQr`: QR, Share y Download). Share bloquea la app. La invitación continúa con Scan QR (también más tarde, desde Contacts) y la respuesta termina con Done.
-- `ScanQrScreen` lee el código antes de autenticar (es público, y así no hay claves en memoria durante la galería), detecta si es invitación o respuesta y después pide el nombre, ya rellenado si el contacto existe.
+- `ScanQrScreen` lee el código antes de autenticar (es público, y así no hay claves en memoria durante el selector), detecta si es invitación o respuesta y después pide el nombre, ya rellenado si el contacto existe.
 - Escanear de nuevo la misma invitación devuelve **la misma respuesta** (`AnsweredInvitation`, guardada con la sesión actual), por si el QR se perdió al bloquear. Una invitación anterior a la sesión actual crea una sesión nueva: nunca se recuperan claves viejas.
 - Repetir el intercambio con una invitación nueva nunca reutiliza claves, y el intercambio siempre necesita los dos pasos: uno escanea y el otro escanea la respuesta.
 - Escanear a un contacto que ya existe (misma clave pública y mismo tipo) renueva su sesión y su nombre, sin duplicarlo. Volver a escanear la misma respuesta no reinicia nada.
@@ -332,7 +368,7 @@ Protege los mensajes que alguien guarde hoy para descifrarlos en el futuro con u
 - **Híbrido**: X25519 + ML-KEM-768 (FIPS 203, BouncyCastle). Hay que romper los dos. El HKDF combina ambos secretos e incluye un resumen de la clave y del cifrado ML-KEM (`RatchetInit.derivePostQuantumSession`).
 - **Intercambio**: quien invita envía su clave ML-KEM (1.184 bytes); quien responde devuelve el cifrado (1.088) y el resumen de la suya (32). El resumen permite que el código de seguridad sea el mismo aunque después invite el otro.
 - **Un solo QR**: 1.235 bytes como máximo, 117 cuadros por lado, con redundancia L. La imagen usa al menos 10 px por cuadro para resistir la compresión de los chats. Lo lee ZXing (`QrImage`), con la cámara a 1920×1080. En una imagen fija reintenta a varios tamaños, porque con códigos densos falla en algunos.
-- **Clave propia**: se crea la primera vez que se usa este tipo, con la misma doble envoltura que la identidad. En Medium pide la passphrase esa vez. Cambiar la passphrase la reenvuelve (`SecurityUpdateController`).
+- **Clave propia**: se crea la primera vez que se usa este tipo, con la misma doble envoltura que la identidad. En Medium pide la passphrase esa vez. Cambiar la passphrase la reenvuelve (`SecurityController`).
 - **Siempre aleatoria, nunca derivada de la identidad X25519**: quien rompiera X25519 obtendría también esta clave.
 - **Mensajes**: no cambian de formato ni de tamaño. AES-256 y HMAC-SHA256 ya resisten.
 - **Límites**: no protege si roban las claves del teléfono, ni los mensajes de contactos Standard. El QR muestra qué tipo se está usando antes de guardar el contacto.
@@ -347,6 +383,7 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 | Recientes | La miniatura no muestra la última pantalla: `FLAG_SECURE` hace que Android la dibuje con el color de fondo del tema. El dibujo es del sistema y no admite icono ni blur propios | [implementado]; por comprobar en cada fabricante |
 | Accesibilidad de terceros | Android 14+: `setAccessibilityDataSensitive` en la Main App y el panel (`installSecureScreen`), y en el teclado cuando escribe en vaultBoard o en contraseñas; solo leen los servicios declarados como herramienta de accesibilidad. En todas las versiones, el IDS avisa de los servicios de terceros activos (11) | [implementado]; sin comprobar en Android 14+. El bloqueo total no es posible |
 | Overlays / tapjacking | `Window.setHideOverlayWindows` en la Main App, el panel y la biometría: Android oculta las ventanas de otras apps. Usa el permiso normal `HIDE_OVERLAY_WINDOWS`. `filterTouchesWhenObscured` queda de respaldo; solo, un filtro de luz azul dejaría la app sin responder. No se aplica al teclado de uso diario | [implementado] |
+| Autocompletado | La Main App y el panel se excluyen (`installSecureScreen`): Google u otro servicio no ve sus campos ni ofrece guardar la passphrase. En otras apps, ese servicio ve los campos con cualquier teclado; solo se evita en los ajustes de Android | [implementado] |
 | Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
 | Predicción | Desactivada en todas las pantallas de vaultBoard; aprendizaje apagado por defecto (6.1) | [implementado] |
 | Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
@@ -396,66 +433,86 @@ Un borrado total desde Settings, tras autenticarse, equivale a "Borrar almacenam
 
 **Base existente [implementado]**:
 
-- **`MenuScreen`**: shell único para pantallas y subpantallas, con título, descripción opcional, `blocks` con espaciado fijo, scroll y `onDispose`.
+- **`MenuScreen`**: shell único para pantallas y subpantallas, con título, descripción opcional, `blocks` con espaciado fijo, y scroll.
 - **`SecurityAuthBlock`**: sección 5.5.
 - **Campos** (`Fields.kt`): `VaultTextField` (único input de texto; muestra error o descripción debajo), `PassphraseField` (máscara y toggle de visibilidad) y `SelectField` (select nativo).
 - **Validación** (`FieldValidation.kt`): el botón de acción queda siempre habilitado; al pulsarlo se validan todos los campos y cada error aparece bajo el suyo, actualizado en vivo hasta corregirlo. No se usan botones deshabilitados ni mudos para señalar datos faltantes. Las reglas viven fuera de la UI, con tests (`ContactNameValidator`, `PassphraseValidator`).
 - **Acciones y estados**: `PrimaryButton` / `SecondaryButton` / `DestructiveButton`, `ErrorText` / `ErrorBlock` (siempre con salida), `LoadingBlock`, `EmptyState`, `DescriptionText`.
 - **Listas y selección**: `ItemCard`, `OptionSelector`, `CheckboxRow`, `SecurityLevelSelector` (compartido por el wizard y el cambio de seguridad).
 - **Textos** (`core-i18n`): todos los textos visibles están en `strings.xml`, por ahora en inglés. Agregar un idioma es agregar `values-xx/`. Los validadores devuelven tipos, no texto, y `Throwable.userMessage()` es el único paso de excepción a mensaje: nunca se muestra `e.message`.
-- **`MainDestination` + `BottomNavBar`**: Contacts / Settings / About.
+- **`MainDestination` + `BottomNavBar`**: Contacts / Vault / Settings / About.
 - **`VaultBoardTheme`**: contraste en modo oscuro, sin `fillMaxSize()` dentro del IME.
 
-Las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Falta: alertas del IDS (fase 4). Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
+Las pantallas nuevas usan estos componentes e incluyen descripciones que explican su contenido y sus acciones. Con `targetSdk ≥ 35` el layout es edge-to-edge (insets).
 
-## 14. Archivos cifrados **[a definir — fase 6]**
+## 14. Archivos cifrados **[implementado]**
 
-Transporte acordado: **archivo adjunto `.vbx`**. La Main App cifra el archivo y lo comparte vía el menú Compartir del sistema; el usuario lo adjunta en la app de mensajería. El receptor lo abre con vaultBoard (intent filter para `.vbx`) y lo descifra o lo guarda en el vault. No viaja por el IME ni por el clipboard.
+Un archivo viaja como **adjunto `.vltb`** en cualquier chat. No pasa por el IME ni por el clipboard.
 
-A definir: formato del contenedor (encabezado, routing, chunking/AEAD por bloques para archivos grandes), tipos y tamaños máximos (límites de adjuntos de las apps de mensajería), consumo del ratchet por archivo, compresión previa y la sesión al salir de la app: Compartir bloquea, y elegir un archivo tiene hoy 1 minuto (`ExternalFlow`, 5.8).
+**Formato v1** (`VltbFile`, `FileCipher`):
 
-## 15. Vault **[a definir — fase 6]**
+```
+"VLTB" | versión (1) | longitud del sobre (2) | sobre SK1 | cuerpo en bloques de 64 KiB
+```
 
-Espacio cifrado para guardar y descifrar archivos recibidos y textos.
+- **Sobre**: mensaje SK1 (versión 3) con la clave aleatoria del archivo, su nombre, tipo y compresión (0, reservado). Gasta un paso del ratchet y sirve igual para Standard y Post-quantum. Pegado como texto se rechaza sin gastar su clave.
+- **Cuerpo**: AES-256-GCM por bloque. El nonce es la posición y la marca de último bloque, seguro porque cada clave cifra un solo archivo. Detecta bloques alterados, movidos o cortados.
+- **Límite**: 100 MB por archivo. Sin compresión. Los metadatos de las fotos no se quitan: viajan cifrados hasta el contacto.
 
-- **Textos**: en la DB SQLCipher (nuevo repositorio en `core-domain`, entidad en `core-storage`).
-- **Archivos**: cifrados en almacenamiento interno con claves por archivo envueltas por DB_KEY.
-- A definir: visualización dentro de la app (exportar descifrado fuera de la app es una fuga) y comportamiento en High (cada operación requiere passphrase).
+- **Resistencia cuántica**: el cuerpo resiste siempre (AES-256). La clave viaja en el sobre, con la protección de la sesión del contacto: resiste con Post-quantum, no con Standard (sección 9).
+- **Hasta cuándo se puede abrir**: mientras no se guarda en el vault, depende del contacto y de los límites de 4.1 (100 claves pendientes, saltos de 1.000). Eliminar o renovar el contacto lo hace imposible; la app avisa al eliminarlo. Una vez guardado, ya no depende de nada de eso.
+
+**Enviar**: panel → Attach file (sustituye al mensaje) → Encrypt and share. Se cifra según se lee, a una copia temporal de nombre aleatorio, y se abre la app de origen; si no acepta archivos, el menú Compartir.
+
+**Recibir**: "Abrir con" o Compartir desde el chat (`ReceiveFileActivity`), o Vault → Open file. El archivo cifrado se copia al llegar, porque el permiso es temporal, y se procesa al desbloquear.
+
+## 15. Vault **[implementado]**
+
+Archivos y textos recibidos (`feature-vault`), con filtro por contacto.
+
+- **Textos**: en la DB (`vault_items`). Save to vault, en el mensaje recibido del panel, es la única oportunidad: un mensaje se descifra una vez.
+- **Archivos**: se conserva el cuerpo tal como llegó, cifrado, en `noBackupFilesDir/vault/`; su clave va en la DB. Nunca se escribe en disco una versión descifrada.
+- **Al recibir**: se autentican todos los bloques antes de guardar, y el elemento y el ratchet se guardan en la misma transacción. Abrir otra vez el mismo adjunto lleva al elemento ya guardado.
+- **Visor**: imágenes, texto (hasta 1 MB) y PDF, en memoria. El tipo se decide por el contenido. Un marco fijo evita saltos: la página anterior sigue visible hasta que la nueva está lista. Al tocar se abre a pantalla completa, con zoom hasta 5×; en un PDF, la zona visible se redibuja con más detalle al parar. Es una capa de la misma ventana (`FullScreenHost`), no un diálogo, para conservar sus protecciones.
+- **Exportar y borrar**: usan `ConfirmAction` (5.5). Borrar elimina la fila, con la clave, y después el archivo. Exportar avisa de que la copia en Descargas queda sin cifrar.
+- **High**: la passphrase se pide al entrar y la clave vive mientras la vista está abierta.
+- **Borrar un contacto** no borra lo guardado: se conserva con el nombre que tenía.
 
 ## 16. Estructura del proyecto (módulos Gradle)
 
-Capas con dependencias en una sola dirección: `app → feature-* → core-session / core-ui → core-domain ← core-storage`, y `core-messaging → core-domain + core-crypto + core-format`. **Ninguna feature depende de otra.**
+Capas con dependencias en una sola dirección: `app → feature-* → core-session / core-ui → core-domain ← core-storage`, y `core-messaging → core-domain + core-crypto + core-format`. `core-session` es la única capa que usa `core-storage` y `core-keystore`, salvo `app`, que crea la DB. **Ninguna feature depende de otra**, con una excepción: `feature-ime` abre el panel a través de `CryptoPanel` (7.1).
 
 ```
 vaultBoard/
 ├── build-logic/          # convention plugins: vaultboard.android.{application,library,compose}, .jvm.library
 ├── gradle/libs.versions.toml   # única fuente de versiones
 │
-├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, MessageLocator, Fingerprint, SafetyNumber, RatchetInit, KeyEncapsulation (ML-KEM)
-├── core-format/          (JVM)     Sk1Header, Sk1Message, QrPayload, Base64Codec
+├── core-crypto/          (JVM)     X25519, HKDF, SymmetricRatchet, AeadCipher, FileCipher, Hashes, MessageLocator, Fingerprint, SafetyNumber, RatchetInit, KeyEncapsulation (ML-KEM)
+├── core-format/          (JVM)     Sk1Header, Sk1Message, VltbFile, QrPayload, Base64Codec
 ├── core-domain/          (JVM)     model/ · repository/ (contratos) · data/ (SecureTransaction, SecureStoreOpener)
 ├── core-messaging/       (JVM)     MessageEngine, ratchet/, content/
 ├── core-keystore/        (Android) IdentityKeystoreWrapper, BiometricUnlock
 ├── core-storage/         (Android) Room + SQLCipher (internal), repositorios, RoomSecureStoreOpener,
 │                                   DbKeyProvider, IdentityKeyProvider, PassphraseEnvelopeCipher · schemas/
 ├── core-ids/             (Android) RiskScanner, RiskMonitor, AlertStore · <queries> de paquetes conocidos
-├── core-session/         (Android) SessionComponents · vault/ · auth/ · data/ · ui/ (SecurityAuthBlock, RiskGate)
+├── core-session/         (Android) SessionComponents · vault/ (SessionVault, HighKey, LockTimes) · lifecycle/ (SecureActivity, LockException) · data/ · ui/ (SecurityAuthBlock, RiskGate)
+│                                   auth/ (EntryController, SecurityController, OwnKeyProtection)
+│                                   files/ (PickFileButton, SharedCopies, saveToDownloads, decodeReducedImage)
 ├── core-ui/              (Android) theme/, components/, navigation/
 ├── core-i18n/            (Android) textos visibles (solo recursos)
 │
-├── feature-onboarding/   OnboardingWizardScreen, WizardController
+├── feature-onboarding/   OnboardingWizardScreen
 ├── feature-auth/         LoginScreen
 ├── feature-contacts/     ContactsScreen, ContactDetailsScreen, VerifyContactScreen, DeleteContactScreen, handshake/
-├── feature-settings/     SettingsScreen, ChangeSecurityScreen, SecurityUpdateController, AlertsScreen, AboutScreen
+├── feature-vault/        VaultScreen, VaultController, FileViewer, IncomingFile, ReceiveFileActivity
+├── feature-settings/     SettingsScreen, ChangeSecurityScreen, AlertsScreen, AboutScreen
 ├── feature-cryptopanel/  CryptoPanelActivity, CryptoPanelViewModel, PendingInsertion, CryptoPanel (conector)
 ├── feature-ime/          SecureInputMethodService, StripKeys, CapturePolicy
 ├── keyboard-latin/       LatinIME (código de AOSP/LineageOS, Java y C++) · UPSTREAM.md
 │
 └── app/                  shell: VaultBoardApplication, MainActivity
-                          src/debug/: CryptoTestActivity, StorageTestActivity, RiskSimulationActivity
+                          src/debug/: RiskSimulationActivity
 ```
-
-Módulos previstos: `feature-vault` + formato `.vbx` (fase 6).
 
 Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.xml`; se fusionan en `app`.
 
@@ -475,7 +532,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
-| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v5) | [implementado] (5.9) |
+| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v6) | [implementado] (5.9) |
 | Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado] |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM-768, por contacto | [implementado] (9) |
@@ -488,7 +545,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Red | Sin permisos de red | [implementado] |
 | Backups | `allowBackup=false` + `dataExtractionRules` | [implementado] |
 | Permiso de cámara | `CameraPermissionGate` en runtime | [implementado] |
-| Almacenamiento externo | Descarga de QR vía `MediaStore` (API 29+); sin `WRITE_EXTERNAL_STORAGE` (minSdk 31) | [implementado] |
+| Almacenamiento externo | QR y archivos exportados vía `MediaStore` (API 29+); sin `WRITE_EXTERNAL_STORAGE` (minSdk 31) | [implementado] |
 
 ## 18. Hoja de ruta (etapa Public)
 
@@ -500,7 +557,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | **3. Teclado** | LatinIME + botón del panel cripto + ajustes propios del teclado + predicción apagada en vaultBoard (18.3). **[hecho]** |
 | **4. Privacidad / IDS** | Ventanas superpuestas, accesibilidad e IDS (18.4). **[hecho]**, salvo lo que exige Android 14+ o la clave de release |
 | **5. Post-cuántico** | Tipo de encriptación por contacto y ML-KEM híbrido (18.5). **[hecho]** |
-| **6. Archivos + vault** | Diseño y consenso, luego implementación (18.6) |
+| **6. Archivos + vault** | Archivos `.vltb` y vault (18.6). **[hecho]**, con pruebas pendientes |
 
 Cada fase se detalla y se acuerda antes de escribir código. En las secciones siguientes, **Acordado** es decisión tomada, **Por definir** se resuelve con el responsable del proyecto al empezar la fase, y **Propuesta** es solo una sugerencia sin aprobar.
 
@@ -563,25 +620,25 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 - *Decidido*: el doble ratchet pasa a una fase posterior; "sin ratchet" se descarta; los contactos existentes siguen como Standard sin repetir el intercambio.
 - *Probado* por el responsable del proyecto en dos teléfonos (Android 12 y 13, Xiaomi/MIUI) el 2026-12-23.
 
-### 18.6 Fase 6 — Archivos y vault
+### 18.6 Fase 6 — Archivos y vault **[hecho]**
 
-**Objetivo**: enviar archivos cifrados y guardar archivos y textos dentro de la app.
+Secciones 14 y 15. Probado en Android 12 y 13 con imágenes y PDF.
 
-- *Acordado*: adjunto `.vbx` por el menú Compartir (nunca por el IME ni el clipboard) y vault con archivos y textos (secciones 14 y 15).
-- *Por definir*: lo listado en 14 y 15; además, si el vault se diseña antes que el envío (recibir un archivo necesita dónde guardarlo) y el límite de espacio.
-- *Contexto técnico*: los tipos nuevos se agregan en `MessageContent` + códec, y la sección nueva como `MainDestination` (16.1). Compartir bloquea la app: el archivo debe quedar cifrado y listo antes de abrir el menú. Abrir un `.vbx` desde otra app llega con vaultBoard bloqueada, así que hay que conservar la petición hasta desbloquear, sin copiar el contenido descifrado a disco.
+**Falta probar**: cierre del selector al bloquear (tiempo, Inicio, Recientes, pantalla apagada) desde Vault, Leer QR y el panel, también con botones de navegación, zoom, los tiempos configurables, los QR en Medium, archivo cercano a 100 MB, nivel High, abrir dos veces el mismo adjunto, abrir uno propio, uno alterado y uno ajeno, el buscador del selector con nuestro teclado, guardar textos y borrar un contacto con elementos guardados.
 
 ### 18.7 Antes de publicar el repositorio
 
 - **Historial de git**: **[resuelto]** el 2026-12-22 se retiraron de todos los commits la DB de prueba y `gradle-8.7-bin.zip` (128 MiB, por encima del límite de GitHub). Los identificadores de los commits cambiaron. Los autores usan un correo `noreply`.
 - **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
-- **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher y BouncyCastle, una pantalla de licencias visible en la app (la pide Zetetic para SQLCipher), y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
+- **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher y BouncyCastle, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
+- **About [pendiente]**: actualizar los enlaces (repositorio y soporte reales), los archivos soportados, la información de la app y las licencias. Las licencias deben poder leerse en la app: lo pide Zetetic para SQLCipher.
 - **Firma en el IDS**: poner el SHA-256 del certificado de release en `officialSignature` (`VaultBoardApplication`). Mientras sea `null`, una copia alterada no se detecta.
 - **Versión**: `versionName` sigue en `0.3-CP3` y `versionCode` en 1; acordar la numeración pública.
 - **Requisitos de Google Play** (sección 1): revisar permisos, política de privacidad y declaración de uso como teclado.
 
 ### Backlog (fuera de esta etapa)
 
+- Soportar archivos de audio y vídeo.
 - Respaldo / recuperación de identidad y contactos.
 - Lista visible de "invitaciones en curso" (el intercambio asíncrono ya funciona, sección 8).
 - Doble ratchet como tercer tipo de encriptación (código 2 ya reservado). Es la parte más compleja y alarga cada mensaje.
@@ -592,13 +649,14 @@ Verificación: tests de `MessageEngine` (perdidos, fuera de orden, relectura, en
 
 ## 19. Cómo retomar el desarrollo
 
-**Estado** (2026-12-23): fases 1 a 5 fusionadas en `main`. Sigue la fase 6 (18.6). No hay repositorio remoto: se crea al terminar las fases.
+**Estado** (2026-12-23): fases 1 a 6 en `main`. Quedan pruebas de la fase 6 (18.6) y lo previo a publicar (18.7). No hay repositorio remoto: se crea al terminar las fases.
 
 **Forma de trabajo acordada**
 
 - No asumir nada: las dudas se resuelven antes, se prioriza la simplicidad y se acuerda cada fase antes de escribir código.
 - Comunicación concisa, con contexto general; el detalle, solo cuando se analiza un punto concreto.
 - Cada paso se prueba en un teléfono real antes de su commit. Los commits y el push se hacen cuando se piden.
+- **Una sola implementación por acción.** Antes de escribir algo se busca si ya existe, y se amplía. Así una mejora futura cambia un solo sitio. Una segunda implementación o librería para lo mismo se consulta antes y se justifica aquí.
 
 **Compilar y verificar** (JDK 17; `ANDROID_HOME` apuntando al SDK), de una en una y con `--no-parallel --max-workers=2`, porque consumen mucha memoria:
 
@@ -617,5 +675,5 @@ Los tests de dispositivo se instalan como app aparte (`com.vaultboard.corestorag
 - Actualizar BouncyCastle puede dejar a todos fuera si cambia Argon2id: `PassphraseKdfTest` lo comprueba con un valor fijo.
 - Un cambio en `Sk1Header`, `QrPayload` o `RatchetInit` rompe la compatibilidad entre teléfonos: exige subir la versión del formato.
 - Un cambio de tablas exige migración (5.9). Desinstalar la app borra la identidad y los contactos, y no hay respaldo.
-- Ninguna salida a otra app debe mantener la sesión abierta, salvo que tenga que volver con un resultado (`ExternalFlow`, 5.8).
+- Ninguna salida a otra app debe mantener la sesión abierta, salvo que tenga que volver con un resultado, y solo mediante `LockException` (5.8).
 - Las pruebas de mensajería necesitan dos teléfonos con la misma versión.

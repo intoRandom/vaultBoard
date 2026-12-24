@@ -18,6 +18,7 @@ import com.vaultboard.corecrypto.FileTooLargeException
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coreformat.VltbFile
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.AppEntryDecision
@@ -25,6 +26,8 @@ import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.ui.AuthBlockResult
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.HighKey
+import com.vaultboard.coresession.vault.LockReason
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -85,6 +88,10 @@ class CryptoPanelViewModel(
     var attachmentError by mutableStateOf<AttachmentError?>(null)
         private set
 
+    /** Por qué se vuelve a pedir el desbloqueo sin cerrar el panel. */
+    var lockReason: LockReason? = null
+        private set
+
     private val _fileToShare = MutableStateFlow<Uri?>(null)
     /** Archivo ya cifrado: la pantalla lo comparte y se cierra. */
     val fileToShare: StateFlow<Uri?> = _fileToShare
@@ -99,7 +106,7 @@ class CryptoPanelViewModel(
     val closed: StateFlow<Boolean> = _closed
 
     /** Solo High: key del login, viva mientras el panel está abierto (definitions.md §5.4). */
-    private var highKey: ByteArray? = null
+    private val highKey = HighKey()
 
     private var started = false
     private var job: Job? = null
@@ -114,7 +121,7 @@ class CryptoPanelViewModel(
                 lockIfNewAlerts()
             } finally {
                 // Después: esa invalidación debe pedir el desbloqueo aquí; las demás cierran el panel.
-                viewModelScope.launch { session.sessionVault.invalidations.collect { close() } }
+                viewModelScope.launch { session.sessionVault.invalidations.collect { onInvalidated(it) } }
             }
             resolveState()
         }
@@ -123,13 +130,34 @@ class CryptoPanelViewModel(
     /** Sesión abierta de antes: si apareció una alerta, hay que volver a entrar para verla. */
     private suspend fun lockIfNewAlerts() {
         if (session.sessionVault.isSessionActive.value && session.riskMonitor.hasUnseenAlerts()) {
-            session.sessionVault.invalidate()
+            session.sessionVault.invalidate(LockReason.NEW_ALERT)
         }
     }
 
+    /** Salir cierra el panel. Si se agotó el tiempo del selector, el usuario sigue aquí y puede volver a entrar. */
+    fun lock(reason: LockReason) {
+        if (reason == LockReason.PICKER_TIMEOUT) session.sessionVault.invalidate(reason) else close()
+    }
+
+    private fun onInvalidated(reason: LockReason) {
+        if (reason != LockReason.PICKER_TIMEOUT) return close()
+        lockReason = reason
+        forgetContent()
+        selectedContactId = null
+        contactLocked = false
+        saveState = SaveState.NOT_SAVED
+        retry()
+    }
+
+    private fun forgetContent() {
+        highKey.clear()
+        message = ""
+        removeAttachment()
+    }
+
     private suspend fun resolveState() {
-        if (highKey != null || session.sessionVault.isSessionActive.value) {
-            uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(highKey))
+        if (highKey.value != null || session.sessionVault.isSessionActive.value) {
+            uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(highKey.value))
             return
         }
         uiState = when (val decision = entryController.evaluateEntry()) {
@@ -147,7 +175,7 @@ class CryptoPanelViewModel(
                 requireNotNull(result.authenticatedCipher),
                 requireNotNull(result.currentInnerWrapped)
             )
-            replaceHighKey(key)
+            highKey.replace(key)
             session.sessionGuard.enterForegroundContext()
             entryController.syncLevelAndLoadMainData(session.mainDataController, key)
             uiState = CryptoPanelUiState.Unlocked(controller.inspectClipboard(key))
@@ -176,7 +204,7 @@ class CryptoPanelViewModel(
         launchWork {
             // El ratchet ya avanzó al cifrar: aunque el panel se cierre, el texto no debe perderse.
             withContext(NonCancellable) {
-                pendingInsertion.put(controller.encrypt(contactId, message, highKey), host)
+                pendingInsertion.put(controller.encrypt(contactId, message, highKey.value), host)
             }
             close()
         }
@@ -186,7 +214,7 @@ class CryptoPanelViewModel(
         attachmentError = null
         viewModelScope.launchCatching(onError = { attachmentError = AttachmentError.FAILED }) {
             val chosen = outgoingFiles.describe(uri)
-            if ((chosen.size ?: 0) > OutgoingFiles.MAX_BYTES) attachmentError = AttachmentError.TOO_LARGE
+            if ((chosen.size ?: 0) > VltbFile.MAX_CONTENT_BYTES) attachmentError = AttachmentError.TOO_LARGE
             else attachment = chosen
         }
     }
@@ -210,7 +238,7 @@ class CryptoPanelViewModel(
         }) {
             val key = FileCipher.newKey()
             try {
-                val envelope = controller.encryptEnvelope(contactId, key, file, highKey)
+                val envelope = controller.encryptEnvelope(contactId, key, file, highKey.value)
                 _fileToShare.value = outgoingFiles.encrypt(file, key, envelope)
             } finally {
                 key.fill(0)
@@ -223,7 +251,7 @@ class CryptoPanelViewModel(
         if (saveState == SaveState.SAVING || saveState == SaveState.SAVED) return
         saveState = SaveState.SAVING
         viewModelScope.launchCatching(onError = { saveState = SaveState.FAILED }) {
-            controller.saveToVault(contact, plaintext, highKey)
+            controller.saveToVault(contact, plaintext, highKey.value)
             saveState = SaveState.SAVED
         }
     }
@@ -262,15 +290,8 @@ class CryptoPanelViewModel(
         )
     }
 
-    private fun replaceHighKey(key: ByteArray?) {
-        highKey?.fill(0)
-        highKey = key
-    }
-
     override fun onCleared() {
-        replaceHighKey(null)
-        message = ""
-        attachment = null
+        forgetContent()
         // Low/Medium: la sesión sigue viva con el plazo del teclado en segundo plano.
         if (session.sessionVault.isSessionActive.value) session.sessionGuard.enterImeBackgroundContext()
         else session.sessionGuard.cancel()

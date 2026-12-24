@@ -19,9 +19,6 @@ import kotlinx.coroutines.withContext
  * Single entry-flow sequencer, shared by Main App and IME (doc: identical behavior on first
  * access). Never holds or touches raw secrets itself — each step's secret is produced by the
  * component responsible for it (DbKeyProvider, SessionVault) and handed off immediately.
- *
- * Replaces the former AppEntryController/AppUnlockController split, which duplicated
- * evaluateEntry/resolvePassphrase/buildDecryptCipher across both classes.
  */
 sealed class AppEntryDecision {
     object NeedsWizard : AppEntryDecision()

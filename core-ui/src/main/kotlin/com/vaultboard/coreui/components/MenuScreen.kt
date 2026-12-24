@@ -36,15 +36,8 @@ fun MenuScreen(
     title: String,
     description: String? = null,
     onBack: (() -> Unit)? = null,
-    onDispose: (() -> Unit)? = null,
     blocks: List<@Composable () -> Unit>
 ) {
-    if (onDispose != null) {
-        androidx.compose.runtime.DisposableEffect(Unit) {
-            onDispose { onDispose() }
-        }
-    }
-
     if (onBack != null) {
         androidx.activity.compose.BackHandler(onBack = onBack)
     }

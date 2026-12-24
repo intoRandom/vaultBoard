@@ -11,18 +11,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
+import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.privacy.PrivacySettings
-import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.ui.label
 import com.vaultboard.coresession.ui.userMessage
-import com.vaultboard.coresession.vault.SessionVault
 import com.vaultboard.coreui.components.CheckboxRow
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorText
@@ -30,23 +28,16 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
 
 @Composable
-fun SettingsScreen(
-    entryController: EntryController,
-    sessionVault: SessionVault,
-    privacySettings: PrivacySettings
-) {
-    val context = LocalContext.current
+fun SettingsScreen(session: SessionComponents, entryController: EntryController) {
+    val level = session.sessionVault.currentLevel ?: SecurityLevel.LOW
+    var showLockTimes by remember { mutableStateOf(false) }
     var showChangeSecurity by remember { mutableStateOf(false) }
     var showAlerts by remember { mutableStateOf(false) }
 
     if (showChangeSecurity) {
         ChangeSecurityScreen(
-            controller = remember { SecurityUpdateController(
-                context.applicationContext,
-                sessionVault,
-                context.sessionComponents.secureDataAccess
-            ) },
-            currentLevel = sessionVault.currentLevel ?: SecurityLevel.LOW,
+            controller = remember { session.newSecurityController() },
+            currentLevel = level,
             entryController = entryController,
             onCancel = { showChangeSecurity = false },
             onDone = { showChangeSecurity = false }
@@ -54,8 +45,13 @@ fun SettingsScreen(
         return
     }
 
+    if (showLockTimes) {
+        LockTimesScreen(session, level, entryController, onClose = { showLockTimes = false })
+        return
+    }
+
     if (showAlerts) {
-        AlertsScreen(context.sessionComponents.riskMonitor, onBack = { showAlerts = false })
+        AlertsScreen(session.riskMonitor, onBack = { showAlerts = false })
         return
     }
 
@@ -64,7 +60,6 @@ fun SettingsScreen(
         blocks = listOf(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val level = sessionVault.currentLevel ?: SecurityLevel.LOW
                     Text(stringResource(R.string.settings_current_level, stringResource(level.label())))
                     DescriptionText(stringResource(R.string.settings_security_description))
                     PrimaryButton(stringResource(R.string.security_title), onClick = { showChangeSecurity = true })
@@ -77,7 +72,14 @@ fun SettingsScreen(
                     PrimaryButton(stringResource(R.string.alerts_open), onClick = { showAlerts = true })
                 }
             },
-            { PrivacySection(privacySettings) }
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.lock_times_title), style = MaterialTheme.typography.titleMedium)
+                    DescriptionText(stringResource(R.string.lock_times_description))
+                    PrimaryButton(stringResource(R.string.lock_times_change), onClick = { showLockTimes = true })
+                }
+            },
+            { PrivacySection(session.privacySettings) }
         )
     )
 }

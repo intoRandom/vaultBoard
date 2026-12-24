@@ -8,14 +8,14 @@ import com.vaultboard.feature.cryptopanel.PendingInsertion
 internal data class StripKeys(val panel: Boolean, val pasteEncrypted: Boolean) {
 
     companion object {
-        /** [externalFlow]: se está eligiendo un archivo para vaultBoard; esa app no es un host. */
+        /** [ownStep]: se está eligiendo un archivo para vaultBoard; esa app no es un host. */
         fun resolve(
             editorPackage: String?,
             ownPackage: String,
             pending: PendingInsertion.Pending?,
-            externalFlow: Boolean = false
+            ownStep: Boolean = false
         ): StripKeys {
-            val isHost = editorPackage != null && editorPackage != ownPackage && !externalFlow
+            val isHost = editorPackage != null && editorPackage != ownPackage && !ownStep
             return StripKeys(
                 panel = isHost,
                 pasteEncrypted = isHost && pending?.hostPackage == editorPackage

@@ -2,10 +2,8 @@
 
 package com.vaultboard.corecrypto
 
+import com.vaultboard.corecrypto.Hashes.hmacSha256
 import java.nio.ByteBuffer
-import org.bouncycastle.crypto.digests.SHA256Digest
-import org.bouncycastle.crypto.macs.HMac
-import org.bouncycastle.crypto.params.KeyParameter
 
 /**
  * Identificador de mensaje (definitions.md §4, "Routing tag"). Usa una clave propia por contacto y
@@ -18,26 +16,18 @@ import org.bouncycastle.crypto.params.KeyParameter
 object MessageLocator {
 
     const val TAG_SIZE_BYTES = 8
-    private const val TAG_DOMAIN: Byte = 0x01
-    private const val MASK_DOMAIN: Byte = 0x02
+    private val TAG_DOMAIN = byteArrayOf(0x01)
+    private val MASK_DOMAIN = byteArrayOf(0x02)
 
     fun tag(tagKey: ByteArray, position: Long): ByteArray =
-        hmac(tagKey, TAG_DOMAIN, ByteBuffer.allocate(Long.SIZE_BYTES).putLong(position).array())
+        hmacSha256(tagKey, TAG_DOMAIN, ByteBuffer.allocate(Long.SIZE_BYTES).putLong(position).array())
             .copyOf(TAG_SIZE_BYTES)
 
     /** XOR con un valor derivado del nonce: la misma operación enmascara y desenmascara. */
     fun mask(tagKey: ByteArray, nonce: ByteArray, position: Long): Long =
-        position xor ByteBuffer.wrap(hmac(tagKey, MASK_DOMAIN, nonce)).long
+        position xor ByteBuffer.wrap(hmacSha256(tagKey, MASK_DOMAIN, nonce)).long
 
     /** Posición del mensaje si pertenece a [tagKey]; null si es de otra conversación o dirección. */
     fun locate(tagKey: ByteArray, tag: ByteArray, nonce: ByteArray, maskedPosition: Long): Long? =
         mask(tagKey, nonce, maskedPosition).takeIf { it >= 0 && tag(tagKey, it).contentEquals(tag) }
-
-    private fun hmac(key: ByteArray, domain: Byte, data: ByteArray): ByteArray {
-        val mac = HMac(SHA256Digest())
-        mac.init(KeyParameter(key))
-        mac.update(domain)
-        mac.update(data, 0, data.size)
-        return ByteArray(mac.macSize).also { mac.doFinal(it, 0) }
-    }
 }

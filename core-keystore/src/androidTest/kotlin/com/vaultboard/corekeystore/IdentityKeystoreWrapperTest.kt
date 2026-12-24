@@ -53,7 +53,7 @@ class IdentityKeystoreWrapperTest {
 
         var failedAsExpected = false
         try {
-            wrapper.wrap(fakePrivateKey)
+            wrapper.finishWrap(wrapper.createEncryptCipher(), fakePrivateKey)
         } catch (e: android.security.keystore.UserNotAuthenticatedException) {
             failedAsExpected = true
         } catch (e: javax.crypto.IllegalBlockSizeException) {
@@ -61,7 +61,7 @@ class IdentityKeystoreWrapperTest {
         }
 
         assertTrue(
-            "Expected wrap() to fail without recent authentication",
+            "Expected finishWrap() to fail without recent authentication",
             failedAsExpected
         )
     }

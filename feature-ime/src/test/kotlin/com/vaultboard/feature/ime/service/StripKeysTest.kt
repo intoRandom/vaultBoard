@@ -30,7 +30,7 @@ class StripKeysTest {
         val pending = PendingInsertion.Pending("cifrado", host, readyAt = 0)
         assertEquals(
             StripKeys(panel = false, pasteEncrypted = false),
-            StripKeys.resolve(host, own, pending, externalFlow = true)
+            StripKeys.resolve(host, own, pending, ownStep = true)
         )
     }
 }

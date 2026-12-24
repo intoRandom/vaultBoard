@@ -6,6 +6,7 @@ import com.vaultboard.corecrypto.Fingerprint
 import com.vaultboard.corecrypto.KeyAgreement
 import com.vaultboard.corecrypto.KeyEncapsulation
 import com.vaultboard.corecrypto.RatchetInit
+import com.vaultboard.corecrypto.secureRandomBytes
 import com.vaultboard.coredomain.data.SecureTransaction
 import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
@@ -14,12 +15,9 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.StoredIdentity
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.coresession.auth.OwnKeyProtection
 import com.vaultboard.coresession.data.MainAppData
 import com.vaultboard.coresession.data.SecureDataAccess
-import com.vaultboard.corestorage.IdentityKeyProvider
-import com.vaultboard.corestorage.PassphraseEnvelope
-import com.vaultboard.corestorage.PassphraseEnvelopeCipher
-import java.security.SecureRandom
 
 sealed interface HandshakeResult {
     /** [response] es el QR que el contacto debe escanear; null si el escaneado ya era una respuesta. */
@@ -55,8 +53,7 @@ sealed interface ScannedCode {
  */
 class HandshakeCompletionController(
         private val dataAccess: SecureDataAccess,
-        private val identityKeyProvider: IdentityKeyProvider = IdentityKeyProvider(),
-        private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()
+        private val ownKeys: OwnKeyProtection = OwnKeyProtection()
 ) {
 
     /** La clave ML-KEM se crea con la primera invitación post-cuántica, y para eso hace falta la passphrase. */
@@ -207,7 +204,7 @@ class HandshakeCompletionController(
             }
         } else {
             val kem = identity.getKem() ?: error("No hay clave ML-KEM")
-            val kemSecret = withPrivateKey(kem, passphrase) { KeyEncapsulation.decapsulate(it, kemReply.ciphertext) }
+            val kemSecret = ownKeys.withPrivateKey(kem, passphrase) { KeyEncapsulation.decapsulate(it, kemReply.ciphertext) }
             try {
                 withSharedSecret(local, response.publicKey, passphrase) { secret ->
                     RatchetInit.derivePostQuantumSession(
@@ -242,15 +239,11 @@ class HandshakeCompletionController(
     private suspend fun SecureTransaction.kemIdentity(local: StoredIdentity, passphrase: String): StoredIdentity {
         identity.getKem()?.let { return it }
         // Comprueba la passphrase: con una equivocada, la clave nueva quedaría inaccesible.
-        envelopeCipher.unwrap(local.envelope(), passphrase)
+        ownKeys.checkPassphrase(local, passphrase)
 
         val keys = KeyEncapsulation.generateKeyPair()
         try {
-            val inner = identityKeyProvider.wrap(keys.privateKey)
-            val envelope = envelopeCipher.wrap(inner, passphrase)
-            return StoredIdentity(
-                    keys.publicKey, inner.ciphertext, inner.iv, envelope.ciphertext, envelope.iv, envelope.salt
-            ).also { identity.saveKem(it) }
+            return ownKeys.protect(keys.publicKey, keys.privateKey, passphrase).also { identity.saveKem(it) }
         } finally {
             keys.privateKey.fill(0)
         }
@@ -273,24 +266,12 @@ class HandshakeCompletionController(
         return contact.id
     }
 
-    private fun StoredIdentity.envelope() = PassphraseEnvelope(envelopeCiphertext, envelopeIv, envelopeSalt)
-
-    /** Clave privada en claro solo durante [block]. */
-    private suspend fun <T> withPrivateKey(stored: StoredIdentity, passphrase: String, block: (ByteArray) -> T): T {
-        val privateKey = identityKeyProvider.unwrap(envelopeCipher.unwrap(stored.envelope(), passphrase))
-        try {
-            return block(privateKey)
-        } finally {
-            privateKey.fill(0)
-        }
-    }
-
     private suspend fun <T> withSharedSecret(
             local: StoredIdentity,
             remotePublicKey: ByteArray,
             passphrase: String,
             block: (ByteArray) -> T
-    ): T = withPrivateKey(local, passphrase) { privateKey ->
+    ): T = ownKeys.withPrivateKey(local, passphrase) { privateKey ->
         val sharedSecret = KeyAgreement.deriveSharedSecret(privateKey, remotePublicKey)
         try {
             block(sharedSecret)
@@ -299,5 +280,5 @@ class HandshakeCompletionController(
         }
     }
 
-    private fun newNonce(): ByteArray = ByteArray(QrPayload.NONCE_SIZE).also { SecureRandom().nextBytes(it) }
+    private fun newNonce(): ByteArray = secureRandomBytes(QrPayload.NONCE_SIZE)
 }

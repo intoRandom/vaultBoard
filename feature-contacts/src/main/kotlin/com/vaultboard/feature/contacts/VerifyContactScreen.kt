@@ -24,10 +24,10 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
-import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.rememberHighKey
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.DestructiveButton
 import com.vaultboard.coreui.components.ErrorBlock
@@ -38,16 +38,6 @@ import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
 
 private const val GROUPS_PER_LINE = 4
-
-/** Solo High: key de este flujo, borrada al salir por cualquier vía. */
-private class VerifyContactFlowState {
-    var freshDbKey: ByteArray? = null
-
-    fun clear() {
-        freshDbKey?.fill(0)
-        freshDbKey = null
-    }
-}
 
 private sealed class VerifyContactStep {
     object Authorizing : VerifyContactStep()
@@ -71,7 +61,7 @@ fun VerifyContactScreen(
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val flowState = remember { VerifyContactFlowState() }
+    val highKey = rememberHighKey()
     var step by remember { mutableStateOf<VerifyContactStep>(VerifyContactStep.Authorizing) }
 
     fun launchStep(block: suspend () -> Unit) {
@@ -80,18 +70,14 @@ fun VerifyContactScreen(
     }
 
     fun saveVerified(verified: Boolean, onSaved: () -> Unit) = launchStep {
-        verificationController.setVerified(contact.id, verified, flowState.freshDbKey)
-        flowState.clear()
+        verificationController.setVerified(contact.id, verified, highKey.value)
+        highKey.clear()
         onSaved()
     }
-
-    // En segundo plano Compose no se redibuja: la key se borra ya, sin esperar a onDispose.
-    OnSessionInvalidated { flowState.clear() }
 
     MenuScreen(
         title = stringResource(R.string.verify_title),
         onBack = onClose,
-        onDispose = { flowState.clear() },
         blocks = listOf(
             {
                 when (val current = step) {
@@ -100,9 +86,9 @@ fun VerifyContactScreen(
                         currentLevel = level,
                         entryController = entryController,
                         onReady = { result ->
-                            flowState.freshDbKey = result.freshDbKey
+                            highKey.replace(result.freshDbKey)
                             launchStep {
-                                val code = verificationController.safetyNumber(contact.id, flowState.freshDbKey)
+                                val code = verificationController.safetyNumber(contact.id, highKey.value)
                                 step = VerifyContactStep.Comparing(code)
                             }
                         },

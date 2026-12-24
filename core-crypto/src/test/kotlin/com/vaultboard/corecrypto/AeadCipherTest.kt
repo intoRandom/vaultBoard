@@ -3,6 +3,10 @@
 package com.vaultboard.corecrypto
 
 import javax.crypto.AEADBadTagException
+import org.bouncycastle.crypto.engines.AESEngine
+import org.bouncycastle.crypto.modes.GCMBlockCipher
+import org.bouncycastle.crypto.params.AEADParameters
+import org.bouncycastle.crypto.params.KeyParameter
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -57,5 +61,47 @@ class AeadCipherTest {
         assertThrows(AEADBadTagException::class.java) {
             AeadCipher.decrypt(wrongKey, encrypted.nonce, encrypted.ciphertext)
         }
+    }
+
+    /** Lo cifrado antes de usar javax.crypto debe seguir leyéndose, y al revés. */
+    @Test
+    fun `output is byte identical to BouncyCastle`() {
+        listOf(0, 1, 16, 1000).forEach { size ->
+            listOf(ByteArray(0), Random.nextBytes(40)).forEach { associatedData ->
+                val key = Random.nextBytes(32)
+                val plaintext = Random.nextBytes(size)
+                val nonce = AeadCipher.newNonce()
+                val expected = bouncyCastleEncrypt(key, nonce, plaintext, associatedData)
+
+                assertArrayEquals(expected, AeadCipher.encrypt(key, plaintext, associatedData, nonce).ciphertext)
+                assertArrayEquals(plaintext, AeadCipher.decrypt(key, nonce, expected, associatedData))
+            }
+        }
+    }
+
+    @Test
+    fun `altered associated data fails authentication`() {
+        val key = Random.nextBytes(32)
+        val encrypted = AeadCipher.encrypt(key, byteArrayOf(1), associatedData = byteArrayOf(1))
+        assertThrows(AEADBadTagException::class.java) {
+            AeadCipher.decrypt(key, encrypted.nonce, encrypted.ciphertext, associatedData = byteArrayOf(2))
+        }
+    }
+
+    @Test
+    fun `ciphertext shorter than the tag fails authentication`() {
+        assertThrows(AEADBadTagException::class.java) {
+            AeadCipher.decrypt(Random.nextBytes(32), AeadCipher.newNonce(), ByteArray(5))
+        }
+    }
+
+    private fun bouncyCastleEncrypt(
+        key: ByteArray, nonce: ByteArray, plaintext: ByteArray, associatedData: ByteArray
+    ): ByteArray {
+        val cipher = GCMBlockCipher.newInstance(AESEngine.newInstance())
+        cipher.init(true, AEADParameters(KeyParameter(key), 128, nonce, associatedData))
+        val output = ByteArray(cipher.getOutputSize(plaintext.size))
+        cipher.doFinal(output, cipher.processBytes(plaintext, 0, plaintext.size, output, 0))
+        return output
     }
 }

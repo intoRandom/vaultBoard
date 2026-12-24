@@ -2,10 +2,6 @@
 
 package com.vaultboard.corecrypto
 
-import org.bouncycastle.crypto.digests.SHA256Digest
-import org.bouncycastle.crypto.macs.HMac
-import org.bouncycastle.crypto.params.KeyParameter
-
 /**
  * Symmetric ratchet: advances a chain key one step at a time, deriving a
  * distinct message key per step. One-way (HMAC) — a compromised chain key
@@ -21,8 +17,8 @@ class SymmetricRatchet(initialChainKey: ByteArray) {
     private var chainKey: ByteArray = initialChainKey.copyOf()
 
     companion object {
-        private const val MESSAGE_KEY_CONSTANT: Byte = 0x01
-        private const val CHAIN_KEY_CONSTANT: Byte = 0x02
+        private val MESSAGE_KEY_CONSTANT = byteArrayOf(0x01)
+        private val CHAIN_KEY_CONSTANT = byteArrayOf(0x02)
     }
 
     /**
@@ -30,25 +26,14 @@ class SymmetricRatchet(initialChainKey: ByteArray) {
      * internal chain key state moves forward and is not reusable.
      */
     fun advance(): ByteArray {
-        val messageKey = hmac(chainKey, byteArrayOf(MESSAGE_KEY_CONSTANT))
-        val nextChainKey = hmac(chainKey, byteArrayOf(CHAIN_KEY_CONSTANT))
+        val messageKey = Hashes.hmacSha256(chainKey, MESSAGE_KEY_CONSTANT)
+        val nextChainKey = Hashes.hmacSha256(chainKey, CHAIN_KEY_CONSTANT)
         chainKey = nextChainKey
         return messageKey
     }
 
     /**
-     * Read-only peek at the current chain key, without advancing. Used to derive the routing tag for
-     * this step before consuming it via advance().
+     * Copy of the current chain key, without advancing: the state to persist after advance().
      */
     fun currentChainKey(): ByteArray = chainKey.copyOf()
-
-
-    private fun hmac(key: ByteArray, data: ByteArray): ByteArray {
-        val mac = HMac(SHA256Digest())
-        mac.init(KeyParameter(key))
-        mac.update(data, 0, data.size)
-        val output = ByteArray(mac.macSize)
-        mac.doFinal(output, 0)
-        return output
-    }
 }

@@ -9,9 +9,14 @@ import android.content.IntentFilter
 import com.vaultboard.coredomain.data.SecureStoreOpener
 import com.vaultboard.coreids.RiskMonitor
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.auth.SecurityController
+import com.vaultboard.coresession.auth.SecurityLevelStore
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
+import com.vaultboard.coresession.lifecycle.LockException
 import com.vaultboard.coresession.privacy.PrivacySettings
+import com.vaultboard.coresession.vault.LockReason
+import com.vaultboard.coresession.vault.LockTimes
 import com.vaultboard.coresession.vault.SessionGuard
 import com.vaultboard.coresession.vault.SessionVault
 
@@ -24,13 +29,28 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
 
     private val appContext = context.applicationContext
 
-    val sessionGuard = SessionGuard(appContext)
+    val lockTimes = LockTimes(appContext)
+    val sessionGuard = SessionGuard(appContext, lockTimes)
     val sessionVault = SessionVault(sessionGuard)
     val secureDataAccess = SecureDataAccess(sessionVault, storeOpener)
     val mainDataController = MainDataController(secureDataAccess)
     val privacySettings = PrivacySettings(appContext)
 
     fun newEntryController() = EntryController(appContext, sessionVault, secureDataAccess)
+
+    fun newSecurityController() =
+        SecurityController(sessionVault, secureDataAccess, SecurityLevelStore(appContext))
+
+    /** Se está usando otra app para un paso de vaultBoard (elegir un archivo): no es un host. */
+    fun isOwnStep(packageName: String?): Boolean =
+        LockException.isActive && packageName == LockException.current.value?.allowedPackage
+
+    /** El teclado se muestra en [packageName], una app ajena: pasa a ser el host y se bloquea lo de las demás. */
+    fun onKeyboardShownIn(packageName: String) {
+        if (isOwnStep(packageName)) return
+        LockException.revoke()
+        sessionVault.registerHost(packageName)
+    }
 
     /**
      * Bloqueo real de pantalla invalida la sesión sin importar qué frontend esté activo
@@ -41,7 +61,7 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     fun registerScreenOffInvalidation() {
         appContext.registerReceiver(
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = sessionVault.invalidate()
+                override fun onReceive(context: Context, intent: Intent) = sessionVault.invalidate(LockReason.LEFT_APP)
             },
             IntentFilter(Intent.ACTION_SCREEN_OFF)
         )

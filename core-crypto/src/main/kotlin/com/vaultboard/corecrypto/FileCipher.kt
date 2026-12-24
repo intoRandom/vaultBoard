@@ -5,11 +5,7 @@ package com.vaultboard.corecrypto
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
-import java.security.SecureRandom
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 class FileTooLargeException : Exception()
 
@@ -19,17 +15,14 @@ class FileTooLargeException : Exception()
  * bloques, o cortar el archivo, hace fallar el descifrado.
  *
  * Los nonces se repiten entre archivos, así que cada clave cifra UN solo archivo: siempre de [newKey].
- *
- * Usa javax.crypto y no BouncyCastle, que no aprovecha el AES del procesador.
  */
 object FileCipher {
 
-    const val KEY_SIZE_BYTES = 32
+    const val KEY_SIZE_BYTES = AeadCipher.KEY_SIZE_BYTES
     const val CHUNK_SIZE_BYTES = 64 * 1024
-    const val TAG_SIZE_BYTES = 16
-    private const val NONCE_SIZE_BYTES = 12
+    const val TAG_SIZE_BYTES = AeadCipher.TAG_SIZE_BYTES
 
-    fun newKey(): ByteArray = ByteArray(KEY_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
+    fun newKey(): ByteArray = secureRandomBytes(KEY_SIZE_BYTES)
 
     /**
      * Cifra [input] hasta su final y devuelve cuántos bytes leyó. Lanza [FileTooLargeException] si
@@ -56,8 +49,7 @@ object FileCipher {
     private fun process(
         mode: Int, key: ByteArray, input: InputStream, output: OutputStream, chunkSize: Int, maxBytes: Long, onChunk: () -> Unit
     ): Long {
-        val keySpec = SecretKeySpec(key, "AES")
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val session = AeadCipher.Session(mode, key)
         var current = ByteArray(chunkSize)
         var next = ByteArray(chunkSize)
         val result = ByteArray(chunkSize + TAG_SIZE_BYTES)
@@ -68,12 +60,10 @@ object FileCipher {
             while (true) {
                 onChunk()
                 if (total > maxBytes) throw FileTooLargeException()
-                if (mode == Cipher.DECRYPT_MODE && size < TAG_SIZE_BYTES) throw AEADBadTagException("Bloque incompleto")
                 // Solo se sabe que un bloque es el último al no encontrar otro detrás.
                 val nextSize = if (size == chunkSize) input.readChunk(next) else 0
                 val last = nextSize == 0
-                cipher.init(mode, keySpec, GCMParameterSpec(TAG_SIZE_BYTES * 8, nonce(index, last)))
-                output.write(result, 0, cipher.doFinal(current, 0, size, result, 0))
+                output.write(result, 0, session.process(nonce(index, last), current, size, result))
                 if (last) return total
 
                 val previous = current
@@ -91,7 +81,7 @@ object FileCipher {
     }
 
     private fun nonce(index: Long, last: Boolean): ByteArray =
-        ByteBuffer.allocate(NONCE_SIZE_BYTES).putLong(index).put(if (last) 1 else 0).array()
+        ByteBuffer.allocate(AeadCipher.NONCE_SIZE_BYTES).putLong(index).put(if (last) 1 else 0).array()
 
     /** Llena [buffer] salvo que se acabe el flujo: read() puede devolver menos de lo pedido. */
     private fun InputStream.readChunk(buffer: ByteArray): Int {

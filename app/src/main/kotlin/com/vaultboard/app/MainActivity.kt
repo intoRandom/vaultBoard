@@ -3,7 +3,6 @@
 package com.vaultboard.app
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
@@ -34,13 +33,16 @@ import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.auth.AppEntryDecision
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.auth.SecurityController
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.keyboard.KeyboardGate
 import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
-import com.vaultboard.coresession.lifecycle.installSecureScreen
+import com.vaultboard.coresession.lifecycle.SecureActivity
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.ui.userMessage
+import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.coreui.components.ErrorBlock
+import com.vaultboard.coreui.components.FullScreenHost
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.navigation.BottomNavBar
 import com.vaultboard.coreui.navigation.MainDestination
@@ -48,7 +50,6 @@ import com.vaultboard.coreui.theme.VaultBoardTheme
 import com.vaultboard.feature.auth.LoginScreen
 import com.vaultboard.feature.contacts.contactsDestination
 import com.vaultboard.feature.onboarding.OnboardingWizardScreen
-import com.vaultboard.feature.onboarding.WizardController
 import com.vaultboard.feature.settings.aboutDestination
 import com.vaultboard.feature.settings.settingsDestination
 import com.vaultboard.feature.vault.IncomingFile
@@ -88,19 +89,18 @@ private class MainNavigation {
  * los destinos que aportan las features. Para agregar una sección nueva basta con sumar su
  * MainDestination a [destinations].
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : SecureActivity() {
 
     private lateinit var session: SessionComponents
     private lateinit var entryController: EntryController
-    private lateinit var wizardController: WizardController
+    private lateinit var securityController: SecurityController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         session = sessionComponents
-        installSecureScreen(onBackground = { session.sessionVault.releaseHost(packageName) })
         entryController = session.newEntryController()
-        wizardController = WizardController(applicationContext, session.secureDataAccess)
+        securityController = session.newSecurityController()
 
         val navigation = MainNavigation()
         val destinations: List<MainDestination> = listOf(
@@ -114,10 +114,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VaultBoardTheme {
-                KeyboardGate { MainScreen(session, entryController, wizardController, destinations, navigation) }
+                KeyboardGate { MainScreen(session, entryController, securityController, destinations, navigation) }
             }
         }
     }
+
+    override fun onLock(reason: LockReason) = session.sessionVault.releaseHost(packageName, reason)
 
     override fun onResume() {
         super.onResume()
@@ -131,7 +133,7 @@ class MainActivity : ComponentActivity() {
 private fun MainScreen(
     session: SessionComponents,
     entryController: EntryController,
-    wizardController: WizardController,
+    securityController: SecurityController,
     destinations: List<MainDestination>,
     navigation: MainNavigation
 ) {
@@ -141,6 +143,8 @@ private fun MainScreen(
     val scope = rememberCoroutineScope()
     // Identifica cada paso por la entrada: lo que termine tras una invalidación ya no cuenta.
     var entryAttempt by remember { mutableIntStateOf(0) }
+    /** Motivo del último bloqueo estando desbloqueada; null hasta entonces. */
+    var lockReason by remember { mutableStateOf<LockReason?>(null) }
     var settingUp by remember { mutableStateOf(false) }
     var entryJob by remember { mutableStateOf<Job?>(null) }
 
@@ -167,8 +171,10 @@ private fun MainScreen(
 
     // Doc: on invalidation (timer or focus loss), simply restart the entry flow as if reopened —
     // no special-casing, no attempt to preserve prior context.
-    OnSessionInvalidated {
+    OnSessionInvalidated { reason ->
         entryAttempt++
+        // Ya bloqueada, otro aviso (p. ej. apagar la pantalla) no cambia por qué se bloqueó.
+        if (state is MainState.Ready) lockReason = reason
         navigation.select(null)
         // Con la configuración inicial a medias, el wizard volvería a empezar sobre ella.
         if (!settingUp) resolveEntry()
@@ -198,7 +204,7 @@ private fun MainScreen(
                             settingUp = false
                             showError(it)
                         }) {
-                            val rawDbKey = wizardController.completeSetup(cipher, passphrase, level)
+                            val rawDbKey = securityController.setUp(cipher, passphrase, level)
                             sessionVault.setLevel(level)
                             if (level == SecurityLevel.HIGH) {
                                 // Never cached; use it once here to load initial data, then discard.
@@ -214,7 +220,7 @@ private fun MainScreen(
                             settingUp = false
                             // Se salió de la app durante la configuración: queda hecha, pero bloqueada.
                             if (attempt == entryAttempt) state = MainState.Ready
-                            else sessionVault.invalidate()
+                            else sessionVault.invalidate(LockReason.LEFT_APP)
                         }
                     }
                 )
@@ -223,6 +229,7 @@ private fun MainScreen(
                 key(attempt) { // formulario vacío en cada intento
                     LoginScreen(
                         level = current.level,
+                        lockReason = lockReason,
                         entryController = entryController,
                         mainDataController = mainDataController,
                         sessionVault = sessionVault,
@@ -238,11 +245,13 @@ private fun MainScreen(
                     }
                 }
                 val selectedId = navigation.selectedId ?: destinations.first().id
-                Scaffold(
-                    bottomBar = { BottomNavBar(destinations, selectedId, onSelected = navigation::select) }
-                ) { padding ->
-                    Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
-                        destinations.first { it.id == selectedId }.content()
+                FullScreenHost {
+                    Scaffold(
+                        bottomBar = { BottomNavBar(destinations, selectedId, onSelected = navigation::select) }
+                    ) { padding ->
+                        Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
+                            destinations.first { it.id == selectedId }.content()
+                        }
                     }
                 }
             }

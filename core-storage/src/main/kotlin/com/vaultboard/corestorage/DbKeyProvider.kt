@@ -2,9 +2,9 @@
 
 package com.vaultboard.corestorage
 
+import com.vaultboard.corecrypto.secureRandomBytes
 import com.vaultboard.corekeystore.IdentityKeystoreWrapper
 import com.vaultboard.corekeystore.WrappedKeyMaterial
-import java.security.SecureRandom
 import javax.crypto.Cipher
 
 /**
@@ -19,10 +19,6 @@ class DbKeyProvider(
                 IdentityKeystoreWrapper(DB_WRAPPING_KEY_ALIAS)
 ) {
 
-    fun ensureWrappingKeyExists() {
-        wrapper.ensureWrappingKeyExists()
-    }
-
     fun ensureFreshWrappingKey() {
         wrapper.ensureFreshWrappingKey()
     }
@@ -32,7 +28,7 @@ class DbKeyProvider(
      * material to persist.
      */
     fun generateAndWrap(authenticatedCipher: Cipher): Pair<ByteArray, WrappedKeyMaterial> {
-        val rawDbKey = ByteArray(DB_KEY_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
+        val rawDbKey = secureRandomBytes(DB_KEY_SIZE_BYTES)
         val wrapped = wrapper.finishWrap(authenticatedCipher, rawDbKey)
         return rawDbKey to wrapped
     }
@@ -49,20 +45,5 @@ class DbKeyProvider(
     companion object {
         const val DB_WRAPPING_KEY_ALIAS = "vaultboard_db_wrapping_key"
         const val DB_KEY_SIZE_BYTES = 32
-    }
-
-    /**
-     * Convenience path with NO authentication gate — used only by automated instrumented tests to
-     * assert the round-trip works. Not used by production UI code (production always goes through
-     * BiometricUnlock).
-     */
-    fun generateAndWrapWithoutAuth(): Pair<ByteArray, WrappedKeyMaterial> {
-        val rawDbKey = ByteArray(DB_KEY_SIZE_BYTES).also { SecureRandom().nextBytes(it) }
-        val wrapped = wrapper.wrap(rawDbKey)
-        return rawDbKey to wrapped
-    }
-
-    fun destroyWrappingKey() {
-        wrapper.destroyWrappingKey()
     }
 }

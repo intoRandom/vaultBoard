@@ -3,8 +3,6 @@
 package com.vaultboard.feature.cryptopanel
 
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,8 +16,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coreformat.VltbFile
 import com.vaultboard.corei18n.R
-import com.vaultboard.coresession.lifecycle.ExternalFlow
+import com.vaultboard.coresession.files.PickFileButton
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
 import com.vaultboard.coreui.components.DescriptionText
@@ -54,6 +53,7 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
                         SecurityAuthBlock(
                             mode = AuthBlockMode.LOGIN,
                             currentLevel = state.level,
+                            lockReason = viewModel.lockReason,
                             entryController = viewModel.entryController,
                             onReady = { viewModel.onAuthReady(state.level, it) },
                             onCancelled = {}
@@ -149,13 +149,7 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
         PrimaryButton(stringResource(R.string.panel_encrypt), onClick = {
             if (validateAll(contactValidation, messageValidation)) viewModel.encrypt()
         })
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) viewModel.attach(uri)
-        }
-        SecondaryButton(
-            stringResource(R.string.panel_attach),
-            onClick = { ExternalFlow.launch { picker.launch("*/*") } }
-        )
+        PickFileButton(stringResource(R.string.panel_attach), mimeType = "*/*", onPicked = viewModel::attach)
         viewModel.attachmentError?.let { AttachmentErrorText(it) }
     }
 }
@@ -180,7 +174,7 @@ private fun AttachmentErrorText(error: AttachmentError) {
             AttachmentError.TOO_LARGE -> stringResource(
                 R.string.panel_file_too_large,
                 // 100 MiB se mostrarían como "105 MB".
-                "${OutgoingFiles.MAX_BYTES / (1024 * 1024)} MB"
+                "${VltbFile.MAX_CONTENT_BYTES / (1024 * 1024)} MB"
             )
             AttachmentError.FAILED -> stringResource(R.string.panel_file_failed)
         }

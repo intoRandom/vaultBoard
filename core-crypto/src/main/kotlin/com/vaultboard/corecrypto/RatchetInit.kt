@@ -2,8 +2,6 @@
 
 package com.vaultboard.corecrypto
 
-import java.security.MessageDigest
-
 /**
  * Deriva las claves iniciales de una sesión con un contacto a partir del secreto ECDH: una cadena y
  * una tagKey ([MessageLocator]) por dirección.
@@ -47,10 +45,7 @@ object RatchetInit {
         remotePublicKey: ByteArray,
         sessionSalt: ByteArray
     ): SessionKeys {
-        val exchange = MessageDigest.getInstance("SHA-256").run {
-            update(kemPublicKey)
-            digest(kemCiphertext)
-        }
+        val exchange = Hashes.sha256(kemPublicKey, kemCiphertext)
         val combined = sharedSecret + kemSecret
         try {
             return derive(CONTEXT_POST_QUANTUM, combined, localPublicKey, remotePublicKey, sessionSalt, exchange)
@@ -67,7 +62,7 @@ object RatchetInit {
         sessionSalt: ByteArray,
         exchange: ByteArray = ByteArray(0)
     ): SessionKeys {
-        val localIsFirst = compareBytes(localPublicKey, remotePublicKey) < 0
+        val localIsFirst = compareUnsigned(localPublicKey, remotePublicKey) < 0
         val first = if (localIsFirst) localPublicKey else remotePublicKey
         val second = if (localIsFirst) remotePublicKey else localPublicKey
         val send = if (localIsFirst) "A-to-B" else "B-to-A"
@@ -86,14 +81,5 @@ object RatchetInit {
             sendTagKey = derive("tag", send),
             receiveTagKey = derive("tag", receive)
         )
-    }
-
-    private fun compareBytes(a: ByteArray, b: ByteArray): Int {
-        val minLength = minOf(a.size, b.size)
-        for (i in 0 until minLength) {
-            val diff = (a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF)
-            if (diff != 0) return diff
-        }
-        return a.size - b.size
     }
 }

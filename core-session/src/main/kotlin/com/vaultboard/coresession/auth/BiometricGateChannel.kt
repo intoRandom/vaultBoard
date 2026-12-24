@@ -2,10 +2,12 @@
 
 package com.vaultboard.coresession.auth
 
+import android.content.Context
+import com.vaultboard.corekeystore.BiometricUnlockResult
+import com.vaultboard.coresession.lifecycle.LockException
+import com.vaultboard.coresession.lifecycle.LockExceptionState
 import javax.crypto.Cipher
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * In-process handoff between whoever requests a biometric gate (IME, via trampoline; Main,
@@ -14,36 +16,30 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Single pending request at a time: a new request overwrites any unresolved previous one.
  */
-object BiometricGateChannel {
+internal object BiometricGateChannel {
 
     private var pendingCipher: Cipher? = null
-    private var pendingResult: CompletableDeferred<BiometricUnlockOutcome>? = null
+    private var pendingResult: CompletableDeferred<BiometricUnlockResult>? = null
 
-    private val _inFlight = MutableStateFlow(false)
+    private var ticket: LockExceptionState.Ticket? = null
 
-    /** Hay un prompt pedido y sin respuesta: tapar la pantalla no cuenta como salir de la app. */
-    val inFlight: StateFlow<Boolean> = _inFlight
-
-    fun request(cipher: Cipher?): CompletableDeferred<BiometricUnlockOutcome> {
-        val deferred = CompletableDeferred<BiometricUnlockOutcome>()
+    /** Tapar la pantalla con el aviso no cuenta como salir de la app, durante un tiempo limitado. */
+    fun request(context: Context, cipher: Cipher?): CompletableDeferred<BiometricUnlockResult> {
+        val deferred = CompletableDeferred<BiometricUnlockResult>()
         pendingCipher = cipher
         pendingResult = deferred
-        _inFlight.value = true
+        ticket = LockException.begin(context, LockException.Reason.BIOMETRICS)
         return deferred
     }
 
     fun takeCipher(): Cipher? = pendingCipher
 
-    fun resolve(outcome: BiometricUnlockOutcome) {
-        pendingResult?.complete(outcome)
+    /** Si ya se bloqueó, una huella que llega tarde no abre nada. */
+    fun resolve(outcome: BiometricUnlockResult) {
+        val onTime = ticket?.let(LockException::finish) ?: false
+        pendingResult?.complete(if (onTime) outcome else BiometricUnlockResult.Cancelled)
         pendingCipher = null
         pendingResult = null
-        _inFlight.value = false
+        ticket = null
     }
-}
-
-sealed class BiometricUnlockOutcome {
-    data class Success(val authenticatedCipher: Cipher?) : BiometricUnlockOutcome()
-    data class Failure(val message: String?) : BiometricUnlockOutcome()
-    object Cancelled : BiometricUnlockOutcome()
 }

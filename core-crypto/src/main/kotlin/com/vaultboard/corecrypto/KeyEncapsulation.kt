@@ -2,7 +2,6 @@
 
 package com.vaultboard.corecrypto
 
-import java.security.MessageDigest
 import java.security.SecureRandom
 import org.bouncycastle.pqc.crypto.mlkem.MLKEMExtractor
 import org.bouncycastle.pqc.crypto.mlkem.MLKEMGenerator
@@ -18,7 +17,6 @@ object KeyEncapsulation {
 
     const val PUBLIC_KEY_SIZE = 1184
     const val CIPHERTEXT_SIZE = 1088
-    const val KEY_HASH_SIZE = 32
     private const val SEED_SIZE = 64
     private val PARAMETERS = MLKEMParameters.ml_kem_768
 
@@ -32,7 +30,7 @@ object KeyEncapsulation {
      * obtendría también esta clave y el esquema híbrido no serviría de nada.
      */
     fun generateKeyPair(): KeyPair {
-        val seed = ByteArray(SEED_SIZE).also { SecureRandom().nextBytes(it) }
+        val seed = secureRandomBytes(SEED_SIZE)
         return KeyPair(seed, publicKeyOf(seed))
     }
 
@@ -53,7 +51,7 @@ object KeyEncapsulation {
     }
 
     /** Resumen de una clave pública, para compararla sin transportarla entera. */
-    fun keyHash(publicKey: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(publicKey)
+    fun keyHash(publicKey: ByteArray): ByteArray = Hashes.sha256(publicKey)
 
     private fun privateKey(seed: ByteArray): MLKEMPrivateKeyParameters {
         require(seed.size == SEED_SIZE) { "Semilla ML-KEM de ${seed.size} bytes" }
