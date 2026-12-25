@@ -189,7 +189,8 @@ Nivel global de la app. Main App y Teclado (IME) comparten `SessionVault` y un �
 class SessionVault(private val guard: SessionGuard) {
     val isSessionActive: StateFlow<Boolean>
     fun registerHost(packageName: String): Boolean
-    fun adoptUnlockedDbKey(rawDbKey: ByteArray)
+    val lockCount: Int
+    fun adoptUnlockedDbKey(rawDbKey: ByteArray, startedAt: Int): Boolean
     suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T
     fun invalidate(reason: LockReason)
 }
@@ -198,7 +199,8 @@ class SessionVault(private val guard: SessionGuard) {
 - **Low/Medium**: `withDbKey(null)` reutiliza la key cacheada.
 - **High**: `SessionVault` nunca cachea nada; `isSessionActive` nunca queda `true`. El caller deriva la key una vez por flujo completo. Las pantallas y el panel la guardan solo en `HighKey` (`rememberHighKey`), que la borra al salir y al invalidarse la sesión, también en segundo plano.
 - **High en el panel cripto [implementado]**: el panel abierto se trata como un único flujo. `CryptoPanelViewModel` conserva la key derivada en el login del panel (para descifrar y para enviar respuestas) y la zeroiza al cerrarse. Como en High `isSessionActive` nunca cambia, `SessionVault.invalidations` emite un aviso en cada `invalidate()` y el panel se cierra al recibirlo, salvo si se agotó el tiempo del selector (5.8).
-- `adoptUnlockedDbKey` zeroiza la key previa antes de reemplazarla **[implementado]**.
+- `adoptUnlockedDbKey` zeroiza la key previa antes de reemplazarla **[implementado]**, y siempre deja un límite de tiempo puesto.
+- **Login interrumpido por un bloqueo [implementado]**: `lockCount` cambia en cada `invalidate()` y se anota al pedir la biometría. Si al terminar es otro, la key se borra y hay que volver a autenticarse, en los tres niveles.
 - Ningún consumidor toca la DB directamente: todos pasan por `SecureDataAccess.transaction(freshKeyForHigh) { … }` (`core-session`), que abre la DB, expone los repositorios de `core-domain` dentro del bloque y la cierra al terminar. Los flujos con DB_KEY propia fuera de la sesión (wizard, cambio de seguridad) usan `withRawKey(dbKey) { … }`. Nunca se mantiene una conexión ni repositorios como estado entre llamadas.
 - Entidades Room, DAOs y `SecureDatabase` son `internal` a `core-storage`; su única puerta pública es `RoomSecureStoreOpener`.
 - `SessionComponents` (`core-session`) agrupa `SessionGuard`, `SessionVault`, `SecureDataAccess` y `MainDataController`, una instancia por proceso, expuesta vía `context.sessionComponents`.
@@ -212,7 +214,7 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 - **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
 - Antes de pedir nada comprueba el dispositivo (`RiskGate`, sección 11). Va dentro del bloque para que ninguna pantalla pueda olvidarlo.
 - **Ninguna pantalla pide la passphrase por su cuenta.** Si la acción abre la clave privada, pasa `usesPrivateKey = true`: el bloque la pide y la comprueba antes de la biometría.
-- Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey)`.
+- Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey, lockCount)`.
 
 **`ConfirmAction`** (`core-session/ui`) es el único recorrido de lo que se confirma antes de hacerse (borrar y exportar en el vault, eliminar un contacto): aviso → botón → `CRITICAL_ACTION` → acción.
 
@@ -223,7 +225,11 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 
 ### 5.7 `SessionGuard` — timers de inactividad
 
-Basado en `AlarmManager.setAndAllowWhileIdle`, que puede retrasarse un poco. Los tiempos están solo en `LockTimes` y se cambian en Settings → Lock times, con autenticación. Son listas cerradas, sin "nunca". Se guardan sin cifrar; un valor no válido usa el inicial.
+`SessionGuard` guarda la hora límite y la compara con el reloj en cada uso y antes de renovarla: una sesión vencida nunca se renueva. El aviso lo da `SessionAlarm` por dos vías: un temporizador del proceso, puntual con el teléfono despierto, y `AlarmManager.setAndAllowWhileIdle`, que puede llegar minutos tarde, por si se suspende.
+
+Al ocultarse el teclado, el plazo pasa al de la sesión del teclado solo si la sesión es de esa app (`SessionVault.isHost`).
+
+Los tiempos están solo en `LockTimes` y se cambian en Settings → Lock times, con autenticación. Son listas cerradas, sin "nunca". Se guardan sin cifrar; un valor no válido usa el inicial.
 
 | Tiempo | Opciones | Inicial |
 | --- | --- | --- |
@@ -245,14 +251,14 @@ No se suman: durante una `LockException` cuenta solo su límite, y la inactivida
 | Compartir un QR | **Sí**, al abrirse la app elegida | Salida normal, sin excepción: ningún paso posterior necesita que la app siga abierta — [implementado] |
 | Cortina de notificaciones | **No** | |
 | Main App o panel cripto pasan a segundo plano (Home / Recientes / Atrás) | **Sí, inmediato** | `installSecureScreen` (`onStop`) — [implementado]. No se usa `ProcessLifecycleOwner`: da falsos `ON_STOP` con `BiometricGateActivity` |
-| Timer de inactividad vencido | **Sí** | `AlarmManager` → `SessionTimeoutReceiver` |
+| Timer de inactividad vencido | **Sí** | `SessionGuard.expireIfDue`, desde `SessionAlarm`, `SessionTimeoutReceiver` o cualquier uso (5.7) |
 | Cambio de host (Main ↔ IME, app A ↔ app B en el IME) | **Sí** | `SessionVault.registerHost(packageName)` |
 | Bloqueo real de pantalla | **Sí** | `ACTION_SCREEN_OFF` |
 | Cambio de nivel / passphrase | **Sí** | `SecurityController` |
 | Alerta del IDS que el usuario no ha visto, al abrir el panel o en una acción crítica | **Sí** | `RiskMonitor.hasUnseenAlerts()`, sección 11 — [implementado]. En el panel no lo cierra: pide el desbloqueo ahí mismo |
 | Muerte del proceso | **Sí** | Implícito (nada persiste en memoria) |
 
-**Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles hereda de `SecureActivity`, que aplica `installSecureScreen`, y declara `configChanges`. La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
+**Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles hereda de `SecureActivity`, que aplica `installSecureScreen`, y declara `configChanges` y `launchMode="singleTask"`: nunca hay dos copias, que tendrían cada una su login (lo comprueba `ArchitectureTest`). La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
 
 **Excepciones: solo `LockException`** (`core-session/lifecycle`). Toda pantalla protegida se bloquea al salir; esta es la única forma de evitarlo, con dos motivos y siempre con límite. No se añade otra sin acordarlo.
 

@@ -57,4 +57,17 @@ class ArchitectureTest {
         assertEquals(setOf("SecureActivity.kt", "BiometricGateActivity.kt", "ReceiveFileActivity.kt"), otherBase)
         assertEquals(setOf("SecureActivity.kt", "SecureScreen.kt"), filesWith("""\binstallSecureScreen\("""))
     }
+
+    /** Con dos copias de una pantalla protegida habría dos logins, uno encima del otro. */
+    @Test
+    fun everySecureActivity_hasASingleCopy() {
+        val manifests = root.listFiles().orEmpty().map { File(it, "src/main/AndroidManifest.xml") }.filter { it.exists() }
+        val activities = manifests.flatMap { Regex("""<activity\b[^>]*>""").findAll(it.readText()).map { tag -> tag.value } }
+        val secure = filesWith("""class \w+[^{]*:\s*SecureActivity\(""").map { it.removeSuffix(".kt") }
+        assertEquals(setOf("MainActivity", "CryptoPanelActivity"), secure.toSet())
+        for (name in secure) {
+            val declared = activities.single { ".$name\"" in it }
+            assertTrue(name, "android:launchMode=\"singleTask\"" in declared)
+        }
+    }
 }

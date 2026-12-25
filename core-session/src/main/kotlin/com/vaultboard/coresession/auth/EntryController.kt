@@ -7,6 +7,7 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
+import com.vaultboard.coresession.vault.LockedException
 import com.vaultboard.coresession.vault.SessionVault
 import com.vaultboard.corestorage.DbKeyProvider
 import com.vaultboard.corestorage.PassphraseEnvelope
@@ -66,16 +67,20 @@ class EntryController(
     /** For Low/Medium, adopts and caches the key in SessionVault (as before), returns null — the
      * caller should use SecureDataAccess.transaction(null) afterwards. For High, SessionVault never caches anything;
      * this returns the raw key directly so the caller can use it once (e.g. syncLevelWithDb) and
-     * is responsible for zeroizing it when done. */
-    suspend fun completeUnlock(level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial): ByteArray? {
+     * is responsible for zeroizing it when done.
+     * [startedAt]: AuthBlockResult.Ready.lockCount. Si se bloqueó desde entonces, lanza [LockedException]. */
+    suspend fun completeUnlock(
+            level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial, startedAt: Int
+    ): ByteArray? {
         val rawDbKey = withContext(Dispatchers.Default) { dbKeyProvider.unwrap(authenticatedCipher, innerWrapped) }
-        sessionVault.setLevel(level)
-        return if (level == SecurityLevel.HIGH) {
-            rawDbKey
-        } else {
-            sessionVault.adoptUnlockedDbKey(rawDbKey)
-            null
+        if (startedAt != sessionVault.lockCount) {
+            rawDbKey.fill(0)
+            throw LockedException()
         }
+        sessionVault.setLevel(level)
+        if (level == SecurityLevel.HIGH) return rawDbKey
+        sessionVault.adoptUnlockedDbKey(rawDbKey, startedAt)
+        return null
     }
 
     /**

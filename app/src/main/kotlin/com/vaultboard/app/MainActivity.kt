@@ -154,8 +154,10 @@ private fun MainScreen(
 
     fun resolveEntry() {
         entryJob?.cancel()
-        state = MainState.Loading
+        // Si ya se pide el desbloqueo, se queda a la vista mientras se comprueba.
+        if (state !is MainState.NeedsPassphraseThenBiometric) state = MainState.Loading
         entryJob = scope.launchCatching(onError = ::showError) {
+            session.sessionGuard.expireIfDue()
             state = if (sessionVault.isSessionActive.value) {
                 MainState.Ready // la actividad se recreó con la sesión de la Main App aún abierta
             } else when (val decision = entryController.evaluateEntry()) {
@@ -174,7 +176,14 @@ private fun MainScreen(
     OnSessionInvalidated { reason ->
         entryAttempt++
         // Ya bloqueada, otro aviso (p. ej. apagar la pantalla) no cambia por qué se bloqueó.
-        if (state is MainState.Ready) lockReason = reason
+        if (state is MainState.Ready) {
+            lockReason = reason
+            // Directo al desbloqueo, sin pasar por la carga. Tras cambiar la seguridad, el nivel puede ser otro.
+            val level = sessionVault.currentLevel
+            if (level != null && reason != LockReason.SECURITY_CHANGED) {
+                state = MainState.NeedsPassphraseThenBiometric(level)
+            }
+        }
         navigation.select(null)
         // Con la configuración inicial a medias, el wizard volvería a empezar sobre ella.
         if (!settingUp) resolveEntry()
@@ -198,6 +207,7 @@ private fun MainScreen(
                 OnboardingWizardScreen(
                     onCompleted = { level, passphrase, cipher ->
                         val attempt = entryAttempt
+                        val startedAt = sessionVault.lockCount
                         state = MainState.Loading
                         settingUp = true
                         scope.launchCatching(onError = {
@@ -206,6 +216,7 @@ private fun MainScreen(
                         }) {
                             val rawDbKey = securityController.setUp(cipher, passphrase, level)
                             sessionVault.setLevel(level)
+                            var unlocked = true
                             if (level == SecurityLevel.HIGH) {
                                 // Never cached; use it once here to load initial data, then discard.
                                 try {
@@ -214,12 +225,12 @@ private fun MainScreen(
                                     rawDbKey.fill(0)
                                 }
                             } else {
-                                sessionVault.adoptUnlockedDbKey(rawDbKey)
-                                entryController.syncLevelAndLoadMainData(mainDataController, null)
+                                unlocked = sessionVault.adoptUnlockedDbKey(rawDbKey, startedAt)
+                                if (unlocked) entryController.syncLevelAndLoadMainData(mainDataController, null)
                             }
                             settingUp = false
                             // Se salió de la app durante la configuración: queda hecha, pero bloqueada.
-                            if (attempt == entryAttempt) state = MainState.Ready
+                            if (unlocked && attempt == entryAttempt) state = MainState.Ready
                             else sessionVault.invalidate(LockReason.LEFT_APP)
                         }
                     }

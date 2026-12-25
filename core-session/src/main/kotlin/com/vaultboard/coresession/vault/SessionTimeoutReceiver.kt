@@ -9,6 +9,7 @@ import com.vaultboard.coresession.sessionComponents
 
 class SessionTimeoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        context.sessionComponents.sessionVault.invalidate(LockReason.INACTIVITY)
+        // Pudo salir justo antes de renovarse el plazo: solo cuenta si de verdad venció.
+        context.sessionComponents.sessionGuard.expireIfDue()
     }
 }

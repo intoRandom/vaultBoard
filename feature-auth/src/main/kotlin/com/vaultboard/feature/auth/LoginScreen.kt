@@ -62,7 +62,9 @@ fun LoginScreen(
                                                 scope.launchCatching(
                                                     onError = { step = LoginStep.Error(it.userMessage()) }
                                                 ) {
-                                                    val freshKey = entryController.completeUnlock(level, cipher, innerWrapped)
+                                                    val freshKey = entryController.completeUnlock(
+                                                        level, cipher, innerWrapped, result.lockCount
+                                                    )
                                                     try {
                                                         entryController.syncLevelAndLoadMainData(mainDataController, freshKey)
                                                     } finally {

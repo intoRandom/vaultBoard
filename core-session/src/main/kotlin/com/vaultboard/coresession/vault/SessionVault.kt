@@ -3,6 +3,7 @@
 package com.vaultboard.coresession.vault
 
 import com.vaultboard.coredomain.model.SecurityLevel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -11,12 +12,18 @@ import kotlinx.coroutines.flow.StateFlow
 data class HostContext(val packageName: String, val timestamp: Long)
 
 /**
+ * La sesión se bloqueó mientras se usaba o se abría. Es una cancelación, no un fallo que mostrar: quien
+ * bloqueó ya decide qué se ve.
+ */
+class LockedException : CancellationException("Sesión bloqueada")
+
+/**
  * Unified session vault, shared by Main App and IME via SessionComponents. Pure state/
  * decision logic — no UI, no biometric prompting. Owns DB_KEY's lifetime, the single-focus host rule, and delegates inactivity timing to SessionGuard.
  *
  * level starts unresolved (null) — the vault is constructed once at process start, before entry
  * flow has read level_app. UI reacts to [invalidations] by simply
- * re-running the entry flow, no special-casing.
+ * re-running the entry flow, no special-casing. Usar solo en el hilo principal.
  */
 class SessionVault(private val guard: SessionGuard) {
 
@@ -35,6 +42,17 @@ class SessionVault(private val guard: SessionGuard) {
      */
     val invalidations: SharedFlow<LockReason> = _invalidations
 
+    /**
+     * Cuántas veces se ha bloqueado. Quien pide la huella lo anota antes: si al terminar es otro, hubo un
+     * bloqueo entretanto y lo obtenido no vale.
+     */
+    var lockCount = 0
+        private set
+
+    init {
+        guard.onExpired = { invalidate(LockReason.INACTIVITY) }
+    }
+
     val currentLevel: SecurityLevel?
         get() = level
 
@@ -46,20 +64,27 @@ class SessionVault(private val guard: SessionGuard) {
         return displaced
     }
 
+    /** [packageName] es la app a la que pertenece la sesión actual. */
+    fun isHost(packageName: String?): Boolean = packageName != null && activeHostContext?.packageName == packageName
+
     fun setLevel(newLevel: SecurityLevel) {
         level = newLevel
     }
 
-    /** Called once right after a successful biometric+passphrase chain (setup or login). */
-    fun adoptUnlockedDbKey(rawDbKey: ByteArray) {
-        if (level == SecurityLevel.HIGH) {
+    /**
+     * Abre la sesión tras autenticarse (configuración inicial o login). [startedAt]: [lockCount] al empezar.
+     * False, con la key borrada, si se bloqueó desde entonces o si el nivel es High, que nunca la conserva.
+     */
+    fun adoptUnlockedDbKey(rawDbKey: ByteArray, startedAt: Int): Boolean {
+        if (level == SecurityLevel.HIGH || startedAt != lockCount) {
             rawDbKey.fill(0)
-            return
+            return false
         }
         dbKey?.fill(0)
         dbKey = rawDbKey
         _isSessionActive.value = true
-        guard.resetTimer()
+        guard.enterForegroundContext() // nunca hay una key guardada sin límite de tiempo
+        return true
     }
 
     /**
@@ -69,6 +94,7 @@ class SessionVault(private val guard: SessionGuard) {
      * several sequential withDbKey calls within one authenticated screen/flow.
      */
     suspend fun <T> withDbKey(freshKeyForHighLevel: ByteArray? = null, block: suspend (ByteArray) -> T): T {
+        if (guard.expireIfDue()) throw LockedException()
         if (level == SecurityLevel.HIGH) {
             val key = freshKeyForHighLevel
                 ?: throw IllegalStateException("High level requires a freshly derived key per operation")
@@ -95,6 +121,7 @@ class SessionVault(private val guard: SessionGuard) {
     }
 
     fun invalidate(reason: LockReason) {
+        lockCount++
         dbKey?.fill(0)
         dbKey = null
         // activeHostContext se conserva: si se borrara, una sesión nueva abierta tras el timeout

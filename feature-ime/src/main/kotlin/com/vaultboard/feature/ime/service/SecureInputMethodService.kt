@@ -159,9 +159,7 @@ class SecureInputMethodService : LatinIME() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // Con el panel o la Main App en pantalla, el timer lo gobiernan ellos.
-        if (!inOwnUi && !session.isOwnStep(editorPackage) && !CryptoPanel.isOpen && session.sessionVault.isSessionActive.value) {
-            session.sessionGuard.enterImeBackgroundContext()
-        }
+        if (!inOwnUi && !CryptoPanel.isOpen) session.onKeyboardHiddenIn(editorPackage)
     }
 
     override fun onDestroy() {

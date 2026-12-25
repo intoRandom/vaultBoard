@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,6 +28,7 @@ import com.vaultboard.coresession.auth.BiometricGateActivity
 import com.vaultboard.coresession.auth.BiometricGateChannel
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.auth.PassphraseValidator
+import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.corestorage.DbKeyProvider
 import com.vaultboard.coreui.components.DescriptionText
@@ -78,7 +80,9 @@ sealed class AuthBlockResult {
             val newPassphrase: String?,
             val authenticatedCipher: javax.crypto.Cipher?,
             val currentInnerWrapped: WrappedKeyMaterial?,
-            val freshDbKey: ByteArray?
+            val freshDbKey: ByteArray?,
+            /** SessionVault.lockCount al pedir la biometría. */
+            val lockCount: Int
     ) : AuthBlockResult()
 }
 
@@ -160,6 +164,8 @@ private fun AuthForm(
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val sessionVault = context.sessionComponents.sessionVault
+    var lockCount by remember { mutableIntStateOf(0) }
 
     /**
      * El prompt no debe aparecer sobre otra app: si el usuario salió mientras se derivaba la key, se
@@ -168,6 +174,7 @@ private fun AuthForm(
     suspend fun requestBiometrics(cipher: Cipher?): BiometricUnlockResult {
         if (autoSubmit) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockResult.Cancelled
+        lockCount = sessionVault.lockCount
         val result = BiometricGateChannel.request(context, cipher)
         context.startActivity(
                 Intent(context, BiometricGateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -212,13 +219,20 @@ private fun AuthForm(
                                 } else {
                                     null
                                 }
+                        // Se bloqueó tras aceptar la huella: hay que volver a autenticarse.
+                        if (lockCount != sessionVault.lockCount) {
+                            freshDbKey?.fill(0)
+                            submitting = false
+                            return@LaunchedEffect
+                        }
                         onReady(
                                 AuthBlockResult.Ready(
                                         currentPassphrase = effectiveCurrentPassphrase,
                                         newPassphrase = if (showNew) newPassphrase else null,
                                         authenticatedCipher = authenticatedCipher,
                                         currentInnerWrapped = innerWrapped,
-                                        freshDbKey = freshDbKey
+                                        freshDbKey = freshDbKey,
+                                        lockCount = lockCount
                                 )
                         )
                     }

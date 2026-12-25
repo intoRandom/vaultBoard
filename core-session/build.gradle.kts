@@ -30,7 +30,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     inputs.files(
         fileTree(rootDir) {
-            include("*/src/main/**/*.kt", "*/src/main/**/*.java")
+            include("*/src/main/**/*.kt", "*/src/main/**/*.java", "*/src/main/AndroidManifest.xml")
         }
     ).withPropertyName("appSources").withPathSensitivity(PathSensitivity.RELATIVE)
 }

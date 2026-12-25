@@ -2,23 +2,24 @@
 
 package com.vaultboard.coresession.vault
 
-import android.app.AlarmManager
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import android.os.SystemClock
-
-private const val REQUEST_CODE = 1001
+/** Avisa al llegar la hora límite, en el reloj de elapsedRealtime. Solo hay una vigente. */
+internal interface TimeoutAlarm {
+    fun schedule(deadline: Long, onTime: () -> Unit)
+    fun cancel()
+}
 
 /**
- * Owns the single inactivity alarm for the whole process. Not exact (doc: "+/- seconds is fine") —
- * uses setAndAllowWhileIdle, avoiding the SCHEDULE_EXACT_ALARM permission entirely.
+ * Tiempo de inactividad de la sesión, uno solo por proceso (definitions.md §5.7). Lógica pura; la espera la
+ * hace [TimeoutAlarm]. La hora límite se guarda y se compara con el reloj antes de renovarla: aunque el
+ * aviso llegue tarde, una sesión vencida nunca se renueva.
  *
- * Mode reflects which timeout currently applies; callers switch it explicitly when their context
- * changes (Main App open, IME panel open/closed). resetTimer() re-arms using whatever mode is
- * currently set — this is the single hook SessionVault calls on every successful DB_KEY use.
+ * El modo dice qué tiempo se aplica; lo cambia quien está en pantalla. Usar solo en el hilo principal.
  */
-class SessionGuard(private val context: Context, private val times: LockTimes) {
+class SessionGuard internal constructor(
+    private val timeOf: (LockTime) -> Long,
+    private val alarm: TimeoutAlarm,
+    private val now: () -> Long
+) {
 
     private enum class Mode(val time: LockTime?) {
         NONE(null), FOREGROUND(LockTime.INACTIVITY), IME_BACKGROUND(LockTime.KEYBOARD_SESSION)
@@ -26,52 +27,61 @@ class SessionGuard(private val context: Context, private val times: LockTimes) {
 
     private var mode: Mode = Mode.NONE
     private var paused = false
+    private var deadline: Long? = null
 
-    private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-    private val pendingIntent: PendingIntent by lazy {
-        val intent = Intent(context, SessionTimeoutReceiver::class.java)
-        PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
+    /** Lo pone [SessionVault]: bloquea. */
+    internal var onExpired: () -> Unit = {}
 
     fun enterForegroundContext() = enter(Mode.FOREGROUND)
 
     fun enterImeBackgroundContext() = enter(Mode.IME_BACKGROUND)
 
     private fun enter(newMode: Mode) {
+        expireIfDue()
         mode = newMode
-        resetTimer()
+        arm()
     }
 
-    /** Called on every successful DB_KEY use — re-arms using whichever mode is currently active. */
+    /** Hubo actividad: el plazo vuelve a empezar, salvo que ya hubiera vencido. */
     fun resetTimer() {
-        if (paused) return
-        mode.time?.let { arm(times.valueOf(it)) }
+        if (!expireIfDue()) arm()
+    }
+
+    /** Bloquea si ya pasó la hora límite. */
+    fun expireIfDue(): Boolean {
+        if (now() < (deadline ?: return false)) return false
+        deadline = null
+        onExpired()
+        return true
     }
 
     /** Mientras dura una LockException cuenta el límite de esta; al terminar, el plazo empieza de cero. */
     internal fun pause() {
+        expireIfDue()
         paused = true
-        alarmManager.cancel(pendingIntent)
+        disarm()
     }
 
     internal fun resume() {
         paused = false
-        resetTimer()
+        arm()
     }
 
     fun cancel() {
         mode = Mode.NONE
-        alarmManager.cancel(pendingIntent)
+        disarm()
     }
 
-    private fun arm(timeoutMs: Long) {
-        val triggerAt = SystemClock.elapsedRealtime() + timeoutMs
-        alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent)
+    private fun arm() {
+        val time = mode.time
+        if (paused || time == null) return
+        val newDeadline = now() + timeOf(time)
+        deadline = newDeadline
+        alarm.schedule(newDeadline) { expireIfDue() }
+    }
+
+    private fun disarm() {
+        deadline = null
+        alarm.cancel()
     }
 }

@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import com.vaultboard.coredomain.data.SecureStoreOpener
 import com.vaultboard.coreids.RiskMonitor
 import com.vaultboard.coresession.auth.EntryController
@@ -17,6 +18,7 @@ import com.vaultboard.coresession.lifecycle.LockException
 import com.vaultboard.coresession.privacy.PrivacySettings
 import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.coresession.vault.LockTimes
+import com.vaultboard.coresession.vault.SessionAlarm
 import com.vaultboard.coresession.vault.SessionGuard
 import com.vaultboard.coresession.vault.SessionVault
 
@@ -30,7 +32,7 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     private val appContext = context.applicationContext
 
     val lockTimes = LockTimes(appContext)
-    val sessionGuard = SessionGuard(appContext, lockTimes)
+    val sessionGuard = SessionGuard(lockTimes::valueOf, SessionAlarm(appContext), SystemClock::elapsedRealtime)
     val sessionVault = SessionVault(sessionGuard)
     val secureDataAccess = SecureDataAccess(sessionVault, storeOpener)
     val mainDataController = MainDataController(secureDataAccess)
@@ -50,6 +52,16 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
         if (isOwnStep(packageName)) return
         LockException.revoke()
         sessionVault.registerHost(packageName)
+    }
+
+    /**
+     * El teclado se ocultó en [packageName]. Solo cambia el plazo si la sesión es de esa app: tras elegir un
+     * archivo se oculta en el selector, y la Main App conserva el suyo.
+     */
+    fun onKeyboardHiddenIn(packageName: String?) {
+        if (sessionVault.isSessionActive.value && sessionVault.isHost(packageName)) {
+            sessionGuard.enterImeBackgroundContext()
+        }
     }
 
     /**

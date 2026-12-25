@@ -18,10 +18,12 @@
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.VaultBoard">
 
+        <!-- singleTask: una sola copia, la abra quien la abra. Con dos, cada una tendría su propio login. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|uiMode|colorMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

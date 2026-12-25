@@ -172,7 +172,8 @@ class CryptoPanelViewModel(
             val key = entryController.completeUnlock(
                 level,
                 requireNotNull(result.authenticatedCipher),
-                requireNotNull(result.currentInnerWrapped)
+                requireNotNull(result.currentInnerWrapped),
+                result.lockCount
             )
             highKey.replace(key)
             session.sessionGuard.enterForegroundContext()
