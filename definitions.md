@@ -631,7 +631,6 @@ Secciones 14 y 15. Probado en Android 12 y 13 con imágenes y PDF.
 ### 18.7 Antes de publicar el repositorio
 
 - **Historial de git**: **[resuelto]** el 2026-12-22 se retiraron de todos los commits la DB de prueba y `gradle-8.7-bin.zip` (128 MiB, por encima del límite de GitHub). Los identificadores de los commits cambiaron. Los autores usan un correo `noreply`.
-- **Carpeta `audit/`**: auditoría abandonada; decidir si se elimina.
 - **Release**: hoy solo se han probado compilaciones debug. Faltan firma propia (custodiada fuera del repositorio), minificación con reglas para SQLCipher y BouncyCastle, y prueba de actualización entre versiones. Una app debug no se puede actualizar a una release: la firma cambia y obliga a reinstalar.
 - **About [pendiente]**: actualizar los enlaces (repositorio y soporte reales), los archivos soportados, la información de la app y las licencias. Las licencias deben poder leerse en la app: lo pide Zetetic para SQLCipher.
 - **Firma en el IDS**: poner el SHA-256 del certificado de release en `officialSignature` (`VaultBoardApplication`). Mientras sea `null`, una copia alterada no se detecta.
