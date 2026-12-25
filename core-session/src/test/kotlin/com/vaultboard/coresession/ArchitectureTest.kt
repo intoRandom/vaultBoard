@@ -58,6 +58,12 @@ class ArchitectureTest {
         assertEquals(setOf("SecureActivity.kt", "SecureScreen.kt"), filesWith("""\binstallSecureScreen\("""))
     }
 
+    /** Lo descifrado se podría copiar, y otra app leería el portapapeles (§10). */
+    @Test
+    fun shownTextCannotBeSelected() {
+        assertEquals(emptySet<String>(), filesWith("""\bSelectionContainer\b|textIsSelectable|setTextIsSelectable"""))
+    }
+
     /** Con dos copias de una pantalla protegida habría dos logins, uno encima del otro. */
     @Test
     fun everySecureActivity_hasASingleCopy() {

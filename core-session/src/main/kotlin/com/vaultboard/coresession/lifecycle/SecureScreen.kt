@@ -2,7 +2,6 @@
 
 package com.vaultboard.coresession.lifecycle
 
-import android.os.Build
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -19,6 +18,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.vault.LockReason
+import com.vaultboard.coreui.components.restrictToAccessibilityTools
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -52,17 +52,6 @@ fun Window.blockCaptures(block: Boolean) {
 fun Window.blockOverlays() {
     setHideOverlayWindows(true)
     decorView.filterTouchesWhenObscured = true
-}
-
-/**
- * Android 14+: oculta esta vista y sus hijas a los servicios de accesibilidad que no se declaran
- * como herramienta de ayuda. En versiones anteriores no es posible; el IDS avisa de ellos.
- */
-fun View.restrictToAccessibilityTools(restrict: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-    setAccessibilityDataSensitive(
-        if (restrict) View.ACCESSIBILITY_DATA_SENSITIVE_YES else View.ACCESSIBILITY_DATA_SENSITIVE_AUTO
-    )
 }
 
 /**

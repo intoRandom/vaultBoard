@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -207,7 +206,7 @@ internal fun TextPages(pages: List<String>) {
     var index by remember(pages) { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pages.size > 1) PageControls(index, pages.size, onChange = { index = it })
-        SelectionContainer { Text(pages[index]) }
+        Text(pages[index]) // sin selección: copiarlo lo sacaría sin cifrar
     }
 }
 

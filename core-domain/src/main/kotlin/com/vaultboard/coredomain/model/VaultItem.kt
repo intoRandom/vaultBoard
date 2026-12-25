@@ -4,9 +4,14 @@ package com.vaultboard.coredomain.model
 
 /**
  * Quién envió algo guardado en el vault. [contactId] es null si el contacto se eliminó: lo guardado se
- * conserva con el último [name] que tuvo.
+ * conserva con el último [name] que tuvo. [verified]: si ahora se ha comparado su código de seguridad.
  */
-data class VaultSender(val contactId: Long?, val name: String)
+data class VaultSender(val contactId: Long?, val name: String, val verified: Boolean) {
+
+    /** El mismo remitente aunque cambie de nombre o de verificación, y distinto de otro con igual nombre. */
+    fun isSame(other: VaultSender): Boolean =
+        contactId == other.contactId && (contactId != null || name == other.name)
+}
 
 /** Algo recibido y guardado en el vault (definitions.md §15). */
 sealed interface VaultItem {

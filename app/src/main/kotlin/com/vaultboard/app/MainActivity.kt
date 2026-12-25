@@ -105,7 +105,7 @@ class MainActivity : SecureActivity() {
         val navigation = MainNavigation()
         val destinations: List<MainDestination> = listOf(
             contactsDestination(session, entryController, onViewSaved = {
-                navigation.openVault(VaultSender(it.id, it.name))
+                navigation.openVault(VaultSender(it.id, it.name, it.verified))
             }),
             vaultDestination(session, entryController, requestedSender = { navigation.vaultSender }),
             settingsDestination(session, entryController),

@@ -122,7 +122,7 @@ Detecta que alguien haya **sustituido los QR** durante un intercambio a distanci
 - **Pantalla** (`VerifyContactScreen`): se abre desde los datos del contacto (`ContactDetailsScreen`), tras `CRITICAL_ACTION`. "Coincide" lo marca como verificado; "No coincide" lo deja sin verificar y propone eliminarlo y repetir el intercambio. La marca se puede quitar. Cada persona confirma en su teléfono.
 - **Siempre explícita**: escanear con la cámara no verifica, porque la app no distingue el teléfono de la persona de otra pantalla.
 - **Una vez por contacto**: renovar la sesión conserva la clave pública y, por tanto, la verificación. Si la persona reinstala, tiene otra clave y aparece como contacto nuevo sin verificar.
-- **Avisos**: en la lista y en el panel cripto, al elegir el contacto y al leer un mensaje suyo. Nunca impiden enviar.
+- **Avisos**: en la lista, en el panel cripto, al elegir el contacto y al leer un mensaje suyo, y en el vault, donde también se señala lo que envió un contacto ya eliminado. Nunca impiden enviar ni abrir.
 - **Límites**: no protege si imitan la voz de forma convincente, si el teléfono está comprometido o si se pulsa "Coincide" sin comparar.
 
 ### Formato de mensaje SK1 (`core-format`)
@@ -214,6 +214,7 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 - **Ningún teclado de terceros recibe una passphrase [implementado]**: la Main App y el panel solo muestran su contenido si vaultBoard es el teclado seleccionado (6.2). Sustituye a la idea de un teclado interno aparte.
 - Antes de pedir nada comprueba el dispositivo (`RiskGate`, sección 11). Va dentro del bloque para que ninguna pantalla pueda olvidarlo.
 - **Ninguna pantalla pide la passphrase por su cuenta.** Si la acción abre la clave privada, pasa `usesPrivateKey = true`: el bloque la pide y la comprueba antes de la biometría.
+- **Intentos de passphrase [implementado]** (`PassphraseAttempts`): 3 libres y después esperas de 30 s, 1, 5 y 15 min; nunca se borran datos. Se cuenta antes de comprobar, en `EntryController.resolveInnerWrapped`, y una correcta lo pone a cero. La espera no depende de la hora del teléfono y empieza de nuevo al reiniciarlo. El formulario muestra cuántas fueron incorrectas, para que el dueño sepa que alguien probó.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey, lockCount)`.
 
 **`ConfirmAction`** (`core-session/ui`) es el único recorrido de lo que se confirma antes de hacerse (borrar y exportar en el vault, eliminar un contacto, silenciar una alerta): aviso → botón → `CRITICAL_ACTION` → acción.
@@ -405,12 +406,12 @@ Obligatoria: mientras la app o el teclado están abiertos no debe haber falencia
 | --- | --- | --- |
 | Capturas y grabación de pantalla | `FLAG_SECURE` siempre en la Main App, la biometría y el panel (`installSecureScreen` / `blockCaptures`). En el teclado, por defecto solo en momentos sensibles: pantallas de vaultBoard y campos de contraseña (`CapturePolicy`); bloquearlo siempre impediría capturar cualquier app. Settings → Privacy permite activar el modo estricto (siempre) | [implementado] |
 | Recientes | La miniatura no muestra la última pantalla: `FLAG_SECURE` hace que Android la dibuje con el color de fondo del tema. El dibujo es del sistema y no admite icono ni blur propios | [implementado]; por comprobar en cada fabricante |
-| Accesibilidad de terceros | Android 14+: `setAccessibilityDataSensitive` en la Main App y el panel (`installSecureScreen`), y en el teclado cuando escribe en vaultBoard o en contraseñas; solo leen los servicios declarados como herramienta de accesibilidad. En todas las versiones, el IDS avisa de los servicios de terceros activos (11) | [implementado]; sin comprobar en Android 14+. El bloqueo total no es posible |
+| Accesibilidad de terceros | Android 14+: `setAccessibilityDataSensitive` en la Main App y el panel (`installSecureScreen`), en los menús desplegables, que son otra ventana, y en el teclado cuando escribe en vaultBoard o en contraseñas; solo leen los servicios declarados como herramienta de accesibilidad. En todas las versiones, el IDS avisa de los servicios de terceros activos (11) | [implementado]; sin comprobar en Android 14+. El bloqueo total no es posible |
 | Overlays / tapjacking | `Window.setHideOverlayWindows` en la Main App, el panel y la biometría: Android oculta las ventanas de otras apps. Usa el permiso normal `HIDE_OVERLAY_WINDOWS`. `filterTouchesWhenObscured` queda de respaldo; solo, un filtro de luz azul dejaría la app sin responder. No se aplica al teclado de uso diario | [implementado] |
 | Autocompletado | La Main App y el panel se excluyen (`installSecureScreen`): Google u otro servicio no ve sus campos ni ofrece guardar la passphrase. En otras apps, ese servicio ve los campos con cualquier teclado; solo se evita en los ajustes de Android | [implementado] |
 | Passphrase | Solo con el teclado vaultBoard seleccionado (6.2) | [implementado] |
-| Predicción | Desactivada en todas las pantallas de vaultBoard; aprendizaje apagado por defecto (6.1) | [implementado] |
-| Clipboard | Solo el ciphertext lo toca; el plaintext nunca pasa por el clipboard del sistema; se limpia al Salir/Responder | [implementado] |
+| Predicción | Desactivada en todas las pantallas de vaultBoard, y sus emojis no pasan a Recientes; aprendizaje apagado por defecto (6.1) | [implementado] |
+| Clipboard | El texto recibido no se puede seleccionar ni copiar (`ArchitectureTest`). Lo que uno mismo escribe en un campo sí se puede copiar. El ciphertext se limpia al Salir/Responder | [implementado] |
 | Segundo plano | Bloqueo inmediato al salir de la Main App o del panel (5.8) | [implementado] |
 | Red | Sin `INTERNET`/`ACCESS_NETWORK_STATE` (`tools:node="remove"`, por si una librería los pidiera) | [implementado] |
 | Backups | `allowBackup=false` (nube) + `dataExtractionRules` que excluye todo, incluida la transferencia entre dispositivos (Android 12+) | [implementado] |
@@ -563,7 +564,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Post-cuántico | Híbrido X25519 + ML-KEM-768, por contacto | [implementado] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
-| Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
+| Passphrase brute-force | Argon2id y espera creciente tras 3 intentos (5.5). La respuesta sí dice si acertó. No protege si se copian los datos de la app: ahí solo frena Argon2id | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | [implementado]; accesibilidad sin comprobar en Android 14+ |
 | Root / instrumentación | IDS con alerta confirmada con huella al desbloquear (11) | [implementado]; la comprobación de firma espera a la clave de release |
 | Sustitución de QR (MITM) | Código de seguridad comparado de viva voz (4) | [implementado] |

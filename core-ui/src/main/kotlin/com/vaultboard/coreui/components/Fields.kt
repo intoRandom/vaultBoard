@@ -123,6 +123,7 @@ fun <T> SelectField(
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            RestrictPopupToAccessibilityTools()
             options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(optionLabel(option)) },

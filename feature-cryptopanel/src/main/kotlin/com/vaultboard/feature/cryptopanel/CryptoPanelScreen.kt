@@ -6,7 +6,6 @@ import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -204,7 +203,7 @@ private fun ReceivedMessage(
         )
         if (!contact.verified) NotVerifiedWarning(contact.name)
         if (saveState != SaveState.SAVED) DescriptionText(stringResource(R.string.panel_received_description))
-        SelectionContainer { Text(plaintext) }
+        Text(plaintext) // sin selección: copiarlo lo sacaría sin cifrar
         PrimaryButton(stringResource(R.string.panel_reply), onClick = { onReply(contact) })
         when (saveState) {
             SaveState.SAVED -> DescriptionText(stringResource(R.string.panel_saved))

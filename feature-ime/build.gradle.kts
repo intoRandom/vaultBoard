@@ -12,6 +12,7 @@ android {
 dependencies {
     implementation(project(":core-i18n"))
     implementation(project(":core-session"))
+    implementation(project(":core-ui"))
     implementation(project(":feature-cryptopanel"))
     implementation(project(":keyboard-latin"))
 

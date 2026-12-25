@@ -17,6 +17,7 @@ Los cambios de código llevan un comentario `vaultBoard`.
 - `KeyboardTextsSet`, `SubScreenFragment`: ya no exigen que el título de la app sea un recurso. En vaultBoard es texto fijo y el teclado se cerraba al abrirse.
 - `values-night/themes-you-colors.xml`: colores equivalentes para Android 12L y 13. Los originales (`system_*_dark`) solo existen desde Android 14 y dejaban las sugerencias transparentes; están en `values-night-v34`.
 - `InputAttributes`, `SettingsValues`: en las pantallas de la propia app no hay sugerencias, corrección, aprendizaje ni sugerencia del clipboard. El aprendizaje viene apagado en las demás.
+- `EmojiPalettesView`: los emojis escritos en la propia app, o en campos que piden no aprender, no pasan a Recientes.
 - `SystemBroadcastReceiver`: ya no gestiona icono ni descargas, ni mata el proceso cuando el teclado no es el activo (cerraría toda la app).
 - `SuggestionStripView`, `LatinIME`, `suggestions_strip.xml`: botones de la app anfitriona en la franja, en el lugar del micrófono (`addHostKey`).
 - `key_styles_common.xml`, `key_space_5kw.xml`, `row_pcqwerty5.xml`, `LatinIME`: la tecla del globo (`languageSwitchKeyStyle`) abre los ajustes del teclado y convive con la de emojis. No aparece en las pantallas de la app. Los ajustes ya no salen al mantener pulsada la coma.

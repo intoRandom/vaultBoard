@@ -27,6 +27,11 @@
     <string name="passphrase_requirements">At least %1$d characters, with uppercase, lowercase, a digit and a special character.</string>
     <string name="passphrase_error_required">Enter your passphrase</string>
     <string name="passphrase_error_incorrect">Incorrect passphrase</string>
+    <string name="passphrase_wait">Too many incorrect attempts. Try again in %1$s.</string>
+    <plurals name="passphrase_failed_attempts">
+        <item quantity="one">%1$d incorrect attempt since the last time you entered it correctly.</item>
+        <item quantity="other">%1$d incorrect attempts since the last time you entered it correctly.</item>
+    </plurals>
     <string name="passphrase_error_new_required">Enter a passphrase</string>
     <string name="passphrase_error_confirm_required">Repeat the passphrase</string>
     <string name="passphrase_error_mismatch">Passphrases don\'t match</string>
@@ -98,6 +103,10 @@
     <string name="vault_all_contacts">All contacts</string>
     <string name="vault_empty">Nothing saved yet. Files you open appear here, and so do messages you save when you read them.</string>
     <string name="vault_empty_contact">Nothing saved from %1$s.</string>
+    <string name="vault_sender_not_verified">%1$s (not verified)</string>
+    <string name="vault_sender_deleted">%1$s (deleted contact)</string>
+    <string name="vault_not_verified">%1$s is not verified, so someone else could have sent this. Compare your codes in Contacts to be sure.</string>
+    <string name="vault_deleted_contact">This contact was deleted. If you now have another contact called %1$s, this may not be from them.</string>
     <string name="vault_delete">Delete</string>
     <string name="vault_open_file">Open file</string>
     <string name="vault_receiving">Reading file…</string>

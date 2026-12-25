@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.datastore.preferences.preferencesDataStoreFile
@@ -34,6 +35,7 @@ private val Context.securityLevelDataStore by preferencesDataStore(name = STORE_
  *   AEAD is what protects it, not this store.
  * - el sobre nuevo de la clave propia, que la DB quizá no llegó a guardar: solo mientras dura un cambio
  *   de seguridad ([SecurityUpdate]).
+ * - las passphrases incorrectas seguidas ([PassphraseAttempts]).
  */
 class SecurityLevelStore internal constructor(private val store: DataStore<Preferences>, private val directory: File) {
 
@@ -42,6 +44,9 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     )
 
     private val levelKey = intPreferencesKey("level_app")
+    private val failedKey = intPreferencesKey("failed_passphrases")
+    private val failedBootKey = intPreferencesKey("failed_passphrase_boot")
+    private val failedElapsedKey = longPreferencesKey("failed_passphrase_elapsed")
     private val dbEnvelope = EnvelopeKeys("db_envelope")
     private val pendingIdentityKeys = EnvelopeKeys("pending_identity_envelope")
 
@@ -57,6 +62,35 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     suspend fun writeDbEnvelope(envelope: PassphraseEnvelope) {
         store.edit { dbEnvelope.write(it, envelope) }
     }
+
+    internal suspend fun readPassphraseAttempts(): PassphraseAttempts =
+        store.data.firstOrNull()?.let(::attempts) ?: PassphraseAttempts(0, BootClock(0, 0))
+
+    /**
+     * Cuenta el intento antes de comprobarlo, para que cerrar la app a mitad no lo oculte; si acierta, se
+     * borra con [clearPassphraseAttempts]. Si aún toca esperar, lanza [TooManyAttemptsException].
+     */
+    internal suspend fun beginPassphraseAttempt(now: BootClock) {
+        store.edit {
+            val previous = attempts(it)
+            val wait = previous.waitMs(now)
+            if (wait > 0) throw TooManyAttemptsException(wait)
+            it[failedKey] = previous.failed + 1
+            it[failedBootKey] = now.boot
+            it[failedElapsedKey] = now.elapsed
+        }
+    }
+
+    internal suspend fun clearPassphraseAttempts() {
+        store.edit {
+            it.remove(failedKey)
+            it.remove(failedBootKey)
+            it.remove(failedElapsedKey)
+        }
+    }
+
+    private fun attempts(prefs: Preferences) =
+        PassphraseAttempts(prefs[failedKey] ?: 0, BootClock(prefs[failedBootKey] ?: 0, prefs[failedElapsedKey] ?: 0))
 
     /** Todo en una sola escritura: o queda completo o no queda nada. */
     internal suspend fun writeSecurity(level: SecurityLevel, envelope: PassphraseEnvelope, pendingIdentity: PassphraseEnvelope?) {

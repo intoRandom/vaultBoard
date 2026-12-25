@@ -47,17 +47,26 @@ class EntryController(
         }
     }
 
-    /** Step 1 (Medium/High) or the Low no-op ("" passphrase): recover the inner WrappedKeyMaterial. */
+    /**
+     * Step 1 (Medium/High) or the Low no-op ("" passphrase): recover the inner WrappedKeyMaterial.
+     * Único sitio donde se comprueba una passphrase, así que aquí se limitan los intentos.
+     */
     suspend fun resolveInnerWrapped(passphrase: String): WrappedKeyMaterial {
         val stored: PassphraseEnvelope =
                 levelStore.readDbEnvelope() ?: error("No DB envelope persisted")
-        if (passphrase.isNotEmpty() || stored.emptyPassphraseKey != null) {
-            return envelopeCipher.unwrap(stored, passphrase)
+        if (passphrase.isNotEmpty()) {
+            levelStore.beginPassphraseAttempt(BootClock.now(context))
+            return envelopeCipher.unwrap(stored, passphrase).also { levelStore.clearPassphraseAttempts() }
         }
+        if (stored.emptyPassphraseKey != null) return envelopeCipher.unwrap(stored, passphrase)
         // Low creado con una versión anterior: se deriva por última vez y se guarda si funcionó.
         val completed = envelopeCipher.precomputeEmptyPassphraseKey(stored)
         return envelopeCipher.unwrap(completed, passphrase).also { levelStore.writeDbEnvelope(completed) }
     }
+
+    /** Passphrases incorrectas seguidas y milisegundos hasta poder probar otra. */
+    internal suspend fun passphraseAttempts(): Pair<Int, Long> =
+            levelStore.readPassphraseAttempts().let { it.failed to it.waitMs(BootClock.now(context)) }
 
     /** Step 2: build the decrypt Cipher for BiometricGateActivity using the IV just recovered. */
     suspend fun buildDecryptCipher(iv: ByteArray): Cipher =

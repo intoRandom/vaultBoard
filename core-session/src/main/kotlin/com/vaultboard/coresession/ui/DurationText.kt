@@ -21,6 +21,12 @@ fun Resources.durationText(ms: Long): String {
     }
 }
 
+/** Tiempo que falta, redondeado hacia arriba: en segundos el último minuto y en minutos antes. */
+internal fun Resources.waitText(ms: Long): String {
+    val unit = if (ms > 60_000) 60_000 else 1_000
+    return durationText((ms + unit - 1) / unit * unit)
+}
+
 /** Fecha y hora cortas, con el formato del teléfono. */
 @Composable
 fun dateTimeText(time: Long): String = DateUtils.formatDateTime(

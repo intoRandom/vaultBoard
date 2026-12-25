@@ -5,6 +5,7 @@ package com.vaultboard.feature.contacts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -170,6 +171,18 @@ fun ContactsScreen(
                                                     onClick = { selectedInvitationId = invitation.id }
                                             )
                                         }
+                                    }
+                                }
+                            },
+                            // Sin invitaciones, la lista de contactos no necesita separarse de nada.
+                            if (invitations.isEmpty()) null else {
+                                {
+                                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        HorizontalDivider()
+                                        Text(
+                                                stringResource(R.string.contacts_title),
+                                                style = MaterialTheme.typography.titleMedium
+                                        )
                                     }
                                 }
                             },

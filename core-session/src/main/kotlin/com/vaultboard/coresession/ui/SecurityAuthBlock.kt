@@ -10,11 +10,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -26,6 +28,7 @@ import com.vaultboard.corekeystore.WrappedKeyMaterial
 import com.vaultboard.coresession.auth.BiometricGateChannel
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.auth.PassphraseValidator
+import com.vaultboard.coresession.auth.TooManyAttemptsException
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.corestorage.DbKeyProvider
@@ -39,6 +42,7 @@ import com.vaultboard.coreui.components.validateAll
 import javax.crypto.Cipher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -247,6 +251,8 @@ private fun AuthForm(
                 if (showCurrent) currentValidation.reject(resources.getString(R.string.passphrase_error_incorrect))
                 else failure = resources.getString(R.string.error_generic)
                 submitting = false
+            } catch (e: TooManyAttemptsException) {
+                submitting = false // el formulario muestra cuánto falta
             } catch (e: Exception) {
                 failure = resources.getString(e.userMessage())
                 submitting = false
@@ -254,6 +260,15 @@ private fun AuthForm(
         }
         return
     }
+
+    // Se relee cada segundo para la cuenta atrás.
+    val attempts by produceState(0 to 0L, entryController) {
+        while (showCurrent && entryController != null) {
+            value = entryController.passphraseAttempts()
+            delay(1_000)
+        }
+    }
+    val (failedAttempts, waitMs) = attempts
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         lockReason?.let { DescriptionText(stringResource(it.message)) }
@@ -264,6 +279,11 @@ private fun AuthForm(
                     label = stringResource(if (showNew) R.string.passphrase_current else R.string.passphrase),
                     error = currentValidation.error
             )
+            // Avisa al dueño de los intentos que no hizo.
+            if (failedAttempts > 0) {
+                DescriptionText(pluralStringResource(R.plurals.passphrase_failed_attempts, failedAttempts, failedAttempts))
+            }
+            if (waitMs > 0) ErrorText(stringResource(R.string.passphrase_wait, resources.waitText(waitMs)))
         }
         if (showNew) {
             PassphraseField(
@@ -281,7 +301,7 @@ private fun AuthForm(
             )
         }
         failure?.let { ErrorText(it) }
-        PrimaryButton(stringResource(if (failure != null) R.string.action_retry else R.string.action_continue), onClick = {
+        PrimaryButton(stringResource(if (failure != null) R.string.action_retry else R.string.action_continue), enabled = waitMs == 0L, onClick = {
             val shown = buildList {
                 if (showCurrent) add(currentValidation)
                 if (showNew) {

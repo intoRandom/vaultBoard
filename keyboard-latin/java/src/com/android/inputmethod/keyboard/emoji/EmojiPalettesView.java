@@ -52,6 +52,7 @@ import com.android.inputmethod.latin.AudioAndHapticFeedbackManager;
 import com.android.inputmethod.latin.R;
 import com.android.inputmethod.latin.RichInputMethodSubtype;
 import com.android.inputmethod.latin.common.Constants;
+import com.android.inputmethod.latin.settings.Settings;
 import com.android.inputmethod.latin.utils.ResourceUtils;
 
 /**
@@ -344,8 +345,11 @@ public final class EmojiPalettesView extends LinearLayout implements OnTabChange
      */
     @Override
     public void onReleaseKey(final Key key) {
-        mEmojiPalettesAdapter.addRecentKey(key);
-        mEmojiCategory.saveLastTypedCategoryPage();
+        // vaultBoard: recents are stored unencrypted, so private fields must not add to them.
+        if (Settings.getInstance().getCurrent().isPersonalizedLearningEnabled()) {
+            mEmojiPalettesAdapter.addRecentKey(key);
+            mEmojiCategory.saveLastTypedCategoryPage();
+        }
         final int code = key.getCode();
         if (code == Constants.CODE_OUTPUT_TEXT) {
             mKeyboardActionListener.onTextInput(key.getOutputText());

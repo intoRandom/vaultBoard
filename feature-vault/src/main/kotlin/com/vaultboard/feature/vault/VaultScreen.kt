@@ -2,6 +2,7 @@
 
 package com.vaultboard.feature.vault
 
+import android.content.res.Resources
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -237,8 +239,11 @@ private fun VaultList(
 ) {
     val everyone = stringResource(R.string.vault_all_contacts)
     // El elegido se incluye aunque no tenga nada guardado: se puede llegar desde sus datos.
-    val senders = (items.map { it.sender } + listOfNotNull(sender)).distinct().sortedBy { it.name.lowercase() }
-    val visible = if (sender == null) items else items.filter { it.sender == sender }
+    val senders = (items.map { it.sender } + listOfNotNull(sender))
+        .fold(emptyList<VaultSender>()) { found, next -> if (found.any(next::isSame)) found else found + next }
+        .sortedBy { it.name.lowercase() }
+    val visible = if (sender == null) items else items.filter { it.sender.isSame(sender) }
+    val resources = LocalResources.current
 
     MenuScreen(
         title = stringResource(R.string.vault_title),
@@ -254,8 +259,8 @@ private fun VaultList(
                     SelectField(
                         label = stringResource(R.string.panel_contact),
                         options = listOf(null) + senders,
-                        selected = sender,
-                        optionLabel = { it?.name ?: everyone },
+                        selected = sender?.let { chosen -> senders.first(chosen::isSame) },
+                        optionLabel = { it?.let(resources::senderText) ?: everyone },
                         onSelected = onSenderSelected,
                         placeholder = everyone
                     )
@@ -274,7 +279,7 @@ private fun VaultList(
                                 title = item.title.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
                                     .let { if (item.fileSize != null) shownFileName(it) else it },
                                 description = listOfNotNull(
-                                    item.sender.name, dateTimeText(item.savedAt), item.fileSize?.let { fileSize(it) }
+                                    resources.senderText(item.sender), dateTimeText(item.savedAt), item.fileSize?.let { fileSize(it) }
                                 ).joinToString(" · "),
                                 onClick = { onOpen(item) }
                             )
@@ -284,6 +289,19 @@ private fun VaultList(
             }
         )
     )
+}
+
+/** Nunca el nombre solo si no se ha verificado o el contacto ya no existe: podría ser otra persona. */
+private fun Resources.senderText(sender: VaultSender): String = when {
+    sender.contactId == null -> getString(R.string.vault_sender_deleted, sender.name)
+    !sender.verified -> getString(R.string.vault_sender_not_verified, sender.name)
+    else -> sender.name
+}
+
+@Composable
+private fun SenderWarning(sender: VaultSender) {
+    if (sender.contactId == null) DescriptionText(stringResource(R.string.vault_deleted_contact, sender.name))
+    else if (!sender.verified) ErrorText(stringResource(R.string.vault_not_verified, sender.name))
 }
 
 @Composable
@@ -297,21 +315,25 @@ private fun ItemDetails(
     onExport: (VaultFile) -> Unit,
     onDelete: () -> Unit
 ) {
+    val sender = LocalResources.current.senderText(item.sender)
     MenuScreen(
         title = when (item) {
-            is VaultText -> item.sender.name
+            is VaultText -> sender
             is VaultFile -> shownFileName(item.file.name)
         },
         onBack = onBack,
         blocks = listOf(
             {
-                DescriptionText(
-                    when (item) {
-                        is VaultText -> dateTimeText(item.savedAt)
-                        is VaultFile ->
-                            listOf(item.sender.name, dateTimeText(item.savedAt), fileSize(item.file.size)).joinToString(" · ")
-                    }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DescriptionText(
+                        when (item) {
+                            is VaultText -> dateTimeText(item.savedAt)
+                            is VaultFile ->
+                                listOf(sender, dateTimeText(item.savedAt), fileSize(item.file.size)).joinToString(" · ")
+                        }
+                    )
+                    SenderWarning(item.sender)
+                }
             },
             {
                 when (item) {

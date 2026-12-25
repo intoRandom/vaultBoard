@@ -141,10 +141,17 @@ class RoomSecureStoreOpenerTest {
             assertEquals(80, session.vault.getAllSummaries().last().title.length)
 
             session.contacts.rename(id, "New name")
-            assertEquals(VaultSender(id, "New name"), session.vault.getById(first)!!.sender)
+            assertEquals(VaultSender(id, "New name", verified = false), session.vault.getById(first)!!.sender)
+
+            session.contacts.setVerified(id, true)
+            val verified = VaultSender(id, "New name", verified = true)
+            assertEquals(verified, session.vault.getById(first)!!.sender)
+            assertEquals(setOf(verified), session.vault.getAllSummaries().map { it.sender }.toSet())
 
             session.contacts.deleteById(id)
-            assertEquals(VaultSender(null, "New name"), session.vault.getById(first)!!.sender)
+            val deleted = VaultSender(null, "New name", verified = false)
+            assertEquals(deleted, session.vault.getById(first)!!.sender)
+            assertEquals(setOf(deleted), session.vault.getAllSummaries().map { it.sender }.toSet())
             assertEquals(200, (session.vault.getById(first) as VaultText).text.length)
 
             session.vault.deleteById(first)

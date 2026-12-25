@@ -61,10 +61,10 @@ internal fun RatchetState.toEntity() =
     )
 
 internal fun VaultItemSummaryRow.toDomain() =
-    VaultItemSummary(id, VaultSender(contactId, senderName), savedAt, title, size)
+    VaultItemSummary(id, VaultSender(contactId, senderName, senderVerified), savedAt, title, size)
 
 internal fun VaultItemRow.toDomain(): VaultItem = with(item) {
-    val sender = VaultSender(contactId, senderName)
+    val sender = VaultSender(contactId, senderName, senderVerified)
     when (type) {
         VaultItemEntity.TYPE_TEXT -> VaultText(id, sender, savedAt, text!!)
         VaultItemEntity.TYPE_FILE ->
