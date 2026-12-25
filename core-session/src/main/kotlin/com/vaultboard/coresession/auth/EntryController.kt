@@ -95,9 +95,10 @@ class EntryController(
             if (dbLevel != null && levelStore.readAppLevel() != dbLevel) {
                 levelStore.writeAppLevel(dbLevel)
             }
-            mainDataController.setData(contacts = contacts.getAllSummaries())
+            invitations.deleteExpired(now = System.currentTimeMillis())
+            mainDataController.refresh(this)
             finished
         }
-        if (finished) levelStore.clearPendingOwnKeys()
+        if (finished) levelStore.clearPendingIdentity()
     }
 }

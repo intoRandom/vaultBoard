@@ -37,7 +37,7 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
 
-private const val GROUPS_PER_LINE = 4
+private const val GROUPS_PER_LINE = 3
 
 private sealed class VerifyContactStep {
     object Authorizing : VerifyContactStep()

@@ -6,6 +6,7 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.StoredIdentity
 import com.vaultboard.coredomain.repository.ContactRepository
 import com.vaultboard.coredomain.repository.IdentityRepository
+import com.vaultboard.coredomain.repository.InvitationRepository
 import com.vaultboard.coredomain.repository.RatchetStateRepository
 import com.vaultboard.coredomain.repository.SettingsRepository
 import com.vaultboard.coredomain.repository.VaultRepository
@@ -27,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Corta el cambio de passphrase en cada punto: la que abra DB_KEY debe abrir siempre las claves propias. */
+/** Corta el cambio de passphrase en cada punto: la que abra DB_KEY debe abrir siempre la clave propia. */
 class SecurityUpdateTest {
 
     @get:Rule
@@ -37,26 +38,25 @@ class SecurityUpdateTest {
 
     /** DB en memoria que, como la real, descarta los cambios de una transacción que no termina. */
     private class FakeDb : SecureTransaction, IdentityRepository, SettingsRepository {
-        private var rows = mapOf<Int, StoredIdentity>()
+        private var row: StoredIdentity? = null
         private var level: SecurityLevel? = null
         override val identity get() = this
         override val settings get() = this
         override val contacts: ContactRepository get() = error("no se usa")
         override val ratchetStates: RatchetStateRepository get() = error("no se usa")
+        override val invitations: InvitationRepository get() = error("no se usa")
         override val vault: VaultRepository get() = error("no se usa")
-        override suspend fun get() = rows[0]
-        override suspend fun getKem() = rows[1]
-        override suspend fun save(identity: StoredIdentity) { rows = rows + (0 to identity) }
-        override suspend fun saveKem(identity: StoredIdentity) { rows = rows + (1 to identity) }
+        override suspend fun get() = row
+        override suspend fun save(identity: StoredIdentity) { row = identity }
         override suspend fun getSecurityLevel() = level
         override suspend fun setSecurityLevel(level: SecurityLevel) { this.level = level }
 
         suspend fun atomically(block: suspend SecureTransaction.() -> Unit) {
-            val before = rows to level
+            val before = row to level
             try {
                 block()
             } catch (e: Exception) {
-                rows = before.first
+                row = before.first
                 level = before.second
                 throw e
             }
@@ -87,9 +87,8 @@ class SecurityUpdateTest {
 
     private suspend fun start(level: SecurityLevel, passphrase: String) {
         db.save(own(1, passphrase))
-        db.saveKem(own(2, passphrase))
         db.setSecurityLevel(level)
-        store.writeSecurity(level, cipher.wrap(key(9), passphrase), pending = null)
+        store.writeSecurity(level, cipher.wrap(key(9), passphrase), pendingIdentity = null)
     }
 
     private suspend fun change(level: SecurityLevel, old: String, new: String, beforeCommit: () -> Unit = {}) =
@@ -103,17 +102,16 @@ class SecurityUpdateTest {
         assertEquals(key(9), cipher.unwrap(store.readDbEnvelope()!!, passphrase))
         var finished = false
         db.atomically { finished = update.finishPending(this) }
-        if (finished) store.clearPendingOwnKeys()
+        if (finished) store.clearPendingIdentity()
         return finished
     }
 
     private suspend fun assertProtectedBy(passphrase: String, level: SecurityLevel) {
         assertEquals(key(9), cipher.unwrap(store.readDbEnvelope()!!, passphrase))
-        for ((id, own) in listOf(1 to db.get()!!, 2 to db.getKem()!!)) {
-            val envelope = PassphraseEnvelope(own.envelopeCiphertext, own.envelopeIv, own.envelopeSalt)
-            assertEquals(key(id), cipher.unwrap(envelope, passphrase))
-            assertEquals(id, own.publicKey.single().toInt())
-        }
+        val own = db.get()!!
+        val envelope = PassphraseEnvelope(own.envelopeCiphertext, own.envelopeIv, own.envelopeSalt)
+        assertEquals(key(1), cipher.unwrap(envelope, passphrase))
+        assertEquals(1, own.publicKey.single().toInt())
         assertEquals(level, store.readAppLevel())
         assertEquals(level, db.getSecurityLevel())
     }
@@ -122,7 +120,7 @@ class SecurityUpdateTest {
     fun completedChange_leavesNothingPending() = runBlocking<Unit> {
         start(SecurityLevel.MEDIUM, "old")
         change(SecurityLevel.HIGH, "old", "new")
-        store.clearPendingOwnKeys()
+        store.clearPendingIdentity()
         assertProtectedBy("new", SecurityLevel.HIGH)
         assertFalse(unlock("new"))
     }
@@ -182,7 +180,7 @@ class SecurityUpdateTest {
             runBlocking { change(SecurityLevel.MEDIUM, "old", "new") { throw Crash() } }
         }
         change(SecurityLevel.HIGH, "new", "newest")
-        store.clearPendingOwnKeys()
+        store.clearPendingIdentity()
         assertProtectedBy("newest", SecurityLevel.HIGH)
     }
 }

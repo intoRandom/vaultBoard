@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,7 @@ import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.files.SharedCopies
 import com.vaultboard.coresession.files.saveToDownloads
+import com.vaultboard.coresession.ui.dateTimeText
 import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coreui.components.DescriptionText
 import com.vaultboard.coreui.components.ErrorText
@@ -51,7 +54,7 @@ internal enum class QrKind(
  * tanto bloquea esta: ningún paso posterior depende de que el código siga en pantalla.
  */
 @Composable
-internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
+internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shareTitle = stringResource(kind.shareTitle)
@@ -78,6 +81,12 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind) {
             // A todo el ancho: un código denso necesita los cuadros lo más grandes posible.
             modifier = Modifier.fillMaxWidth()
         )
+        expiresAt?.let {
+            Text(
+                stringResource(R.string.invitation_valid_until, dateTimeText(it)),
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
         DescriptionText(stringResource(kind.description))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PrimaryButton(

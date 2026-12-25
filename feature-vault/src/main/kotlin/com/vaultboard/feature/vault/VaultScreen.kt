@@ -3,7 +3,6 @@
 package com.vaultboard.feature.vault
 
 import android.net.Uri
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -32,6 +31,7 @@ import com.vaultboard.coredomain.model.VaultSender
 import com.vaultboard.coredomain.model.VaultText
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
+import com.vaultboard.coresession.ui.dateTimeText
 import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.files.PickFileButton
 import com.vaultboard.coresession.files.saveToDownloads
@@ -269,7 +269,7 @@ private fun VaultList(
                             ItemCard(
                                 title = item.title.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
                                 description = listOfNotNull(
-                                    item.sender.name, savedAt(item.savedAt), item.fileSize?.let { fileSize(it) }
+                                    item.sender.name, dateTimeText(item.savedAt), item.fileSize?.let { fileSize(it) }
                                 ).joinToString(" · "),
                                 onClick = { onOpen(item) }
                             )
@@ -280,12 +280,6 @@ private fun VaultList(
         )
     )
 }
-
-@Composable
-private fun savedAt(time: Long): String = DateUtils.formatDateTime(
-    LocalContext.current, time,
-    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
-)
 
 @Composable
 private fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
@@ -308,9 +302,9 @@ private fun ItemDetails(
             {
                 DescriptionText(
                     when (item) {
-                        is VaultText -> savedAt(item.savedAt)
+                        is VaultText -> dateTimeText(item.savedAt)
                         is VaultFile ->
-                            listOf(item.sender.name, savedAt(item.savedAt), fileSize(item.file.size)).joinToString(" · ")
+                            listOf(item.sender.name, dateTimeText(item.savedAt), fileSize(item.file.size)).joinToString(" · ")
                     }
                 )
             },

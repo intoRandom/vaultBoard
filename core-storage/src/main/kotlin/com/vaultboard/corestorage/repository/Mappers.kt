@@ -5,6 +5,9 @@ package com.vaultboard.corestorage.repository
 import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.InvitationPeriod
+import com.vaultboard.coredomain.model.InvitationSummary
+import com.vaultboard.coredomain.model.PendingInvitation
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
@@ -16,10 +19,12 @@ import com.vaultboard.coredomain.model.VaultItemSummary
 import com.vaultboard.coredomain.model.VaultSender
 import com.vaultboard.coredomain.model.VaultText
 import com.vaultboard.corestorage.dao.ContactSummaryRow
+import com.vaultboard.corestorage.dao.InvitationSummaryRow
 import com.vaultboard.corestorage.dao.VaultItemRow
 import com.vaultboard.corestorage.dao.VaultItemSummaryRow
 import com.vaultboard.corestorage.entities.ContactEntity
 import com.vaultboard.corestorage.entities.IdentityEntity
+import com.vaultboard.corestorage.entities.InvitationEntity
 import com.vaultboard.corestorage.entities.RatchetStateEntity
 import com.vaultboard.corestorage.entities.SkippedKeyEntity
 import com.vaultboard.corestorage.entities.VaultItemEntity
@@ -30,13 +35,13 @@ private fun ratchetModeOf(code: Int): RatchetMode =
 internal fun ContactEntity.toDomain() =
     Contact(
         id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
-        ratchetMode = ratchetModeOf(ratchetMode), verified = verified, kemKeyHash = kemKeyHash
+        ratchetMode = ratchetModeOf(ratchetMode), verified = verified
     )
 
 internal fun Contact.toEntity() =
     ContactEntity(
         id = id, name = name, publicKey = publicKey, fingerprint = fingerprint,
-        ratchetMode = ratchetMode.code, verified = verified, kemKeyHash = kemKeyHash
+        ratchetMode = ratchetMode.code, verified = verified
     )
 
 internal fun ContactSummaryRow.toDomain() =
@@ -46,13 +51,13 @@ internal fun RatchetStateEntity.toDomain(skippedKeys: List<SkippedKeyEntity>) =
     RatchetState(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
         skippedKeys.map { SkippedKey(it.position, it.messageKey) },
-        answered = answeredInitNonce?.let { init -> answeredResponseNonce?.let { AnsweredInvitation(init, it, answeredKemCiphertext) } }
+        answered = answeredCode?.let { code -> answeredResponse?.let { AnsweredInvitation(code, it) } }
     )
 
 internal fun RatchetState.toEntity() =
     RatchetStateEntity(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
-        answered?.initNonce, answered?.responseNonce, answered?.kemCiphertext
+        answered?.code, answered?.response
     )
 
 internal fun VaultItemSummaryRow.toDomain() =
@@ -71,11 +76,25 @@ internal fun VaultItemRow.toDomain(): VaultItem = with(item) {
 internal fun IdentityEntity.toDomain() =
     StoredIdentity(publicKey, envelopeCiphertext, envelopeIv, envelopeSalt)
 
-internal fun StoredIdentity.toEntity(rowId: Int) =
+internal fun StoredIdentity.toEntity() =
     IdentityEntity(
-        id = rowId,
+        id = IdentityEntity.IDENTITY_ROW_ID,
         publicKey = publicKey,
         envelopeCiphertext = envelopeCiphertext,
         envelopeIv = envelopeIv,
         envelopeSalt = envelopeSalt
     )
+
+internal fun InvitationEntity.toDomain() =
+    PendingInvitation(
+        id, code, ratchetModeOf(ratchetMode), InvitationPeriod(createdAt, expiresAt), payload, ephemeralPrivateKey,
+        kemPrivateKey
+    )
+
+internal fun PendingInvitation.toEntity() =
+    InvitationEntity(
+        id, code, ratchetMode.code, period.createdAt, period.expiresAt, payload, ephemeralPrivateKey, kemPrivateKey
+    )
+
+internal fun InvitationSummaryRow.toDomain() =
+    InvitationSummary(id, ratchetModeOf(ratchetMode), InvitationPeriod(createdAt, expiresAt))

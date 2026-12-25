@@ -2,7 +2,7 @@
 
 package com.vaultboard.coresession.data
 
-import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.data.SecureTransaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,16 +16,21 @@ class MainDataController(private val dataAccess: SecureDataAccess) {
     private val _data = MutableStateFlow(MainAppData())
     val data: StateFlow<MainAppData> = _data
 
-    /** Called by whoever already has the DB open in the current authenticated flow — never opens
-     * its own DB connection, so it never needs its own key derivation. */
-    fun setData(contacts: List<ContactSummary>) {
-        _data.value = MainAppData(contacts = contacts)
+    /**
+     * Único sitio que carga los datos generales. Se llama con la DB ya abierta en la operación que los
+     * cambió: nunca abre otra conexión, así que nunca necesita otra key.
+     */
+    suspend fun refresh(transaction: SecureTransaction) {
+        _data.value = MainAppData(
+            contacts = transaction.contacts.getAllSummaries(),
+            invitations = transaction.invitations.getAllSummaries()
+        )
     }
 
     suspend fun renameContact(contactId: Long, name: String, freshDbKeyForHigh: ByteArray? = null) {
         dataAccess.transaction(freshDbKeyForHigh) {
             contacts.rename(contactId, name)
-            setData(contacts = contacts.getAllSummaries())
+            refresh(this)
         }
     }
 
@@ -36,7 +41,14 @@ class MainDataController(private val dataAccess: SecureDataAccess) {
     suspend fun deleteContact(contactId: Long, freshDbKeyForHigh: ByteArray? = null) {
         dataAccess.transaction(freshDbKeyForHigh) {
             contacts.deleteById(contactId)
-            setData(contacts = contacts.getAllSummaries())
+            refresh(this)
+        }
+    }
+
+    suspend fun cancelInvitation(invitationId: Long, freshDbKeyForHigh: ByteArray? = null) {
+        dataAccess.transaction(freshDbKeyForHigh) {
+            invitations.deleteById(invitationId)
+            refresh(this)
         }
     }
 }

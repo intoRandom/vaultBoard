@@ -4,6 +4,8 @@ package com.vaultboard.corestorage.repository
 
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.InvitationSummary
+import com.vaultboard.coredomain.model.PendingInvitation
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.StoredIdentity
@@ -12,12 +14,14 @@ import com.vaultboard.coredomain.model.VaultItem
 import com.vaultboard.coredomain.model.VaultItemSummary
 import com.vaultboard.coredomain.repository.ContactRepository
 import com.vaultboard.coredomain.repository.IdentityRepository
+import com.vaultboard.coredomain.repository.InvitationRepository
 import com.vaultboard.coredomain.repository.RatchetStateRepository
 import com.vaultboard.coredomain.repository.SettingsRepository
 import com.vaultboard.coredomain.repository.VaultRepository
 import com.vaultboard.corestorage.dao.AppSettingsDao
 import com.vaultboard.corestorage.dao.ContactDao
 import com.vaultboard.corestorage.dao.IdentityDao
+import com.vaultboard.corestorage.dao.InvitationDao
 import com.vaultboard.corestorage.dao.RatchetStateDao
 import com.vaultboard.corestorage.dao.VaultItemDao
 import com.vaultboard.corestorage.entities.AppSettingsEntity
@@ -60,9 +64,16 @@ internal class RoomRatchetStateRepository(private val dao: RatchetStateDao) : Ra
 
 internal class RoomIdentityRepository(private val dao: IdentityDao) : IdentityRepository {
     override suspend fun get(): StoredIdentity? = dao.get(IdentityEntity.IDENTITY_ROW_ID)?.toDomain()
-    override suspend fun save(identity: StoredIdentity) = dao.insert(identity.toEntity(IdentityEntity.IDENTITY_ROW_ID))
-    override suspend fun getKem(): StoredIdentity? = dao.get(IdentityEntity.KEM_ROW_ID)?.toDomain()
-    override suspend fun saveKem(identity: StoredIdentity) = dao.insert(identity.toEntity(IdentityEntity.KEM_ROW_ID))
+    override suspend fun save(identity: StoredIdentity) = dao.insert(identity.toEntity())
+}
+
+internal class RoomInvitationRepository(private val dao: InvitationDao) : InvitationRepository {
+    override suspend fun insert(invitation: PendingInvitation): Long = dao.insert(invitation.toEntity())
+    override suspend fun getById(id: Long): PendingInvitation? = dao.getById(id)?.toDomain()
+    override suspend fun getByCode(code: ByteArray): PendingInvitation? = dao.getByCode(code)?.toDomain()
+    override suspend fun getAllSummaries(): List<InvitationSummary> = dao.getAllSummaries().map { it.toDomain() }
+    override suspend fun deleteById(id: Long) = dao.deleteById(id)
+    override suspend fun deleteExpired(now: Long) = dao.deleteExpired(now)
 }
 
 internal class RoomSettingsRepository(private val dao: AppSettingsDao) : SettingsRepository {

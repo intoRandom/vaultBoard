@@ -6,6 +6,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.InvitationPeriod
+import com.vaultboard.coredomain.model.PendingInvitation
+import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
 import com.vaultboard.coredomain.model.StoredFile
@@ -108,7 +111,7 @@ class RoomSecureStoreOpenerTest {
                 RatchetState(id, keys, keys, keys, keys, answered = AnsweredInvitation(byteArrayOf(1), byteArrayOf(2)))
             )
             val answered = session.ratchetStates.getByContactId(id)!!.answered!!
-            assertEquals(2, answered.responseNonceFor(byteArrayOf(1))!!.single().toInt())
+            assertEquals(2, answered.responseTo(byteArrayOf(1))!!.single().toInt())
         }
     }
 
@@ -206,5 +209,32 @@ class RoomSecureStoreOpenerTest {
             assertEquals(CLEANED_ID, it.pragma("application_id"))
         }
         assertEquals("Test contact", opener.open(dbKey).use { it.contacts.getAll().single().name })
+    }
+
+    private fun invitation(code: Byte, expiresAt: Long, kem: ByteArray? = null) = PendingInvitation(
+        code = byteArrayOf(code), ratchetMode = if (kem == null) RatchetMode.SYMMETRIC else RatchetMode.POST_QUANTUM,
+        period = InvitationPeriod(createdAt = code.toLong(), expiresAt = expiresAt), payload = byteArrayOf(code, 1),
+        ephemeralPrivateKey = byteArrayOf(code, 2), kemPrivateKey = kem
+    )
+
+    @Test
+    fun invitations_areFoundByCode_andDeletedWhenUsedOrExpired() = runBlocking<Unit> {
+        val used = opener.open(dbKey).use { session ->
+            session.invitations.insert(invitation(1, expiresAt = 100))
+            session.invitations.insert(invitation(2, expiresAt = 200, kem = byteArrayOf(9)))
+        }
+        opener.open(dbKey).use { session ->
+            val stored = session.invitations.getByCode(byteArrayOf(2))!!
+            assertEquals(used, stored.id)
+            assertEquals(RatchetMode.POST_QUANTUM, stored.ratchetMode)
+            assertEquals(InvitationPeriod(2, 200), stored.period)
+            assertEquals(listOf(1, 2, 9), listOf(stored.payload, stored.ephemeralPrivateKey, stored.kemPrivateKey!!).map { it.last().toInt() })
+            assertEquals(listOf(2L, 1L), session.invitations.getAllSummaries().map { it.period.createdAt })
+
+            session.invitations.deleteExpired(now = 100)
+            assertEquals(listOf(used), session.invitations.getAllSummaries().map { it.id })
+            session.invitations.deleteById(used)
+            assertEquals(null, session.invitations.getByCode(byteArrayOf(2)))
+        }
     }
 }

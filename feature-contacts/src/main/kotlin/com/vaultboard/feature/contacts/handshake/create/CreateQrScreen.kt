@@ -14,16 +14,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vaultboard.coredomain.model.InvitationValidity
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
-import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
+import com.vaultboard.coresession.ui.durationText
 import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coresession.vault.rememberHighKey
 import com.vaultboard.coreui.components.DescriptionText
@@ -33,11 +35,13 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.OptionSelector
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
+import com.vaultboard.coreui.components.SelectField
 import com.vaultboard.coreui.components.SelectorOption
 import com.vaultboard.feature.contacts.description
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.QrKind
 import com.vaultboard.feature.contacts.handshake.ShareableQr
+import com.vaultboard.feature.contacts.handshake.period
 import com.vaultboard.feature.contacts.handshake.scan.ScanQrScreen
 import com.vaultboard.feature.contacts.title
 
@@ -45,29 +49,27 @@ private sealed class CreateQrStep {
     object ChoosingType : CreateQrStep()
     object Authorizing : CreateQrStep()
     object Creating : CreateQrStep()
-    object ShowingQr : CreateQrStep()
+    class ShowingQr(val expiresAt: Long) : CreateQrStep()
     data class Error(@param:StringRes val message: Int) : CreateQrStep()
 }
 
 /**
- * Always produces an INIT QR (doc: "Generar QR produce un qr iniciador"). No PendingHandshake
- * persistence — the QR itself is the only state; if the flow is interrupted (e.g. after Share),
- * it's resumable later purely via Scan QR (doc "flujo 3").
+ * Crea una invitación para una sola persona. Queda pendiente en la DB, así que si el flujo se interrumpe
+ * (p. ej. al compartir) se termina después con Scan QR, y su código se puede volver a ver en Contacts.
  */
 @Composable
 fun CreateQrScreen(
     level: SecurityLevel,
     entryController: EntryController,
     handshakeController: HandshakeCompletionController,
-    mainDataController: MainDataController,
     onCancel: () -> Unit,
     onFinished: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     var step by remember { mutableStateOf<CreateQrStep>(CreateQrStep.ChoosingType) }
     var mode by remember { mutableStateOf(RatchetMode.SYMMETRIC) }
-    /** Medium: crear la clave post-cuántica propia, la primera vez, usa la clave privada. */
-    var usesPrivateKey by remember { mutableStateOf(false) }
+    var validity by remember { mutableStateOf(InvitationValidity.DEFAULT) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val highKey = rememberHighKey(onClear = { qrBitmap = null })
     var showScanQr by remember { mutableStateOf(false) }
@@ -77,18 +79,11 @@ fun CreateQrScreen(
         scope.launchCatching(onError = { step = CreateQrStep.Error(it.userMessage()) }) { block() }
     }
 
-    fun authorize() = launchStep {
-        // High pide siempre la passphrase, y sin ella no se puede consultar.
-        usesPrivateKey = level == SecurityLevel.MEDIUM && handshakeController.invitationNeedsPassphrase(mode)
-        step = CreateQrStep.Authorizing
-    }
-
-    fun createQr(passphrase: String) = launchStep {
-        qrBitmap = QrCodeGenerator.generateBitmap(
-            handshakeController.createInvitation(mode, passphrase, highKey.value)
-        )
+    fun createQr() = launchStep {
+        val invitation = handshakeController.createInvitation(mode, validity, highKey.value)
+        qrBitmap = QrCodeGenerator.generateBitmap(invitation)
         highKey.clear() // el código puede quedar visible un buen rato
-        step = CreateQrStep.ShowingQr
+        step = CreateQrStep.ShowingQr(invitation.period().expiresAt)
     }
 
     if (showScanQr) {
@@ -96,7 +91,6 @@ fun CreateQrScreen(
             level = level,
             entryController = entryController,
             handshakeController = handshakeController,
-            mainDataController = mainDataController,
             onCancel = { showScanQr = false },
             onFinished = onFinished
         )
@@ -119,9 +113,17 @@ fun CreateQrScreen(
                                 selected = mode,
                                 onSelected = { mode = it }
                             )
+                            SelectField(
+                                label = stringResource(R.string.invitation_validity),
+                                options = InvitationValidity.entries,
+                                selected = validity,
+                                optionLabel = { resources.durationText(it.millis) },
+                                onSelected = { validity = it }
+                            )
+                            DescriptionText(stringResource(R.string.invitation_validity_description))
                             PrimaryButton(
                                 stringResource(R.string.action_continue),
-                                onClick = ::authorize
+                                onClick = { step = CreateQrStep.Authorizing }
                             )
                         }
                     }
@@ -132,11 +134,10 @@ fun CreateQrScreen(
                         SecurityAuthBlock(
                             mode = AuthBlockMode.CRITICAL_ACTION,
                             currentLevel = level,
-                            usesPrivateKey = usesPrivateKey,
                             entryController = entryController,
                             onReady = { result ->
                                 highKey.replace(result.freshDbKey)
-                                createQr(result.currentPassphrase)
+                                createQr()
                             },
                             onCancelled = onCancel
                         )
@@ -144,7 +145,7 @@ fun CreateQrScreen(
 
                     is CreateQrStep.ShowingQr -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            qrBitmap?.let { ShareableQr(it, QrKind.INVITATION) }
+                            qrBitmap?.let { ShareableQr(it, QrKind.INVITATION, current.expiresAt) }
 
                             DescriptionText(stringResource(R.string.qr_have_reply))
                             SecondaryButton(stringResource(R.string.qr_scan), onClick = {

@@ -19,7 +19,9 @@ class SchemaFreezeTest {
         4 to "127875be943196e0689c0bcecc89ba1d",
         5 to "c595aa24e09cf66990a476cbc34dc092",
         6 to "6654a2e7f50ba2e8475ea12054409302",
-        7 to "b8ebd74727496565bd51bafa21e7b3d1"
+        7 to "b8ebd74727496565bd51bafa21e7b3d1",
+        8 to "8d328fd5ec39d7108d5335685ef1a02a",
+        9 to "d5746df8615a8a182d5a0920ca7783fb"
     )
 
     @Test

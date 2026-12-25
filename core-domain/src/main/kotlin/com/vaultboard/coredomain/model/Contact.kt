@@ -15,9 +15,7 @@ class Contact(
     val fingerprint: String,
     val ratchetMode: RatchetMode = RatchetMode.SYMMETRIC,
     /** El usuario comparó el código de seguridad con esta persona (definitions.md §4). */
-    val verified: Boolean = false,
-    /** Resumen de su clave ML-KEM; solo en contactos post-cuánticos. */
-    val kemKeyHash: ByteArray? = null
+    val verified: Boolean = false
 ) {
     fun summary(): ContactSummary = ContactSummary(id, name, ratchetMode, verified)
 
@@ -28,8 +26,7 @@ class Contact(
             publicKey.contentEquals(other.publicKey) &&
             fingerprint == other.fingerprint &&
             ratchetMode == other.ratchetMode &&
-            verified == other.verified &&
-            kemKeyHash.contentEquals(other.kemKeyHash)
+            verified == other.verified
 
     override fun hashCode(): Int {
         var result = id.hashCode()
@@ -38,7 +35,6 @@ class Contact(
         result = 31 * result + fingerprint.hashCode()
         result = 31 * result + ratchetMode.hashCode()
         result = 31 * result + verified.hashCode()
-        result = 31 * result + kemKeyHash.contentHashCode()
         return result
     }
 

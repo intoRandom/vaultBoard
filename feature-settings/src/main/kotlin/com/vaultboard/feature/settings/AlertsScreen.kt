@@ -2,7 +2,6 @@
 
 package com.vaultboard.feature.settings
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -12,13 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vaultboard.corei18n.R
 import com.vaultboard.coreids.Alert
 import com.vaultboard.coreids.RiskMonitor
 import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.ui.dateTimeText
 import com.vaultboard.coresession.ui.description
 import com.vaultboard.coresession.ui.title
 import com.vaultboard.coresession.ui.userMessage
@@ -93,9 +92,6 @@ internal fun AlertsScreen(riskMonitor: RiskMonitor, onBack: () -> Unit) {
 
 @Composable
 private fun Alert.status(): String {
-    val date = DateUtils.formatDateTime(
-        LocalContext.current, lastSeen,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
-    )
+    val date = dateTimeText(lastSeen)
     return stringResource(if (active) R.string.alerts_active else R.string.alerts_inactive, date)
 }

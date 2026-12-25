@@ -3,6 +3,7 @@
 package com.vaultboard.coresession.data
 
 import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.InvitationSummary
 
 /**
  * Snapshot loaded once right after unlock (doc: "informacion general") and refreshed explicitly
@@ -10,4 +11,6 @@ import com.vaultboard.coredomain.model.ContactSummary
  */
 data class MainAppData(
         val contacts: List<ContactSummary> = emptyList(),
+        /** Puede incluir alguna que caducó desde que se cargó. */
+        val invitations: List<InvitationSummary> = emptyList()
 )

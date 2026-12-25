@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Crea la protección de la app (wizard) y la cambia (Settings). Ninguna de las dos se cancela a medias:
- * la DB_KEY y las claves propias deben quedar siempre con la misma passphrase.
+ * la DB_KEY y la clave propia deben quedar siempre con la misma passphrase.
  */
 class SecurityController(
     private val sessionVault: SessionVault,
@@ -50,14 +50,15 @@ class SecurityController(
                 }
                 settings.setSecurityLevel(level)
 
-                levelStore.writeSecurity(level, dbEnvelope, pending = null)
+                levelStore.writeSecurity(level, dbEnvelope, pendingIdentity = null)
             }
             rawDbKey
         }
 
     /**
-     * Cambia el nivel, la passphrase o ambos. La DB_KEY y las claves propias no cambian, solo su capa de
-     * passphrase. Si se interrumpe, no cambia nada o se completa al desbloquear. Termina invalidando la sesión: el nuevo esquema se estrena en el siguiente login.
+     * Cambia el nivel, la passphrase o ambos. La DB_KEY y la clave propia no cambian, solo su capa de
+     * passphrase. Si se interrumpe, no cambia nada o se completa al desbloquear. Termina invalidando la
+     * sesión: el nuevo esquema se estrena en el siguiente login.
      */
     suspend fun change(
         authenticatedCipher: Cipher,
@@ -75,7 +76,7 @@ class SecurityController(
                 update.apply(this, newDbEnvelope, newLevel, currentPassphrase, newPassphrase)
                 decided = true
             }
-            levelStore.clearPendingOwnKeys()
+            levelStore.clearPendingIdentity()
         } catch (e: Exception) {
             // Ya decidido, la passphrase nueva es la válida: el siguiente desbloqueo completa lo que falte.
             if (!decided) throw e

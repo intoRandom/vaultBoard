@@ -9,7 +9,7 @@ import com.vaultboard.corestorage.PassphraseEnvelope
 import com.vaultboard.corestorage.PassphraseEnvelopeCipher
 
 /**
- * Único sitio que protege y abre las claves privadas propias (X25519 y ML-KEM): una capa de Keystore y
+ * Único sitio que protege y abre la clave privada propia (X25519): una capa de Keystore y
  * otra con la passphrase. Una passphrase equivocada lanza AEADBadTagException.
  */
 class OwnKeyProtection {
@@ -39,10 +39,6 @@ class OwnKeyProtection {
         } finally {
             privateKey.fill(0)
         }
-    }
-
-    suspend fun checkPassphrase(stored: StoredIdentity, passphrase: String) {
-        openEnvelope(stored, passphrase)
     }
 
     /** Cambia solo la capa de passphrase: la clave sigue cifrada por Keystore en todo momento. */

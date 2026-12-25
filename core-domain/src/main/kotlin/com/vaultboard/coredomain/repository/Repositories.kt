@@ -4,6 +4,8 @@ package com.vaultboard.coredomain.repository
 
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.InvitationSummary
+import com.vaultboard.coredomain.model.PendingInvitation
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.StoredIdentity
@@ -58,10 +60,18 @@ interface IdentityRepository {
     suspend fun get(): StoredIdentity?
     /** Inserta o reemplaza (identidad única). */
     suspend fun save(identity: StoredIdentity)
+}
 
-    /** Par ML-KEM, con la misma protección. null hasta que se usa el primer contacto post-cuántico. */
-    suspend fun getKem(): StoredIdentity?
-    suspend fun saveKem(identity: StoredIdentity)
+/** Invitaciones propias sin responder (definitions.md §8). */
+interface InvitationRepository {
+    suspend fun insert(invitation: PendingInvitation): Long
+    suspend fun getById(id: Long): PendingInvitation?
+    /** [code]: el que lleva la respuesta. */
+    suspend fun getByCode(code: ByteArray): PendingInvitation?
+    /** Las más recientes primero. */
+    suspend fun getAllSummaries(): List<InvitationSummary>
+    suspend fun deleteById(id: Long)
+    suspend fun deleteExpired(now: Long)
 }
 
 interface SettingsRepository {

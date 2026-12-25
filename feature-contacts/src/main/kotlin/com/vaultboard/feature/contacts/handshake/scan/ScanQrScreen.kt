@@ -3,6 +3,7 @@
 package com.vaultboard.feature.contacts.handshake.scan
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +23,6 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coreformat.QrPayload
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
-import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.files.PickFileButton
 import com.vaultboard.coresession.ui.AuthBlockMode
 import com.vaultboard.coresession.ui.SecurityAuthBlock
@@ -40,6 +39,7 @@ import com.vaultboard.coreui.components.VaultTextField
 import com.vaultboard.coreui.components.rememberFieldValidation
 import com.vaultboard.feature.contacts.contactNameError
 import com.vaultboard.feature.contacts.description
+import com.vaultboard.feature.contacts.handshake.CodeRejection
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 import com.vaultboard.feature.contacts.handshake.HandshakeResult
 import com.vaultboard.feature.contacts.handshake.QrKind
@@ -48,11 +48,11 @@ import com.vaultboard.feature.contacts.handshake.ShareableQr
 import com.vaultboard.feature.contacts.handshake.create.QrCodeGenerator
 import com.vaultboard.feature.contacts.title
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 private sealed class ScanQrStep {
     object ChoosingSource : ScanQrStep()
     object Scanning : ScanQrStep()
+    data class ReadingImage(val uri: Uri) : ScanQrStep()
     data class Authorizing(val payload: QrPayload) : ScanQrStep()
     data class Inspecting(val payload: QrPayload) : ScanQrStep()
     data class EnteringDetails(val payload: QrPayload, val code: ScannedCode.Usable) : ScanQrStep()
@@ -74,7 +74,6 @@ fun ScanQrScreen(
     level: SecurityLevel,
     entryController: EntryController,
     handshakeController: HandshakeCompletionController,
-    mainDataController: MainDataController,
     onCancel: () -> Unit,
     onFinished: () -> Unit
 ) {
@@ -112,7 +111,6 @@ fun ScanQrScreen(
     }
 
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     MenuScreen(
         title = stringResource(R.string.qr_scan),
@@ -135,8 +133,15 @@ fun ScanQrScreen(
                                 stringResource(R.string.qr_from_image),
                                 mimeType = "image/*",
                                 onOpen = { scanError = null }
-                            ) { uri -> scope.launch { handleScan(readQrFromImage(context, uri)) } }
+                            ) { uri -> step = ScanQrStep.ReadingImage(uri) }
                         }
+                    }
+
+                    // Mientras se lee no se puede abrir otro código, y al salir se cancela: una imagen lenta
+                    // nunca sustituye a lo que se escaneó después.
+                    is ScanQrStep.ReadingImage -> {
+                        LoadingBlock(stringResource(R.string.loading))
+                        LaunchedEffect(current) { handleScan(readQrFromImage(context, current.uri)) }
                     }
 
                     is ScanQrStep.Scanning -> {
@@ -169,8 +174,7 @@ fun ScanQrScreen(
                                         contactName = code.existingName.orEmpty()
                                         step = ScanQrStep.EnteringDetails(current.payload, code)
                                     }
-                                    is ScannedCode.OwnCode -> scanAgain(R.string.qr_error_own_code)
-                                    is ScannedCode.OtherRecipient -> scanAgain(R.string.qr_error_other_recipient)
+                                    is ScannedCode.Rejected -> scanAgain(code.reason.message())
                                 }
                             } catch (e: CancellationException) {
                                 throw e
@@ -237,7 +241,6 @@ fun ScanQrScreen(
                                     is HandshakeResult.Completed -> {
                                         highKey.clear()
                                         passphrase = ""
-                                        mainDataController.setData(result.mainData.contacts)
                                         val response = result.response
                                         if (response != null) {
                                             step = ScanQrStep.RespondingAsSecondary(
@@ -247,6 +250,7 @@ fun ScanQrScreen(
                                             onFinished()
                                         }
                                     }
+                                    is HandshakeResult.Rejected -> scanAgain(result.reason.message())
                                     is HandshakeResult.NameTaken -> {
                                         nameValidation.reject(resources.getString(R.string.contact_name_error_duplicate))
                                         step = current.details
@@ -276,4 +280,13 @@ fun ScanQrScreen(
             }
         )
     )
+}
+
+@StringRes
+private fun CodeRejection.message(): Int = when (this) {
+    CodeRejection.OWN_CODE -> R.string.qr_error_own_code
+    CodeRejection.EXPIRED -> R.string.qr_error_expired
+    CodeRejection.CLOCK_MISMATCH -> R.string.qr_error_clock
+    CodeRejection.NOT_PENDING -> R.string.qr_error_not_pending
+    CodeRejection.ALTERED -> R.string.qr_error_altered
 }

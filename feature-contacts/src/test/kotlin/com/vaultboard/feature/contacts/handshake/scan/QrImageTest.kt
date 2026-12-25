@@ -4,6 +4,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,11 +39,18 @@ class QrImageTest {
         assertArrayEquals(bytes, QrImage(render(bytes, 512), 512, 512).read())
     }
 
+    /** El tamaño probado entre teléfonos: un código con más cuadros costaría más de leer. */
+    @Test
+    fun largestCode_keeps117ModulesPerSide() {
+        val text = String(content(1259), Charsets.ISO_8859_1)
+        assertEquals(117, Encoder.encode(text, ErrorCorrectionLevel.L).matrix.width)
+    }
+
     @Test
     fun denseCode_isReadAtTheSizesChatsUse() {
         val sizes = 500..1600 step 50
         val read = sizes.count { side ->
-            val bytes = content(1235)
+            val bytes = content(1259)
             QrImage(render(bytes, side), side, side).readThoroughly()?.contentEquals(bytes) == true
         }
         assertTrue("Leídos $read de ${sizes.count()}", read >= sizes.count() - 1)

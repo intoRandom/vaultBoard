@@ -70,6 +70,12 @@
     <string name="contacts_title">Contacts</string>
     <string name="contacts_description">Share an invitation to add a new contact, or scan theirs to finish one already in progress.</string>
     <string name="contacts_new">New contact</string>
+    <string name="invitations_pending">Pending invitations</string>
+    <string name="invitation_title">Pending invitation</string>
+    <string name="invitation_show">Show code</string>
+    <string name="invitation_cancel">Cancel invitation</string>
+    <string name="invitation_cancel_warning">Any reply to this invitation will stop working. This cannot be undone.</string>
+    <string name="invitation_gone">This invitation no longer exists. It was already used or cancelled, or it expired.</string>
     <string name="contacts_empty">No contacts yet.</string>
     <string name="contact_delete">Delete contact</string>
     <string name="contact_delete_warning">This will permanently delete this contact and its encryption state. This cannot be undone.\n\nMessages and files from them that you haven\'t opened in vaultBoard yet can no longer be opened. What you saved from them in the vault is kept.</string>
@@ -144,7 +150,10 @@
     <string name="qr_scan">Scan QR</string>
     <string name="qr_create_title">Add contact</string>
     <string name="qr_invitation_image">Invitation QR code</string>
-    <string name="qr_invitation_description">Show this code to your contact, or send it to them. They will send you a reply code back. vaultBoard locks when you share.</string>
+    <string name="qr_invitation_description">Show this code to your contact, or send it to them. It works for one person only. They will send you a reply code back. vaultBoard locks when you share.</string>
+    <string name="invitation_validity">Valid for</string>
+    <string name="invitation_validity_description">If nobody answers in this time, the code stops working.</string>
+    <string name="invitation_valid_until">Valid until %1$s</string>
     <string name="qr_share">Share</string>
     <string name="qr_share_chooser">Share invitation</string>
     <string name="qr_download">Download</string>
@@ -161,14 +170,17 @@
     <string name="qr_completing">Completing…</string>
     <string name="qr_response_image">Response QR code</string>
     <string name="qr_response_share_chooser">Share reply</string>
-    <string name="qr_response_description">Contact saved. Now show this reply to your contact, or send it to them. Messages won\'t work until they scan it. If you lose it, scan their invitation again to get the same code.</string>
+    <string name="qr_response_description">Contact saved. Now show this reply to your contact, or send it to them. Messages won\'t work until they scan it. If you lose it, scan their invitation again before it expires to get the same code.</string>
     <string name="qr_error_identity">Couldn\'t unlock your identity key</string>
     <string name="qr_error_camera">Couldn\'t start the camera</string>
     <string name="qr_error_image">Couldn\'t read the image</string>
     <string name="qr_error_not_found">No QR code found</string>
     <string name="qr_error_version">This code comes from a different version of vaultBoard. Update the app on both phones.</string>
     <string name="qr_error_own_code">This is your own code. Scan your contact\'s.</string>
-    <string name="qr_error_other_recipient">This reply is for someone else\'s invitation.</string>
+    <string name="qr_error_not_pending">This reply doesn\'t match any of your pending invitations. The invitation was already used or cancelled, it expired, or it was made by someone else. Create a new one.</string>
+    <string name="qr_error_expired">This code has expired. The person who sent the invitation has to create a new one.</string>
+    <string name="qr_error_clock">This code has a date in the future. Check that the date and time are right on both phones.</string>
+    <string name="qr_error_altered">This code doesn\'t match the invitation. It may be damaged, or someone may have changed it on the way. Don\'t use it: create a new invitation and, if you can, share it in person.</string>
     <string name="qr_error_invalid">This is not a valid vaultBoard code</string>
     <string name="camera_permission_required">Camera permission is required to scan a QR code.</string>
     <string name="camera_permission_grant">Grant permission</string>
@@ -314,6 +326,14 @@
     <plurals name="duration_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="duration_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="duration_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
     </plurals>
     <string name="picker_time_limit">You have %1$s to choose. vaultBoard locks after that, or if you leave the file picker.</string>
     <string name="lock_reason_left_app">vaultBoard locked because you left it or the screen turned off.</string>

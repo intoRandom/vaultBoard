@@ -11,7 +11,7 @@ import org.bouncycastle.pqc.crypto.mlkem.MLKEMPublicKeyParameters
 
 /**
  * ML-KEM-768 (FIPS 203), la mitad post-cuántica del acuerdo de claves (definitions.md §9). Nunca se usa
- * sola: su secreto se combina con el de X25519 en [RatchetInit.derivePostQuantumSession].
+ * sola: su secreto se combina con el de X25519 en [QrKeyExchange].
  */
 object KeyEncapsulation {
 
@@ -26,7 +26,7 @@ object KeyEncapsulation {
     class Encapsulated(val secret: ByteArray, val ciphertext: ByteArray)
 
     /**
-     * Siempre aleatoria. Derivarla de la identidad X25519 ahorraría guardarla, pero quien rompiera X25519
+     * Siempre aleatoria y de un solo uso. Si se derivara de la identidad X25519, quien rompiera X25519
      * obtendría también esta clave y el esquema híbrido no serviría de nada.
      */
     fun generateKeyPair(): KeyPair {
@@ -49,9 +49,6 @@ object KeyEncapsulation {
         require(ciphertext.size == CIPHERTEXT_SIZE) { "Cifrado ML-KEM de ${ciphertext.size} bytes" }
         return MLKEMExtractor(privateKey(privateKey)).extractSecret(ciphertext)
     }
-
-    /** Resumen de una clave pública, para compararla sin transportarla entera. */
-    fun keyHash(publicKey: ByteArray): ByteArray = Hashes.sha256(publicKey)
 
     private fun privateKey(seed: ByteArray): MLKEMPrivateKeyParameters {
         require(seed.size == SEED_SIZE) { "Semilla ML-KEM de ${seed.size} bytes" }

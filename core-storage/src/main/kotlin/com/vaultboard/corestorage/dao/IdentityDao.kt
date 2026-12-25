@@ -12,7 +12,7 @@ import com.vaultboard.corestorage.entities.IdentityEntity
 internal interface IdentityDao {
 
     /**
-     * Fixed rows (see IdentityEntity) — replace is safe: it only re-wraps the same key, or overwrites
+     * Single fixed row (see IdentityEntity) — replace is safe: it only re-wraps the same key, or overwrites
      * it on purpose (setup, future rotation).
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(identity: IdentityEntity)

@@ -1,0 +1,285 @@
+// feature-contacts/src/main/kotlin/com/vaultboard/feature/contacts/handshake/QrHandshake.kt
+
+package com.vaultboard.feature.contacts.handshake
+
+import com.vaultboard.corecrypto.Fingerprint
+import com.vaultboard.corecrypto.IdentityGenerator
+import com.vaultboard.corecrypto.KeyEncapsulation
+import com.vaultboard.corecrypto.QrKeyExchange
+import com.vaultboard.corecrypto.RatchetInit
+import com.vaultboard.coredomain.data.SecureTransaction
+import com.vaultboard.coredomain.model.AnsweredInvitation
+import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSummary
+import com.vaultboard.coredomain.model.InvitationPeriod
+import com.vaultboard.coredomain.model.InvitationValidity
+import com.vaultboard.coredomain.model.PendingInvitation
+import com.vaultboard.coredomain.model.RatchetMode
+import com.vaultboard.coredomain.model.RatchetState
+import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coreformat.QrPayload
+
+sealed interface HandshakeResult {
+    /** [response] es el QR que el contacto debe escanear; null si el escaneado ya era una respuesta. */
+    class Completed(val response: QrPayload.Response?) : HandshakeResult
+
+    /** Otro contacto distinto ya usa ese nombre. */
+    data object NameTaken : HandshakeResult
+
+    /** No se ha guardado nada. */
+    class Rejected(val reason: CodeRejection) : HandshakeResult
+}
+
+/** Qué es un código leído, antes de pedir más datos. */
+sealed interface ScannedCode {
+    /**
+     * [existingName]: nombre actual si ya es un contacto con este tipo; continuar renueva su sesión.
+     * [otherContact]: la misma persona con otro tipo; continuar crea un contacto adicional.
+     */
+    class Usable(
+        val mode: RatchetMode,
+        val existingName: String?,
+        val otherContact: ContactSummary?
+    ) : ScannedCode
+
+    class Rejected(val reason: CodeRejection) : ScannedCode
+}
+
+enum class CodeRejection {
+    OWN_CODE,
+    EXPIRED,
+
+    /** La fecha está en el futuro: el reloj de uno de los dos teléfonos está mal. */
+    CLOCK_MISMATCH,
+
+    /** Respuesta a una invitación ya usada, cancelada, caducada y borrada, o de otra persona. */
+    NOT_PENDING,
+
+    /** Alguien cambió la invitación o la respuesta por el camino, o el código está dañado. */
+    ALTERED
+}
+
+/** Clave privada de la identidad, en claro solo durante el bloque. */
+internal interface IdentityKeyAccess {
+    suspend fun <T> withPrivateKey(stored: StoredIdentity, passphrase: String, block: (ByteArray) -> T): T
+}
+
+/**
+ * Reglas del intercambio de QR (definitions.md §8) sobre una transacción ya abierta. Sin Android ni
+ * Keystore, para poder probar a las dos personas en un mismo test.
+ */
+internal class QrHandshake(
+    private val identityKey: IdentityKeyAccess,
+    private val now: () -> Long = System::currentTimeMillis
+) {
+
+    /** Invitación nueva para una sola persona. */
+    suspend fun invite(
+        transaction: SecureTransaction, mode: RatchetMode, validity: InvitationValidity
+    ): QrPayload.Init = with(transaction) {
+        invitations.deleteExpired(now())
+        val ephemeral = IdentityGenerator.generateIdentity()
+        val kem = if (mode == RatchetMode.POST_QUANTUM) KeyEncapsulation.generateKeyPair() else null
+        try {
+            val payload = QrPayload.Init(
+                publicKey = localIdentity().publicKey,
+                ephemeralKey = ephemeral.publicKey,
+                createdAt = now() / SECOND,
+                validitySeconds = validity.millis / SECOND,
+                kemPublicKey = kem?.publicKey
+            )
+            val bytes = QrPayload.encode(payload)
+            invitations.insert(
+                PendingInvitation(
+                    code = QrKeyExchange.invitationId(bytes),
+                    ratchetMode = mode,
+                    period = payload.period(),
+                    payload = bytes,
+                    ephemeralPrivateKey = ephemeral.privateKey,
+                    kemPrivateKey = kem?.privateKey
+                )
+            )
+            payload
+        } finally {
+            ephemeral.privateKey.fill(0)
+            kem?.privateKey?.fill(0)
+        }
+    }
+
+    suspend fun inspect(transaction: SecureTransaction, scanned: QrPayload): ScannedCode = with(transaction) {
+        rejection(scanned)?.let { return ScannedCode.Rejected(it) }
+        val (sameType, otherType) = contacts.getAll()
+            .filter { it.publicKey.contentEquals(scanned.publicKey) }
+            .partition { it.ratchetMode == scanned.mode() }
+        ScannedCode.Usable(
+            mode = scanned.mode(),
+            existingName = sameType.firstOrNull()?.name,
+            otherContact = otherType.firstOrNull()?.summary()
+        )
+    }
+
+    /**
+     * Completa el contacto. Si ya existía (misma clave pública y mismo tipo), renueva su sesión en vez de
+     * duplicarlo; con otro tipo es un contacto aparte. Una invitación propia se borra con la primera
+     * respuesta válida; una alterada no la consume, para que un código falso no anule el verdadero.
+     */
+    suspend fun complete(
+        transaction: SecureTransaction, contactName: String, scanned: QrPayload, passphrase: String
+    ): HandshakeResult = with(transaction) {
+        rejection(scanned)?.let { return HandshakeResult.Rejected(it) } // pudo caducar mientras se escribía el nombre
+
+        val (existing, others) = contacts.getAll().partition {
+            it.publicKey.contentEquals(scanned.publicKey) && it.ratchetMode == scanned.mode()
+        }
+        if (others.any { it.name.equals(contactName, ignoreCase = true) }) return HandshakeResult.NameTaken
+        val current = existing.firstOrNull()
+
+        when (scanned) {
+            is QrPayload.Init -> {
+                val code = QrKeyExchange.invitationId(QrPayload.encode(scanned))
+                // La misma invitación, entera, devuelve la misma respuesta: por si se perdió antes de enviarla.
+                val previous = current?.let { ratchetStates.getByContactId(it.id) }?.answered?.responseTo(code)
+                if (previous != null) {
+                    saveContact(current, contactName, scanned)
+                    return HandshakeResult.Completed(QrPayload.decode(previous) as QrPayload.Response)
+                }
+                val answer = answer(scanned, code, passphrase) ?: return HandshakeResult.Rejected(CodeRejection.ALTERED)
+                val contactId = saveContact(current, contactName, scanned)
+                saveSession(contactId, answer.keys, AnsweredInvitation(code, QrPayload.encode(answer.response)))
+                HandshakeResult.Completed(answer.response)
+            }
+
+            is QrPayload.Response -> {
+                val invitation = checkNotNull(invitations.getByCode(scanned.invitationId))
+                val keys = finish(invitation, scanned, passphrase)
+                    ?: return HandshakeResult.Rejected(CodeRejection.ALTERED)
+                saveSession(saveContact(current, contactName, scanned), keys, answered = null)
+                invitations.deleteById(invitation.id)
+                HandshakeResult.Completed(response = null)
+            }
+        }
+    }
+
+    /** Lo que se puede saber sin usar la clave privada. null: se puede continuar. */
+    private suspend fun SecureTransaction.rejection(scanned: QrPayload): CodeRejection? {
+        if (scanned.publicKey.contentEquals(localIdentity().publicKey)) return CodeRejection.OWN_CODE
+        val status = when (scanned) {
+            // Aviso temprano: quien decide es quien invitó, con la fecha que guardó.
+            is QrPayload.Init -> scanned.period().statusAt(now(), InvitationPeriod.CLOCK_TOLERANCE)
+            is QrPayload.Response -> {
+                val invitation = invitations.getByCode(scanned.invitationId) ?: return CodeRejection.NOT_PENDING
+                if (invitation.ratchetMode != scanned.mode()) return CodeRejection.ALTERED
+                invitation.period.statusAt(now())
+            }
+        }
+        return when (status) {
+            InvitationPeriod.Status.VALID -> null
+            InvitationPeriod.Status.EXPIRED -> CodeRejection.EXPIRED
+            InvitationPeriod.Status.CLOCK_MISMATCH -> CodeRejection.CLOCK_MISMATCH
+        }
+    }
+
+    private class Answer(val keys: RatchetInit.SessionKeys, val response: QrPayload.Response)
+
+    /** null si la invitación lleva claves que no sirven. */
+    private suspend fun SecureTransaction.answer(
+        invitation: QrPayload.Init, code: ByteArray, passphrase: String
+    ): Answer? {
+        val local = localIdentity()
+        val ephemeral = IdentityGenerator.generateIdentity()
+        val kem = invitation.kemPublicKey?.let { key -> orNullIfUnusable { KeyEncapsulation.encapsulate(key) } ?: return null }
+        try {
+            fun response(seal: ByteArray) =
+                QrPayload.Response(local.publicKey, code, ephemeral.publicKey, kem?.ciphertext, seal)
+
+            val unsealed = QrPayload.encodeUnsealed(response(seal = ByteArray(QrPayload.SEAL_SIZE)))
+            val result = identityKey.withPrivateKey(local, passphrase) { privateKey ->
+                orNullIfUnusable {
+                    QrKeyExchange.asResponder(
+                        QrKeyExchange.LocalKeys(privateKey, ephemeral.privateKey), local.publicKey,
+                        QrKeyExchange.RemoteKeys(invitation.publicKey, invitation.ephemeralKey),
+                        kem?.secret, QrPayload.encode(invitation), unsealed
+                    )
+                }
+            } ?: return null
+            return Answer(result.session, response(result.seal))
+        } finally {
+            ephemeral.privateKey.fill(0)
+            kem?.secret?.fill(0)
+        }
+    }
+
+    /** null si el sello no corresponde a la invitación guardada y a esta respuesta. */
+    private suspend fun SecureTransaction.finish(
+        invitation: PendingInvitation, response: QrPayload.Response, passphrase: String
+    ): RatchetInit.SessionKeys? {
+        val local = localIdentity()
+        val kemSecret = response.kemCiphertext?.let {
+            KeyEncapsulation.decapsulate(checkNotNull(invitation.kemPrivateKey), it)
+        }
+        try {
+            val result = identityKey.withPrivateKey(local, passphrase) { privateKey ->
+                orNullIfUnusable {
+                    QrKeyExchange.asInviter(
+                        QrKeyExchange.LocalKeys(privateKey, invitation.ephemeralPrivateKey), local.publicKey,
+                        QrKeyExchange.RemoteKeys(response.publicKey, response.ephemeralKey),
+                        kemSecret, invitation.payload, QrPayload.encodeUnsealed(response)
+                    )
+                }
+            }
+            return result?.takeIf { QrKeyExchange.isSameSeal(it.seal, response.seal) }?.session
+        } finally {
+            kemSecret?.fill(0)
+            invitation.ephemeralPrivateKey.fill(0)
+            invitation.kemPrivateKey?.fill(0)
+        }
+    }
+
+    /** Una clave pública inválida en un código ajeno no es un fallo de la app. */
+    private inline fun <T> orNullIfUnusable(block: () -> T): T? = try {
+        block()
+    } catch (e: IllegalStateException) {
+        null
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+
+    private suspend fun SecureTransaction.localIdentity(): StoredIdentity =
+        identity.get() ?: error("No identity found")
+
+    private suspend fun SecureTransaction.saveContact(existing: Contact?, name: String, scanned: QrPayload): Long {
+        if (existing != null) {
+            contacts.rename(existing.id, name) // misma clave pública: lo verificado sigue siendo válido
+            return existing.id
+        }
+        return contacts.insert(
+            Contact(
+                name = name,
+                publicKey = scanned.publicKey,
+                fingerprint = Fingerprint.of(scanned.publicKey),
+                ratchetMode = scanned.mode()
+            )
+        )
+    }
+
+    private suspend fun SecureTransaction.saveSession(
+        contactId: Long, keys: RatchetInit.SessionKeys, answered: AnsweredInvitation?
+    ) = ratchetStates.save(
+        RatchetState(
+            contactId = contactId,
+            chainKeySend = keys.sendChainKey,
+            chainKeyReceive = keys.receiveChainKey,
+            tagKeySend = keys.sendTagKey,
+            tagKeyReceive = keys.receiveTagKey,
+            answered = answered
+        )
+    )
+
+    private fun QrPayload.mode(): RatchetMode =
+        RatchetMode.fromCode(ratchetMode.toInt()) ?: error("Tipo de encriptación desconocido: $ratchetMode")
+}
+
+private const val SECOND = 1_000L
+
+internal fun QrPayload.Init.period() =
+    InvitationPeriod(createdAt * SECOND, (createdAt + validitySeconds) * SECOND)

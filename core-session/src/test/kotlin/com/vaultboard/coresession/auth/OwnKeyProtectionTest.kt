@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** La capa de passphrase de las claves propias. La de Keystore solo existe en un dispositivo. */
+/** La capa de passphrase de la clave propia. La de Keystore solo existe en un dispositivo. */
 class OwnKeyProtectionTest {
 
     private val ownKeys = OwnKeyProtection()
@@ -28,14 +28,14 @@ class OwnKeyProtectionTest {
         val changed = ownKeys.rewrap(stored("old"), currentPassphrase = "old", newPassphrase = "new")
         assertEquals(1, changed.publicKey.single().toInt())
         assertEquals(keystoreLayer, changed.open("new"))
-        assertThrows(AEADBadTagException::class.java) { runBlocking { ownKeys.checkPassphrase(changed, "old") } }
+        assertThrows(AEADBadTagException::class.java) { runBlocking { changed.open("old") } }
     }
 
     /** Low usa la passphrase vacía: subir y bajar de nivel no debe perder la clave. */
     @Test
     fun rewrap_worksFromAndToLow() = runBlocking<Unit> {
         val medium = ownKeys.rewrap(stored(""), currentPassphrase = "", newPassphrase = "new")
-        assertThrows(AEADBadTagException::class.java) { runBlocking { ownKeys.checkPassphrase(medium, "") } }
+        assertThrows(AEADBadTagException::class.java) { runBlocking { medium.open("") } }
         val low = ownKeys.rewrap(medium, currentPassphrase = "new", newPassphrase = "")
         assertEquals(keystoreLayer, low.open(""))
     }

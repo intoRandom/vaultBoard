@@ -1,0 +1,350 @@
+package com.vaultboard.feature.contacts.handshake
+
+import com.vaultboard.corecrypto.IdentityGenerator
+import com.vaultboard.coredomain.data.SecureTransaction
+import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.InvitationPeriod
+import com.vaultboard.coredomain.model.InvitationSummary
+import com.vaultboard.coredomain.model.InvitationValidity
+import com.vaultboard.coredomain.model.PendingInvitation
+import com.vaultboard.coredomain.model.RatchetMode
+import com.vaultboard.coredomain.model.RatchetState
+import com.vaultboard.coredomain.model.SecurityLevel
+import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coredomain.repository.ContactRepository
+import com.vaultboard.coredomain.repository.IdentityRepository
+import com.vaultboard.coredomain.repository.InvitationRepository
+import com.vaultboard.coredomain.repository.RatchetStateRepository
+import com.vaultboard.coredomain.repository.SettingsRepository
+import com.vaultboard.coredomain.repository.VaultRepository
+import com.vaultboard.coreformat.QrDecodeException
+import com.vaultboard.coreformat.QrPayload
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Ana invita y Luis responde, cada uno con sus propios datos. Los códigos viajan como bytes, igual que en un QR. */
+class QrHandshakeTest {
+
+    private var clock = 1_798_000_000_000L
+    private val minute = 60_000L
+
+    private inner class Phone {
+        private val keys = IdentityGenerator.generateIdentity()
+        val db = FakeDb(StoredIdentity(keys.publicKey, ByteArray(0), ByteArray(0), ByteArray(0)))
+        private val handshake = QrHandshake(
+            object : IdentityKeyAccess {
+                override suspend fun <T> withPrivateKey(
+                    stored: StoredIdentity, passphrase: String, block: (ByteArray) -> T
+                ): T = block(keys.privateKey.copyOf())
+            },
+            now = { clock }
+        )
+
+        suspend fun invite(mode: RatchetMode, validity: InvitationValidity = InvitationValidity.DEFAULT): ByteArray =
+            QrPayload.encode(handshake.invite(db, mode, validity))
+
+        suspend fun inspect(code: ByteArray) = handshake.inspect(db, QrPayload.decode(code))
+        suspend fun scan(code: ByteArray, name: String = "X") =
+            handshake.complete(db, name, QrPayload.decode(code), "")
+
+        suspend fun reply(code: ByteArray): ByteArray =
+            QrPayload.encode((scan(code) as HandshakeResult.Completed).response!!)
+
+        fun session(): RatchetState = db.sessions.values.single()
+    }
+
+    private val ana = Phone()
+    private val luis = Phone()
+    private val modes = listOf(RatchetMode.SYMMETRIC, RatchetMode.POST_QUANTUM)
+
+    private fun rejected(result: HandshakeResult) = (result as HandshakeResult.Rejected).reason
+    private fun rejected(code: ScannedCode) = (code as ScannedCode.Rejected).reason
+
+    private fun assertSameSession(a: RatchetState, b: RatchetState) {
+        assertArrayEquals(a.chainKeySend, b.chainKeyReceive)
+        assertArrayEquals(a.chainKeyReceive, b.chainKeySend)
+        assertArrayEquals(a.tagKeySend, b.tagKeyReceive)
+        assertArrayEquals(a.tagKeyReceive, b.tagKeySend)
+    }
+
+    private fun ByteArray.changed(index: Int) = copyOf().also { it[index] = (it[index] + 1).toByte() }
+
+    private fun forEachMode(block: suspend (RatchetMode, Phone, Phone) -> Unit) =
+        modes.forEach { mode -> runBlocking<Unit> { block(mode, Phone(), Phone()) } }
+
+    @Test
+    fun wholeExchange_givesBothTheSameSession_andConsumesTheInvitation() = forEachMode { mode, ana, luis ->
+        val reply = luis.reply(ana.invite(mode))
+        assertTrue(ana.inspect(reply) is ScannedCode.Usable)
+        assertTrue(ana.scan(reply) is HandshakeResult.Completed)
+
+        assertSameSession(ana.session(), luis.session())
+        assertEquals(mode, ana.db.people.values.single().ratchetMode)
+        assertEquals(mode, luis.db.people.values.single().ratchetMode)
+        assertTrue(ana.db.pending.isEmpty())
+    }
+
+    /** F1: una respuesta vieja no devuelve a una sesión anterior, ni siquiera tras borrar al contacto. */
+    @Test
+    fun usedReply_isRejected_andKeepsTheCurrentSession() = forEachMode { mode, ana, luis ->
+        val oldReply = luis.reply(ana.invite(mode))
+        ana.scan(oldReply)
+        ana.scan(luis.reply(ana.invite(mode)))
+        val current = ana.session()
+
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.inspect(oldReply)))
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(oldReply)))
+        assertArrayEquals(current.chainKeySend, ana.session().chainKeySend)
+        ana.db.people.clear()
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(oldReply)))
+    }
+
+    @Test
+    fun oneInvitation_servesOnlyTheFirstPerson() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        val replies = listOf(luis.reply(invitation), Phone().reply(invitation))
+        assertTrue(ana.scan(replies[0], "Luis") is HandshakeResult.Completed)
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(replies[1], "Marta")))
+        assertEquals(1, ana.db.people.size)
+    }
+
+    @Test
+    fun severalInvitations_areIndependent() = forEachMode { mode, ana, luis ->
+        val marta = Phone()
+        val toLuis = ana.invite(mode)
+        val toMarta = ana.invite(mode)
+        ana.scan(marta.reply(toMarta), "Marta")
+        assertEquals(1, ana.db.pending.size)
+        ana.scan(luis.reply(toLuis), "Luis")
+        assertEquals(setOf("Luis", "Marta"), ana.db.people.values.map { it.name }.toSet())
+    }
+
+    @Test
+    fun cancelledInvitation_cannotBeAnswered() = forEachMode { mode, ana, luis ->
+        val reply = luis.reply(ana.invite(mode))
+        ana.db.pending.clear()
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(reply)))
+        assertTrue(ana.db.people.isEmpty())
+    }
+
+    @Test
+    fun replyToSomeoneElse_isRejected() = forEachMode { mode, ana, luis ->
+        val reply = luis.reply(ana.invite(mode))
+        val other = Phone().also { it.invite(mode) }
+        assertEquals(CodeRejection.NOT_PENDING, rejected(other.scan(reply)))
+    }
+
+    @Test
+    fun eachInvitation_expiresAfterItsOwnDuration() = forEachMode { mode, ana, luis ->
+        val start = clock
+        val invitation = ana.invite(mode, InvitationValidity.MINUTES_15)
+        val reply = luis.reply(invitation)
+        val longReply = Phone().reply(ana.invite(mode, InvitationValidity.DAYS_7))
+
+        clock = start + 15 * minute
+        assertEquals(CodeRejection.EXPIRED, rejected(ana.scan(reply)))
+        // Quien responde admite 5 minutos de diferencia entre los relojes.
+        assertTrue(Phone().inspect(invitation) is ScannedCode.Usable)
+        clock = start + 20 * minute
+        assertEquals(CodeRejection.EXPIRED, rejected(Phone().inspect(invitation)))
+        assertEquals(CodeRejection.EXPIRED, rejected(Phone().scan(invitation)))
+
+        ana.invite(mode) // al crear otra se borra la caducada, no la de 7 días
+        assertEquals(2, ana.db.pending.size)
+        clock = start + InvitationValidity.DAYS_7.millis - 1
+        assertTrue(ana.scan(longReply) is HandshakeResult.Completed)
+        clock = start
+    }
+
+    @Test
+    fun invitationFromTheFuture_asksToCheckTheClock() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        clock -= 6 * minute
+        assertEquals(CodeRejection.CLOCK_MISMATCH, rejected(luis.inspect(invitation)))
+        clock += 6 * minute
+    }
+
+    /**
+     * F6, F10, F12 y F26: se cambia cada parte de la invitación. Si Luis aún puede responder, Ana no
+     * encuentra a qué invitación corresponde. La suya sigue sirviendo.
+     */
+    @Test
+    fun alteredInvitation_neverCompletes() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        // clave, clave temporal, fecha, duración y clave ML-KEM
+        val positions = listOf(10, 40, 70, 74) + if (mode == RatchetMode.POST_QUANTUM) listOf(80, 1000) else emptyList()
+        for (position in positions) {
+            val result = Phone().scan(invitation.changed(position))
+            if (result is HandshakeResult.Completed) {
+                assertEquals("$mode $position", CodeRejection.NOT_PENDING, rejected(ana.scan(QrPayload.encode(result.response!!))))
+            }
+        }
+        assertTrue(ana.scan(luis.reply(invitation)) is HandshakeResult.Completed)
+    }
+
+    /** El atacante corrige además la referencia a la invitación, que es pública. */
+    @Test
+    fun alteredInvitation_withItsReferenceFixed_failsTheSeal() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        val original = QrPayload.decode(luis.reply(invitation)) as QrPayload.Response
+        val victim = Phone()
+        val reply = QrPayload.decode(victim.reply(invitation.changed(74))) as QrPayload.Response
+        val fixed = QrPayload.Response(
+            reply.publicKey, original.invitationId, reply.ephemeralKey, reply.kemCiphertext, reply.seal
+        )
+        assertEquals(CodeRejection.ALTERED, rejected(ana.scan(QrPayload.encode(fixed))))
+        assertEquals(1, ana.db.pending.size)
+    }
+
+    @Test
+    fun downgradeToStandard_isRejected() = runBlocking<Unit> {
+        val invitation = QrPayload.decode(ana.invite(RatchetMode.POST_QUANTUM)) as QrPayload.Init
+        val downgraded = with(invitation) { QrPayload.Init(publicKey, ephemeralKey, createdAt, validitySeconds) }
+        val reply = QrPayload.decode(luis.reply(QrPayload.encode(downgraded))) as QrPayload.Response
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(QrPayload.encode(reply))))
+        val fixed = QrPayload.Response(
+            reply.publicKey, ana.db.pending.values.single().code, reply.ephemeralKey, null, reply.seal
+        )
+        assertEquals(CodeRejection.ALTERED, rejected(ana.inspect(QrPayload.encode(fixed))))
+        assertTrue(ana.db.people.isEmpty())
+    }
+
+    @Test
+    fun alteredReply_isRejected_withoutUsingUpTheInvitation() = forEachMode { mode, ana, luis ->
+        val reply = luis.reply(ana.invite(mode))
+        // clave, clave temporal, cifrado ML-KEM y sello
+        for (position in listOf(10, 60, reply.size - 20, reply.size - 1)) {
+            assertEquals("$mode $position", CodeRejection.ALTERED, rejected(ana.scan(reply.changed(position))))
+        }
+        assertTrue(ana.db.people.isEmpty())
+        assertTrue(ana.db.sessions.isEmpty())
+        assertTrue(ana.scan(reply) is HandshakeResult.Completed)
+        assertSameSession(ana.session(), luis.session())
+    }
+
+    @Test
+    fun weakKeys_areRejected() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        assertEquals(CodeRejection.ALTERED, rejected(luis.scan(invitation.copyOf().also { it.fill(0, 35, 67) })))
+        assertTrue(luis.db.people.isEmpty())
+        val reply = luis.reply(invitation)
+        assertEquals(CodeRejection.ALTERED, rejected(ana.scan(reply.copyOf().also { it.fill(0, 51, 83) })))
+    }
+
+    @Test
+    fun sameInvitationAgain_givesTheSameReply_withoutTouchingTheSession() = forEachMode { mode, ana, luis ->
+        val invitation = ana.invite(mode)
+        val first = luis.reply(invitation)
+        val session = luis.session()
+        assertArrayEquals(first, luis.reply(invitation))
+        assertArrayEquals(session.chainKeySend, luis.session().chainKeySend)
+        assertEquals(1, luis.db.people.size)
+    }
+
+    @Test
+    fun renewing_keepsTheContactVerified_withNewKeys() = forEachMode { mode, ana, luis ->
+        ana.scan(luis.reply(ana.invite(mode)))
+        val id = ana.db.people.keys.single()
+        ana.db.contacts.setVerified(id, true)
+        val before = ana.session()
+
+        val reply = luis.reply(ana.invite(mode))
+        assertEquals("X", (ana.inspect(reply) as ScannedCode.Usable).existingName)
+        ana.scan(reply, "Luis")
+        val contact = ana.db.people.values.single()
+        assertEquals("Luis", contact.name)
+        assertTrue(contact.verified)
+        assertFalse(before.chainKeySend.contentEquals(ana.session().chainKeySend))
+        assertSameSession(ana.session(), luis.session())
+    }
+
+    @Test
+    fun anotherType_isAnAdditionalContact_withItsOwnName() = runBlocking<Unit> {
+        ana.scan(luis.reply(ana.invite(RatchetMode.SYMMETRIC)), "Luis")
+        val invitation = ana.invite(RatchetMode.POST_QUANTUM)
+        assertNotNull((luis.inspect(invitation) as ScannedCode.Usable).otherContact)
+        assertTrue(luis.scan(invitation, "x") is HandshakeResult.NameTaken)
+        val reply = QrPayload.encode((luis.scan(invitation, "Ana PQ") as HandshakeResult.Completed).response!!)
+        assertTrue(ana.scan(reply, "luis") is HandshakeResult.NameTaken)
+        assertEquals(1, ana.db.pending.size) // corregir el nombre no gasta la invitación
+        ana.scan(reply, "Luis PQ")
+        assertEquals(2, ana.db.people.size)
+    }
+
+    @Test
+    fun ownCode_isRejected() = forEachMode { mode, ana, _ ->
+        assertEquals(CodeRejection.OWN_CODE, rejected(ana.inspect(ana.invite(mode))))
+    }
+
+    @Test
+    fun modeByteAlone_cannotBeChanged() = runBlocking<Unit> {
+        val invitation = ana.invite(RatchetMode.POST_QUANTUM).also { it[2] = 0 }
+        assertNull(try { QrPayload.decode(invitation) } catch (e: QrDecodeException) { null })
+    }
+}
+
+/** DB en memoria. Copia lo que se guarda y lo que se lee, como la real: el código zeroiza sus claves. */
+private class FakeDb(own: StoredIdentity) : SecureTransaction {
+    val people = linkedMapOf<Long, Contact>()
+    val sessions = mutableMapOf<Long, RatchetState>()
+    val pending = linkedMapOf<Long, PendingInvitation>()
+    private var nextId = 1L
+
+    override val vault: VaultRepository get() = error("no se usa")
+
+    override val identity = object : IdentityRepository {
+        override suspend fun get() = own
+        override suspend fun save(identity: StoredIdentity) = error("no se usa")
+    }
+
+    override val settings = object : SettingsRepository {
+        override suspend fun getSecurityLevel() = SecurityLevel.LOW
+        override suspend fun setSecurityLevel(level: SecurityLevel) = error("no se usa")
+    }
+
+    override val contacts = object : ContactRepository {
+        private fun change(id: Long, name: String? = null, verified: Boolean? = null) {
+            val old = people.getValue(id)
+            people[id] = Contact(id, name ?: old.name, old.publicKey, old.fingerprint, old.ratchetMode, verified ?: old.verified)
+        }
+        override suspend fun insert(contact: Contact): Long {
+            val id = nextId++
+            people[id] = with(contact) { Contact(id, name, publicKey, fingerprint, ratchetMode, verified) }
+            return id
+        }
+        override suspend fun update(contact: Contact) = error("no se usa")
+        override suspend fun rename(contactId: Long, name: String) = change(contactId, name = name)
+        override suspend fun setVerified(contactId: Long, verified: Boolean) = change(contactId, verified = verified)
+        override suspend fun deleteById(contactId: Long) = error("no se usa")
+        override suspend fun getById(contactId: Long) = people[contactId]
+        override suspend fun getAll() = people.values.toList()
+        override suspend fun getAllSummaries() = people.values.map { it.summary() }
+    }
+
+    override val ratchetStates = object : RatchetStateRepository {
+        override suspend fun save(state: RatchetState) { sessions[state.contactId] = state }
+        override suspend fun getByContactId(contactId: Long) = sessions[contactId]
+        override suspend fun getAll() = sessions.values.toList()
+    }
+
+    override val invitations = object : InvitationRepository {
+        private fun PendingInvitation.copied(id: Long) = PendingInvitation(
+            id, code.copyOf(), ratchetMode, InvitationPeriod(period.createdAt, period.expiresAt), payload.copyOf(),
+            ephemeralPrivateKey.copyOf(), kemPrivateKey?.copyOf()
+        )
+        override suspend fun insert(invitation: PendingInvitation): Long =
+            nextId++.also { pending[it] = invitation.copied(it) }
+        override suspend fun getById(id: Long) = pending[id]?.copied(id)
+        override suspend fun getByCode(code: ByteArray) =
+            pending.values.firstOrNull { it.code.contentEquals(code) }?.let { it.copied(it.id) }
+        override suspend fun getAllSummaries() = pending.values.map { InvitationSummary(it.id, it.ratchetMode, it.period) }
+        override suspend fun deleteById(id: Long) { pending.remove(id) }
+        override suspend fun deleteExpired(now: Long) { pending.values.removeAll { it.period.expiresAt <= now } }
+    }
+}

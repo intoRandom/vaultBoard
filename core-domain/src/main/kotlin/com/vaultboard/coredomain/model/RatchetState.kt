@@ -38,20 +38,16 @@ class RatchetState(
 }
 
 /**
- * Invitación de la que nació la sesión actual y el nonce con que se respondió. Permite repetir la misma
- * respuesta si el QR se perdió antes de enviarlo, sin crear otra sesión.
+ * Invitación de la que nació la sesión actual y el QR con que se respondió. Permite repetir la misma
+ * respuesta si se perdió antes de enviarla, sin crear otra sesión.
  */
 class AnsweredInvitation(
-    val initNonce: ByteArray,
-    val responseNonce: ByteArray,
-    /** Solo post-cuántico: es aleatorio, así que repetir la respuesta exige guardarlo. */
-    val kemCiphertext: ByteArray? = null
+    /** Cambia si cambia cualquier parte de la invitación. */
+    val code: ByteArray,
+    val response: ByteArray
 ) {
-    /** Una sesión anterior nunca se recupera: solo vale la invitación de la sesión actual. */
-    fun isFor(initNonce: ByteArray): Boolean = this.initNonce.contentEquals(initNonce)
-
-    /** Nonce ya usado para esta invitación, o null si es otra. */
-    fun responseNonceFor(initNonce: ByteArray): ByteArray? = responseNonce.takeIf { isFor(initNonce) }
+    /** La respuesta ya dada a esta invitación, o null si es otra. */
+    fun responseTo(code: ByteArray): ByteArray? = response.takeIf { this.code.contentEquals(code) }
 }
 
 /** Clave de un mensaje saltado; se elimina al usarse. */

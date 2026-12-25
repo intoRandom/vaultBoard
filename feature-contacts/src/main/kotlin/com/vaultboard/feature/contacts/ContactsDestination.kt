@@ -23,7 +23,9 @@ fun contactsDestination(
         ContactsScreen(
             level = session.sessionVault.currentLevel ?: SecurityLevel.LOW,
             entryController = entryController,
-            handshakeController = remember { HandshakeCompletionController(session.secureDataAccess) },
+            handshakeController = remember {
+                HandshakeCompletionController(session.secureDataAccess, session.mainDataController)
+            },
             verificationController = remember {
                 ContactVerificationController(session.secureDataAccess, session.mainDataController)
             },

@@ -5,6 +5,8 @@ package com.vaultboard.feature.contacts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,12 +21,14 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.data.MainDataController
+import com.vaultboard.coresession.ui.dateTimeText
 import com.vaultboard.coreui.components.EmptyState
 import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
+import com.vaultboard.feature.contacts.handshake.PendingInvitationScreen
 import com.vaultboard.feature.contacts.handshake.create.CreateQrScreen
 import com.vaultboard.feature.contacts.handshake.scan.ScanQrScreen
 
@@ -41,6 +45,7 @@ fun ContactsScreen(
     var showCreateQr by remember { mutableStateOf(false) }
     var showScanQr by remember { mutableStateOf(false) }
     var selectedContactId by remember { mutableStateOf<Long?>(null) }
+    var selectedInvitationId by remember { mutableStateOf<Long?>(null) }
     var contactToVerify by remember { mutableStateOf<ContactSummary?>(null) }
     var contactToDelete by remember { mutableStateOf<ContactSummary?>(null) }
 
@@ -49,7 +54,6 @@ fun ContactsScreen(
                 level = level,
                 entryController = entryController,
                 handshakeController = handshakeController,
-                mainDataController = mainDataController,
                 onCancel = { showCreateQr = false },
                 onFinished = { showCreateQr = false }
         )
@@ -61,7 +65,6 @@ fun ContactsScreen(
                 level = level,
                 entryController = entryController,
                 handshakeController = handshakeController,
-                mainDataController = mainDataController,
                 onCancel = { showScanQr = false },
                 onFinished = { showScanQr = false }
         )
@@ -111,11 +114,28 @@ fun ContactsScreen(
         return
     }
 
+    // Las que caducaron desde la última carga ya no sirven: se borran al crear otra o al desbloquear.
+    val now = System.currentTimeMillis()
+    val invitations = mainData.invitations.filter { now < it.period.expiresAt }
+
+    // Por id: si se usa, se cancela o caduca, vuelve a la lista.
+    invitations.firstOrNull { it.id == selectedInvitationId }?.let { invitation ->
+        PendingInvitationScreen(
+                invitation = invitation,
+                level = level,
+                entryController = entryController,
+                handshakeController = handshakeController,
+                mainDataController = mainDataController,
+                onClose = { selectedInvitationId = null }
+        )
+        return
+    }
+
     MenuScreen(
             title = stringResource(R.string.contacts_title),
             description = stringResource(R.string.contacts_description),
             blocks =
-                    listOf(
+                    listOfNotNull<@Composable () -> Unit>(
                             {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     PrimaryButton(
@@ -128,6 +148,29 @@ fun ContactsScreen(
                                             onClick = { showScanQr = true },
                                             modifier = Modifier.weight(1f)
                                     )
+                                }
+                            },
+                            if (invitations.isEmpty()) null else {
+                                {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                                stringResource(R.string.invitations_pending),
+                                                style = MaterialTheme.typography.titleMedium
+                                        )
+                                        invitations.forEach { invitation ->
+                                            ItemCard(
+                                                    title = stringResource(
+                                                            R.string.contact_encryption,
+                                                            stringResource(invitation.ratchetMode.title())
+                                                    ),
+                                                    description = stringResource(
+                                                            R.string.invitation_valid_until,
+                                                            dateTimeText(invitation.period.expiresAt)
+                                                    ),
+                                                    onClick = { selectedInvitationId = invitation.id }
+                                            )
+                                        }
+                                    }
                                 }
                             },
                             {

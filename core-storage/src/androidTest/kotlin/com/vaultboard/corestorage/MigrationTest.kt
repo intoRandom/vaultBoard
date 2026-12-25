@@ -1,15 +1,12 @@
 package com.vaultboard.corestorage
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vaultboard.coredomain.data.SecureStoreSession
-import com.vaultboard.coredomain.model.AnsweredInvitation
-import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.RatchetMode
-import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
-import com.vaultboard.coredomain.model.StoredIdentity
 import com.vaultboard.coredomain.model.VaultText
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -63,8 +60,9 @@ class MigrationTest {
         for (version in 1 until SecureDatabase.VERSION) {
             createDatabase(
                 version,
-                "INSERT INTO identity VALUES (0, x'0A', x'0B', x'0C', x'0D', x'0E', x'0F')",
-                "INSERT INTO app_settings VALUES (0, ${SecurityLevel.HIGH.ordinal})"
+                if (version < 7) "INSERT INTO identity VALUES (0, x'0A', x'0B', x'0C', x'0D', x'0E', x'0F')"
+                else "INSERT INTO identity VALUES (0, x'0A', x'0D', x'0E', x'0F')",
+                "INSERT INTO app_settings (id, securityLevel) VALUES (0, ${SecurityLevel.HIGH.ordinal})"
             )
             helper.runMigrationsAndValidate(SecureDatabase.DB_NAME, SecureDatabase.VERSION, true, *ALL_MIGRATIONS).close()
             openMigrated {
@@ -123,12 +121,12 @@ class MigrationTest {
             assertFalse(contact.verified)
             val state = ratchetStates.getByContactId(1)!!
             assertEquals(5L, state.counterSend)
-            assertEquals(0x0B, state.answered!!.responseNonceFor(byteArrayOf(0x0A))!!.single().toInt())
+            assertNull(state.answered) // del formato de QR anterior
         }
     }
 
     @Test
-    fun from4_keepsContactsVerifiedAndStandard_withoutPostQuantumKey() {
+    fun from4_keepsContactsVerifiedAndStandard() {
         createDatabase(
             4,
             "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 0, 1)",
@@ -138,11 +136,8 @@ class MigrationTest {
             val contact = contacts.getAll().single()
             assertTrue(contact.verified)
             assertEquals(RatchetMode.SYMMETRIC, contact.ratchetMode)
-            assertNull(contact.kemKeyHash)
             val state = ratchetStates.getByContactId(1)!!
             assertEquals(5L, state.counterSend)
-            assertNull(state.answered!!.kemCiphertext)
-            assertNull(identity.getKem())
         }
     }
 
@@ -164,63 +159,91 @@ class MigrationTest {
         }
     }
 
-    /** Las dos claves propias conservan su sobre y pierden la copia que se abría sin la passphrase. */
+    /** Lo que se abría sin la passphrase desaparece también del espacio libre. */
     @Test
-    fun from6_removesTheCopyOutsideTheEnvelope_ofBothOwnKeys() {
+    fun from6_removesTheCopyOutsideTheEnvelope() {
         createDatabase(
             6,
-            "INSERT INTO identity VALUES (0, x'0A', x'0B', x'0C', x'0D', x'0E', x'0F')",
-            "INSERT INTO identity VALUES (1, x'1A', zeroblob(3000), x'1C', x'1D', x'1E', x'1F')",
+            "INSERT INTO identity VALUES (0, x'0A', zeroblob(3000), x'0C', x'0D', x'0E', x'0F')",
+            "PRAGMA application_id = $CLEANED_ID"
+        )
+        openMigrated { assertEquals(0x0D, identity.get()!!.envelopeCiphertext.single().toInt()) }
+        inspectDatabase { db ->
+            assertEquals(
+                listOf("id", "publicKey", "envelopeCiphertext", "envelopeIv", "envelopeSalt"), db.columns("identity")
+            )
+            db.assertFreeSpaceIsClean()
+        }
+    }
+
+    @Test
+    fun from7_keepsContactsAndSessions_andRemovesTheFixedPostQuantumKey() {
+        createDatabase(
+            7,
+            "INSERT INTO identity VALUES (0, x'0A', x'0D', x'0E', x'0F')",
+            "INSERT INTO identity VALUES (1, x'1A', zeroblob(3000), x'1E', x'1F')",
+            "INSERT INTO app_settings VALUES (0, ${SecurityLevel.MEDIUM.ordinal})",
+            "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 3, 1, x'07')",
+            "INSERT INTO ratchet_states VALUES (1, x'01', x'02', x'03', x'04', 5, 9, x'0A', x'0B', x'0C')",
+            "INSERT INTO skipped_keys VALUES (1, 7, x'07')",
+            "INSERT INTO vault_items (type, contactId, contactName, savedAt, text) VALUES (0, 1, 'Ana', 1, 'hola')",
             "PRAGMA application_id = $CLEANED_ID"
         )
         openMigrated {
             assertEquals(0x0D, identity.get()!!.envelopeCiphertext.single().toInt())
-            val kem = identity.getKem()!!
-            assertEquals(
-                listOf(0x1A, 0x1D, 0x1E, 0x1F),
-                with(kem) { listOf(publicKey, envelopeCiphertext, envelopeIv, envelopeSalt) }.map { it.single().toInt() }
-            )
+            val contact = contacts.getAll().single()
+            assertTrue(contact.verified)
+            assertEquals(RatchetMode.POST_QUANTUM, contact.ratchetMode)
+            val state = ratchetStates.getByContactId(1)!!
+            assertEquals(5L to 9L, state.counterSend to state.counterReceive)
+            assertEquals(listOf(1, 2, 3, 4), with(state) {
+                listOf(chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive).map { it.single().toInt() }
+            })
+            assertEquals(7L, state.skippedKeys.single().position)
+            assertNull(state.answered)
+            assertEquals(contact.id, vault.getAllSummaries().single().sender.contactId)
+            assertTrue(invitations.getAllSummaries().isEmpty())
         }
+        inspectDatabase { db ->
+            assertEquals(1, db.number("SELECT COUNT(*) FROM identity"))
+            db.assertFreeSpaceIsClean()
+        }
+    }
+
+    @Test
+    fun from8_keepsLevelAndPendingInvitations_withoutTheGeneralDuration() {
+        createDatabase(
+            8,
+            "INSERT INTO app_settings VALUES (0, ${SecurityLevel.HIGH.ordinal}, 900000)",
+            "INSERT INTO invitations VALUES (4, x'01', 3, 10, 20, x'02', x'03', x'05')"
+        )
+        openMigrated {
+            assertEquals(SecurityLevel.HIGH, settings.getSecurityLevel())
+            val invitation = invitations.getByCode(byteArrayOf(1))!!
+            assertEquals(4L, invitation.id)
+            assertEquals(20L, invitation.period.expiresAt)
+            assertEquals(5, invitation.kemPrivateKey!!.single().toInt())
+        }
+        inspectDatabase { db -> assertEquals(listOf("id", "securityLevel"), db.columns("app_settings")) }
+    }
+
+    private fun inspectDatabase(block: (SupportSQLiteDatabase) -> Unit) {
         val database = SecureDatabase.open(context, SqlCipherRawKey.encode(dbKey))
         try {
-            val db = database.openHelper.writableDatabase
-            val columns = db.query("PRAGMA table_info(identity)").use { rows ->
-                buildList { while (rows.moveToNext()) add(rows.getString(1)) }
-            }
-            assertEquals(listOf("id", "publicKey", "envelopeCiphertext", "envelopeIv", "envelopeSalt"), columns)
-            // El espacio libre se volvió a limpiar tras quitarla.
-            fun pragma(name: String) = db.query("PRAGMA $name").use { it.moveToFirst(); it.getInt(0) }
-            assertEquals(0, pragma("freelist_count"))
-            assertEquals(CLEANED_ID, pragma("application_id"))
+            block(database.openHelper.writableDatabase)
         } finally {
             database.close()
         }
     }
 
-    @Test
-    fun postQuantumData_isStoredApartFromTheIdentity() = openMigrated {
-        fun keys(seed: Int) = List(4) { byteArrayOf((seed + it).toByte()) }
-            .let { StoredIdentity(it[0], it[1], it[2], it[3]) }
-        identity.save(keys(10))
-        identity.saveKem(keys(20))
-        assertEquals(10, identity.get()!!.publicKey.single().toInt())
-        assertEquals(20, identity.getKem()!!.publicKey.single().toInt())
+    private fun SupportSQLiteDatabase.number(sql: String) = query(sql).use { it.moveToFirst(); it.getInt(0) }
 
-        val contact = Contact(
-            name = "Luis", publicKey = byteArrayOf(1), fingerprint = "f",
-            ratchetMode = RatchetMode.POST_QUANTUM, kemKeyHash = byteArrayOf(7)
-        )
-        val id = contacts.insert(contact)
-        contacts.rename(id, "Luis M")
-        val stored = contacts.getById(id)!!
-        assertEquals("Luis M", stored.name)
-        assertEquals(RatchetMode.POST_QUANTUM, stored.ratchetMode)
-        assertEquals(7, stored.kemKeyHash!!.single().toInt())
+    private fun SupportSQLiteDatabase.columns(table: String) = query("PRAGMA table_info($table)").use { rows ->
+        buildList { while (rows.moveToNext()) add(rows.getString(1)) }
+    }
 
-        val key = byteArrayOf(1)
-        ratchetStates.save(
-            RatchetState(id, key, key, key, key, answered = AnsweredInvitation(key, key, byteArrayOf(9)))
-        )
-        assertEquals(9, ratchetStates.getByContactId(id)!!.answered!!.kemCiphertext!!.single().toInt())
+    private fun SupportSQLiteDatabase.assertFreeSpaceIsClean() {
+        assertEquals(0, number("PRAGMA freelist_count"))
+        assertEquals(CLEANED_ID, number("PRAGMA application_id"))
     }
 }

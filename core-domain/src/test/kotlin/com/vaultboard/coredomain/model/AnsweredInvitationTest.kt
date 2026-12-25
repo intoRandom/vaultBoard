@@ -13,8 +13,8 @@ class AnsweredInvitationTest {
 
     @Test
     fun `only the same invitation repeats its reply`() {
-        assertArrayEquals(byteArrayOf(3, 4), answered.responseNonceFor(byteArrayOf(1, 2)))
-        assertNull(answered.responseNonceFor(byteArrayOf(9, 9)))
+        assertArrayEquals(byteArrayOf(3, 4), answered.responseTo(byteArrayOf(1, 2)))
+        assertNull(answered.responseTo(byteArrayOf(9, 9)))
     }
 
     @Test

@@ -81,9 +81,43 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
 }
 
 /**
+ * QR v4 (definitions.md §8): invitaciones de un solo uso y su duración. La clave ML-KEM propia pasa a ser
+ * temporal, así que se borra la fija y se limpia el espacio libre. Contactos, sesiones y marcas de
+ * verificado se conservan; solo deja de poder repetirse una respuesta en el formato anterior.
+ */
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `invitations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`code` BLOB NOT NULL, `ratchetMode` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`expiresAt` INTEGER NOT NULL, `payload` BLOB NOT NULL, `ephemeralPrivateKey` BLOB NOT NULL, " +
+                "`kemPrivateKey` BLOB)"
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_invitations_code` ON `invitations` (`code`)")
+        db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `invitationValidity` INTEGER NOT NULL DEFAULT 86400000")
+        for (column in listOf("answeredInitNonce", "answeredResponseNonce", "answeredKemCiphertext")) {
+            db.execSQL("ALTER TABLE `ratchet_states` DROP COLUMN `$column`")
+        }
+        db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredCode` BLOB")
+        db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredResponse` BLOB")
+        db.execSQL("ALTER TABLE `contacts` DROP COLUMN `kemKeyHash`")
+        db.execSQL("DELETE FROM `identity` WHERE `id` <> 0")
+        db.execSQL("PRAGMA application_id = 0")
+    }
+}
+
+/** La duración se elige al crear cada invitación (definitions.md §8): deja de ser un ajuste. */
+internal val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `app_settings` DROP COLUMN `invitationValidity`")
+    }
+}
+
+/**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
 internal val ALL_MIGRATIONS = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+    MIGRATION_7_8, MIGRATION_8_9
 )

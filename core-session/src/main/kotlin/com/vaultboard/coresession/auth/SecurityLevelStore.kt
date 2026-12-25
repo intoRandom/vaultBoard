@@ -25,9 +25,6 @@ import kotlinx.coroutines.withContext
 private const val STORE_NAME = "security_level"
 private val Context.securityLevelDataStore by preferencesDataStore(name = STORE_NAME)
 
-/** Sobres nuevos de las claves propias que la DB quizá no llegó a guardar. [kem]: null si no hay clave ML-KEM. */
-internal class PendingOwnKeys(val identity: PassphraseEnvelope, val kem: PassphraseEnvelope?)
-
 /**
  * Persists the only things the app is allowed to know before unlocking the DB (doc: "lo unico
  * que deberia saber la app es el level_app"):
@@ -35,7 +32,8 @@ internal class PendingOwnKeys(val identity: PassphraseEnvelope, val kem: Passphr
  * - the DB_KEY's PassphraseEnvelope: needed to even begin deriving DB_KEY (chicken-and-egg —
  *   it can't live inside the DB it unlocks). Base64-encoded, plain storage; the envelope's own
  *   AEAD is what protects it, not this store.
- * - [PendingOwnKeys], solo mientras dura un cambio de seguridad ([SecurityUpdate]).
+ * - el sobre nuevo de la clave propia, que la DB quizá no llegó a guardar: solo mientras dura un cambio
+ *   de seguridad ([SecurityUpdate]).
  */
 class SecurityLevelStore internal constructor(private val store: DataStore<Preferences>, private val directory: File) {
 
@@ -45,8 +43,7 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
 
     private val levelKey = intPreferencesKey("level_app")
     private val dbEnvelope = EnvelopeKeys("db_envelope")
-    private val pendingIdentity = EnvelopeKeys("pending_identity_envelope")
-    private val pendingKem = EnvelopeKeys("pending_kem_envelope")
+    private val pendingIdentityKeys = EnvelopeKeys("pending_identity_envelope")
 
     suspend fun readAppLevel(): SecurityLevel? =
         store.data.firstOrNull()?.get(levelKey)?.let(SecurityLevel.entries::getOrNull)
@@ -62,26 +59,20 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     }
 
     /** Todo en una sola escritura: o queda completo o no queda nada. */
-    internal suspend fun writeSecurity(level: SecurityLevel, envelope: PassphraseEnvelope, pending: PendingOwnKeys?) {
+    internal suspend fun writeSecurity(level: SecurityLevel, envelope: PassphraseEnvelope, pendingIdentity: PassphraseEnvelope?) {
         store.edit {
             it[levelKey] = level.ordinal
             dbEnvelope.write(it, envelope)
-            pendingIdentity.write(it, pending?.identity)
-            pendingKem.write(it, pending?.kem)
+            pendingIdentityKeys.write(it, pendingIdentity)
         }
         flushDirectory()
     }
 
-    internal suspend fun readPendingOwnKeys(): PendingOwnKeys? {
-        val prefs = store.data.firstOrNull() ?: return null
-        return PendingOwnKeys(pendingIdentity.read(prefs) ?: return null, pendingKem.read(prefs))
-    }
+    internal suspend fun readPendingIdentity(): PassphraseEnvelope? =
+        store.data.firstOrNull()?.let(pendingIdentityKeys::read)
 
-    internal suspend fun clearPendingOwnKeys() {
-        store.edit {
-            pendingIdentity.write(it, null)
-            pendingKem.write(it, null)
-        }
+    internal suspend fun clearPendingIdentity() {
+        store.edit { pendingIdentityKeys.write(it, null) }
     }
 
     /**

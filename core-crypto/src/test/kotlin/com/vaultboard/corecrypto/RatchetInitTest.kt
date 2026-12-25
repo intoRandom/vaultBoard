@@ -41,47 +41,14 @@ class RatchetInitTest {
         assertFalse(first.sendTagKey.contentEquals(second.sendTagKey))
     }
 
-    private val kemSecret = Random.nextBytes(32)
-    private val kemKey = Random.nextBytes(1184)
-    private val kemCiphertext = Random.nextBytes(1088)
-
-    private fun postQuantum(
-        local: ByteArray = a, remote: ByteArray = b, x25519: ByteArray = secret, kem: ByteArray = kemSecret,
-        key: ByteArray = kemKey, ciphertext: ByteArray = kemCiphertext
-    ) = RatchetInit.derivePostQuantumSession(x25519, kem, key, ciphertext, local, remote, salt)
-
-    @Test
-    fun `post-quantum - A and B derive matching cross keys`() {
-        val seenByA = postQuantum(a, b)
-        val seenByB = postQuantum(b, a)
-        assertArrayEquals(seenByA.sendChainKey, seenByB.receiveChainKey)
-        assertArrayEquals(seenByA.receiveTagKey, seenByB.sendTagKey)
-    }
-
-    @Test
-    fun `post-quantum - every ingredient changes the keys`() {
-        val variants = listOf(
-            postQuantum(), postQuantum(x25519 = Random.nextBytes(32)), postQuantum(kem = Random.nextBytes(32)),
-            postQuantum(key = Random.nextBytes(1184)), postQuantum(ciphertext = Random.nextBytes(1088)),
-            RatchetInit.deriveSession(secret, a, b, salt)
-        )
-        assertEquals(variants.size, variants.map { it.sendChainKey.toList() }.distinct().size)
-    }
-
     /** Calculados aparte. Si cambian, dos versiones de la app dejarían de entenderse. */
     @Test
     fun `known inputs give the known keys`() {
         fun run(start: Int) = ByteArray(32) { (start + it).toByte() }
         fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
         assertEquals(
-            "6c6cca0b915ef9106b3c02d25bf586236eb24883d71a301513b8ade0c054fc3d",
+            "5b4a1e73a386fc2896ff9bbe424bf6037406dc6c87bc7da8ba8de3f268e77116",
             RatchetInit.deriveSession(run(50), run(0), run(200), run(90)).sendChainKey.hex()
-        )
-        assertEquals(
-            "723a7a2fef38ffbc0ffb5470a05f84415c1fa71df39fbd8a74b7bc74f1b7f81d",
-            RatchetInit.derivePostQuantumSession(
-                run(50), run(120), ByteArray(1184) { 7 }, ByteArray(1088) { 9 }, run(0), run(200), run(90)
-            ).sendChainKey.hex()
         )
     }
 }

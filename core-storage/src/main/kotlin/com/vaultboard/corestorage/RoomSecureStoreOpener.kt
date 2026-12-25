@@ -9,6 +9,7 @@ import com.vaultboard.coredomain.data.SecureStoreSession
 import com.vaultboard.coredomain.data.SecureTransaction
 import com.vaultboard.corestorage.repository.RoomContactRepository
 import com.vaultboard.corestorage.repository.RoomIdentityRepository
+import com.vaultboard.corestorage.repository.RoomInvitationRepository
 import com.vaultboard.corestorage.repository.RoomRatchetStateRepository
 import com.vaultboard.corestorage.repository.RoomSettingsRepository
 import com.vaultboard.corestorage.repository.RoomVaultRepository
@@ -34,6 +35,7 @@ private class RoomSecureStoreSession(
     override val contacts = RoomContactRepository(database.contactDao(), database.vaultItemDao())
     override val ratchetStates = RoomRatchetStateRepository(database.ratchetStateDao())
     override val identity = RoomIdentityRepository(database.identityDao())
+    override val invitations = RoomInvitationRepository(database.invitationDao())
     override val settings = RoomSettingsRepository(database.appSettingsDao())
     override val vault = RoomVaultRepository(database.vaultItemDao())
 

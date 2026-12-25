@@ -4,6 +4,7 @@ package com.vaultboard.coredomain.data
 
 import com.vaultboard.coredomain.repository.ContactRepository
 import com.vaultboard.coredomain.repository.IdentityRepository
+import com.vaultboard.coredomain.repository.InvitationRepository
 import com.vaultboard.coredomain.repository.RatchetStateRepository
 import com.vaultboard.coredomain.repository.SettingsRepository
 import com.vaultboard.coredomain.repository.VaultRepository
@@ -17,6 +18,7 @@ interface SecureTransaction {
     val contacts: ContactRepository
     val ratchetStates: RatchetStateRepository
     val identity: IdentityRepository
+    val invitations: InvitationRepository
     val settings: SettingsRepository
     val vault: VaultRepository
 }
