@@ -25,12 +25,14 @@ object BiometricUnlock {
     /**
      * Con [cipher] (de IdentityKeystoreWrapper, sin usar) autoriza una sola operación con la clave de
      * Keystore. Sin él solo confirma que está el dueño del teléfono, sin abrir nada.
+     * [description]: qué se confirma, dentro del aviso del sistema, que otras apps no pueden cambiar.
      * Cancelar la corrutina, en el hilo principal, cierra el aviso.
      */
     suspend fun authenticate(
         activity: FragmentActivity,
         title: String,
-        cipher: Cipher?
+        cipher: Cipher?,
+        description: String? = null
     ): BiometricUnlockResult = suspendCancellableCoroutine { continuation ->
 
         // onAuthenticationFailed no se trata: es un intento fallido y el aviso sigue abierto.
@@ -55,6 +57,7 @@ object BiometricUnlock {
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
+            .setDescription(description)
             .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
             .build()
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)

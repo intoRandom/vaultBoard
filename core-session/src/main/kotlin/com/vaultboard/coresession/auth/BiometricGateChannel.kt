@@ -3,6 +3,7 @@
 package com.vaultboard.coresession.auth
 
 import android.content.Context
+import android.content.Intent
 import com.vaultboard.corekeystore.BiometricUnlockResult
 import com.vaultboard.coresession.lifecycle.LockException
 import com.vaultboard.coresession.lifecycle.LockExceptionState
@@ -18,27 +19,38 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal object BiometricGateChannel {
 
-    private var pendingCipher: Cipher? = null
+    /** Texto propio del aviso, en lugar del general. */
+    class Text(val title: String, val description: String)
+
+    class Request(val cipher: Cipher?, val text: Text?)
+
+    private var pendingRequest: Request? = null
     private var pendingResult: CompletableDeferred<BiometricUnlockResult>? = null
 
     private var ticket: LockExceptionState.Ticket? = null
 
-    /** Tapar la pantalla con el aviso no cuenta como salir de la app, durante un tiempo limitado. */
-    fun request(context: Context, cipher: Cipher?): CompletableDeferred<BiometricUnlockResult> {
+    /**
+     * Muestra el aviso y espera la respuesta. Tapar la pantalla con él no cuenta como salir de la app,
+     * durante un tiempo limitado.
+     */
+    suspend fun request(context: Context, cipher: Cipher?, text: Text? = null): BiometricUnlockResult {
         val deferred = CompletableDeferred<BiometricUnlockResult>()
-        pendingCipher = cipher
+        pendingRequest = Request(cipher, text)
         pendingResult = deferred
         ticket = LockException.begin(context, LockException.Reason.BIOMETRICS)
-        return deferred
+        context.startActivity(
+            Intent(context, BiometricGateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return deferred.await()
     }
 
-    fun takeCipher(): Cipher? = pendingCipher
+    fun currentRequest(): Request? = pendingRequest
 
     /** Si ya se bloqueó, una huella que llega tarde no abre nada. */
     fun resolve(outcome: BiometricUnlockResult) {
         val onTime = ticket?.let(LockException::finish) ?: false
         pendingResult?.complete(if (onTime) outcome else BiometricUnlockResult.Cancelled)
-        pendingCipher = null
+        pendingRequest = null
         pendingResult = null
         ticket = null
     }

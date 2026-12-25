@@ -90,10 +90,19 @@ internal class RiskScanner(
 
     private fun isResigned(): Boolean {
         val expected = officialSignature ?: return false
-        val signers = packageManager
-            .getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            .signingInfo?.apkContentsSigners.orEmpty()
-        return !isOfficial(expected, signers.map { sha256(it.toByteArray()) })
+        return !isOfficial(expected, signersOf(context.packageName))
+    }
+
+    /** SHA-256 (hex) de los certificados con que está firmada una app. */
+    private fun signersOf(packageName: String): List<String> = packageManager
+        .getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        .signingInfo?.apkContentsSigners.orEmpty().map { sha256(it.toByteArray()) }
+
+    /** Si no se puede leer la firma, el servicio se avisa igual. */
+    private fun signersOrNone(packageName: String): List<String> = try {
+        signersOf(packageName)
+    } catch (_: PackageManager.NameNotFoundException) {
+        emptyList()
     }
 
     /** Solo los de terceros: los preinstalados (TalkBack) forman parte del sistema. */
@@ -104,15 +113,31 @@ internal class RiskScanner(
             .filter { it.serviceInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
             .mapTo(LinkedHashSet()) {
                 val name = ComponentName(it.serviceInfo.packageName, it.serviceInfo.name).flattenToString()
-                Risk(RiskType.ACCESSIBILITY, name, visibleLabel(it.loadLabel(packageManager), it.serviceInfo.packageName))
+                val identity = serviceIdentity(name, signersOrNone(it.serviceInfo.packageName))
+                Risk(RiskType.ACCESSIBILITY, identity, visibleLabel(it.loadLabel(packageManager), it.serviceInfo.packageName))
             }
 }
 
-/** El nombre lo elige la otra app: en una línea, acotado y siempre junto a su paquete. */
+/**
+ * El nombre del paquete y de la clase los elige quien hace la app: sin la firma, otra app con los mismos
+ * heredaría la alerta silenciada de la original.
+ */
+internal fun serviceIdentity(component: String, signers: List<String>): String =
+    "$component ${signers.sorted().joinToString("+")}"
+
+/** Aíslan el nombre: su sentido de escritura no afecta a lo que va detrás. */
+private const val ISOLATE_START = '\u2068'
+private const val ISOLATE_END = '\u2069'
+
+/**
+ * El nombre lo elige la otra app: en una línea, acotado, sin caracteres invisibles, que podrían reordenar
+ * el texto, y siempre junto a su paquete.
+ */
 internal fun visibleLabel(label: CharSequence, packageName: String): String {
-    val name = label.map { if (it.isISOControl() || it.isWhitespace()) ' ' else it }
+    val name = label.filterNot { Character.getType(it) == Character.FORMAT.toInt() }
+        .map { if (it.isISOControl() || it.isWhitespace()) ' ' else it }
         .joinToString("").trim().take(MAX_LABEL_CHARS)
-    return if (name.isEmpty()) packageName else "$name ($packageName)"
+    return if (name.isEmpty()) packageName else "$ISOLATE_START$name$ISOLATE_END ($packageName)"
 }
 
 private fun sha256(bytes: ByteArray): String =

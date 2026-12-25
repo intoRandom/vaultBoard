@@ -2,7 +2,6 @@
 
 package com.vaultboard.coresession.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -24,7 +23,6 @@ import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.corekeystore.BiometricUnlockResult
 import com.vaultboard.corekeystore.WrappedKeyMaterial
-import com.vaultboard.coresession.auth.BiometricGateActivity
 import com.vaultboard.coresession.auth.BiometricGateChannel
 import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.auth.PassphraseValidator
@@ -175,11 +173,7 @@ private fun AuthForm(
         if (autoSubmit) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return BiometricUnlockResult.Cancelled
         lockCount = sessionVault.lockCount
-        val result = BiometricGateChannel.request(context, cipher)
-        context.startActivity(
-                Intent(context, BiometricGateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        return result.await()
+        return BiometricGateChannel.request(context, cipher)
     }
 
     if (submitting) {

@@ -4,7 +4,6 @@ package com.vaultboard.coresession.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,30 +11,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.vaultboard.corei18n.R
 import com.vaultboard.coreids.Alert
+import com.vaultboard.corekeystore.BiometricUnlockResult
+import com.vaultboard.coresession.auth.BiometricGateChannel
+import com.vaultboard.coresession.coroutines.launchCatching
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.vault.LockReason
+import com.vaultboard.coreui.components.DescriptionText
+import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.ItemCard
 import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PrimaryButton
-import com.vaultboard.coreui.components.VaultTextField
-import com.vaultboard.coreui.components.rememberFieldValidation
 
 /**
  * Escanea antes de mostrar [content] (definitions.md §11). Al desbloquear o configurar, las alertas
- * se confirman escribiendo una palabra. Con la sesión ya abierta, una alerta que el usuario no ha
+ * se confirman con la huella. Con la sesión ya abierta, una alerta que el usuario no ha
  * visto la cierra: el siguiente desbloqueo la mostrará.
  */
 @Composable
@@ -66,58 +65,48 @@ internal fun RiskGate(mode: AuthBlockMode, content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Se confirma con huella o PIN del teléfono: un servicio de accesibilidad, que puede ser lo detectado, sabe
+ * leer esta pantalla y pulsar sus botones, pero no responder al aviso del sistema. Ese aviso repite qué se
+ * ha detectado, para que nadie lo confunda con el desbloqueo normal.
+ */
 @Composable
 private fun RiskWarning(alerts: List<Alert>, onConfirmed: () -> Unit) {
+    val context = LocalContext.current
     val resources = LocalResources.current
-    val challenge = remember { RiskChallenge(resources.getStringArray(R.array.alert_words).toList()) }
-    var word by remember { mutableStateOf(challenge.word) }
-    var answer by remember { mutableStateOf("") }
-    val validation = rememberFieldValidation(answer) {
-        if (it.isBlank()) resources.getString(R.string.alerts_word_required) else null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var confirming by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val prompt = BiometricGateChannel.Text(
+        title = stringResource(R.string.alerts_prompt_title),
+        description = stringResource(R.string.alerts_prompt_description, alerts.map { it.risk.title() }.joinToString("\n"))
+    )
+
+    fun confirm() {
+        // Otra app podría pulsar el botón: el aviso no debe salir sobre ella.
+        if (confirming || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        confirming = true
+        error = null
+        scope.launchCatching(onError = {
+            error = resources.getString(it.userMessage())
+            confirming = false
+        }) {
+            when (val result = BiometricGateChannel.request(context, cipher = null, text = prompt)) {
+                is BiometricUnlockResult.Success -> onConfirmed()
+                is BiometricUnlockResult.Failure -> error = result.message ?: resources.getString(R.string.error_generic)
+                is BiometricUnlockResult.Cancelled -> Unit
+            }
+            confirming = false
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.alerts_found), style = MaterialTheme.typography.titleMedium)
         alerts.forEach { ItemCard(title = it.risk.title(), description = it.risk.description()) }
-        Text(
-            highlightWord(stringResource(R.string.alerts_word_instructions, word), word),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        VaultTextField(
-            value = answer,
-            onValueChange = { answer = it },
-            label = stringResource(R.string.alerts_word),
-            error = validation.error,
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false)
-        )
-        PrimaryButton(stringResource(R.string.action_continue), onClick = {
-            if (validation.validate()) {
-                if (challenge.matches(answer)) {
-                    onConfirmed()
-                } else {
-                    challenge.renew()
-                    word = challenge.word
-                    validation.reject(resources.getString(R.string.alerts_word_incorrect))
-                }
-            }
-        })
-    }
-}
-
-/** La palabra, como un recuadro de código dentro de la frase: se distingue sin sacarla del texto. */
-@Composable
-private fun highlightWord(text: String, word: String): AnnotatedString {
-    val style = SpanStyle(
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        background = MaterialTheme.colorScheme.primaryContainer,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold
-    )
-    return buildAnnotatedString {
-        append(text.substringBefore(word))
-        // Espacios que no se separan de la palabra: dan margen al recuadro.
-        withStyle(style) { append("\u00A0$word\u00A0") }
-        append(text.substringAfter(word))
+        DescriptionText(stringResource(R.string.alerts_instructions))
+        error?.let { ErrorText(it) }
+        if (confirming) LoadingBlock(stringResource(R.string.auth_verifying))
+        else PrimaryButton(stringResource(R.string.action_continue), onClick = ::confirm)
     }
 }

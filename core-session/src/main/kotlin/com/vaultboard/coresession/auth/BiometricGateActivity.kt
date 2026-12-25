@@ -32,17 +32,19 @@ internal class BiometricGateActivity : FragmentActivity() {
         window.blockCaptures(true)
         window.blockOverlays()
 
-        val cipher = BiometricGateChannel.takeCipher()
+        val request = BiometricGateChannel.currentRequest()
+        val cipher = request?.cipher
 
         val prompt = lifecycleScope.launch {
             val outcome =
                 try {
                     BiometricUnlock.authenticate(
                         this@BiometricGateActivity,
-                        title = getString(
+                        title = request?.text?.title ?: getString(
                             if (cipher != null) R.string.biometric_unlock_title else R.string.biometric_confirm_title
                         ),
-                        cipher = cipher
+                        cipher = cipher,
+                        description = request?.text?.description
                     )
                 } catch (e: CancellationException) {
                     throw e

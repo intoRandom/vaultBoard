@@ -2,6 +2,7 @@ package com.vaultboard.coreids
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,8 +58,22 @@ class ChecksTest {
 
     @Test
     fun labels_areOneLineAndNameTheirPackage() {
-        assertEquals("All good (com.evil)", visibleLabel("All\ngood", "com.evil"))
+        assertEquals("\u2068All good\u2069 (com.evil)", visibleLabel("All\ngood", "com.evil"))
         assertEquals("com.evil", visibleLabel(" \n", "com.evil"))
-        assertEquals(60 + " (com.evil)".length, visibleLabel("x".repeat(500), "com.evil").length)
+        assertEquals(62 + " (com.evil)".length, visibleLabel("x".repeat(500), "com.evil").length)
+    }
+
+    @Test
+    fun labels_cannotReorderTheirPackage() {
+        assertEquals("\u2068TalkBack\u2069 (com.evil)", visibleLabel("Talk\u202EBack\u2066\u200B", "com.evil"))
+        assertEquals("com.evil", visibleLabel("\u202E\u2067", "com.evil"))
+    }
+
+    @Test
+    fun serviceIdentity_dependsOnTheSignature_notOnItsOrder() {
+        val original = serviceIdentity("com.a/.S", listOf("aa", "bb"))
+        assertEquals(original, serviceIdentity("com.a/.S", listOf("bb", "aa")))
+        assertNotEquals(original, serviceIdentity("com.a/.S", listOf("aa")))
+        assertNotEquals(original, serviceIdentity("com.a/.S", emptyList()))
     }
 }

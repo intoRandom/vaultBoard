@@ -46,7 +46,7 @@ Teclado Android nativo orientado a privacidad, que funciona como una capa de cif
 | Teclado obligatorio: guía de activación y bloqueo si no es el seleccionado | [implementado] (6.2) |
 | Sistema de componentes UI con descripciones de contenido | [implementado] (sección 13); las pantallas nuevas deben usarlo |
 | Modo pánico: borrado total desde Settings | Descartado (sección 12) |
-| IDS local: detección, alerta con palabra al desbloquear y vista Alerts | [implementado] (sección 11) |
+| IDS local: detección, alerta que se confirma con huella al desbloquear y vista Alerts | [implementado] (sección 11) |
 | Protección post-cuántica (híbrida) | [implementado] (sección 9) |
 | Envío y recepción de archivos cifrados (`.vltb`) | [implementado] |
 | Vault cifrado de archivos y textos | [implementado] |
@@ -216,7 +216,7 @@ Componente compartido entre Main App e IME, cuatro modos (`SETUP_NEW`, `LOGIN`, 
 - **Ninguna pantalla pide la passphrase por su cuenta.** Si la acción abre la clave privada, pasa `usesPrivateKey = true`: el bloque la pide y la comprueba antes de la biometría.
 - Devuelve `AuthBlockResult.Ready(currentPassphrase, newPassphrase, authenticatedCipher, currentInnerWrapped, freshDbKey, lockCount)`.
 
-**`ConfirmAction`** (`core-session/ui`) es el único recorrido de lo que se confirma antes de hacerse (borrar y exportar en el vault, eliminar un contacto): aviso → botón → `CRITICAL_ACTION` → acción.
+**`ConfirmAction`** (`core-session/ui`) es el único recorrido de lo que se confirma antes de hacerse (borrar y exportar en el vault, eliminar un contacto, silenciar una alerta): aviso → botón → `CRITICAL_ACTION` → acción.
 
 ### 5.6 Flujo de biometría **[implementado]**
 
@@ -433,13 +433,13 @@ No se usan: los puertos de Frida (exigen `INTERNET`), `test-keys` (falso positiv
 **Reacción**
 
 1. Se escanea en cada desbloqueo, en la configuración inicial, al abrir el panel y en cada acción crítica. No hay vigilancia continua.
-2. Al desbloquear, si hay alertas sin silenciar, se listan y hay que escribir una **palabra aleatoria** que aparece en el texto. Cambia tras un fallo. Después sigue la autenticación normal.
+2. Al desbloquear, si hay alertas sin silenciar, se listan y hay que **confirmar con la huella o el PIN del teléfono**. El aviso del sistema repite qué se ha detectado, para no confundirlo con el desbloqueo. Después sigue la autenticación normal. Antes se escribía una palabra, pero un servicio de accesibilidad podía leerla y responder por el usuario.
 3. Se pide **en cada desbloqueo mientras el riesgo siga presente**.
 4. Con la sesión abierta, una alerta que el usuario no ha visto invalida la sesión (5.8).
 
-**Settings → Alerts**: lista todo lo detectado alguna vez, con un interruptor por alerta para silenciarla, y permite escanear a mano. Solo aparece lo ya detectado, así que nada puede silenciarse por adelantado. Una alerta que desaparece y vuelve conserva su interruptor.
+**Settings → Alerts**: lista todo lo detectado alguna vez, con un interruptor por alerta para silenciarla, y permite escanear a mano. Solo aparece lo ya detectado, así que nada puede silenciarse por adelantado. Una alerta que desaparece y vuelve conserva su interruptor; en accesibilidad, solo si la app tiene la misma firma. **Silenciar pide autenticación** (`ConfirmAction`); volver a activar, no.
 
-**Datos guardados**: DataStore propio, sin cifrar, porque se lee antes de desbloquear: tipo, primera y última fecha, si está silenciada y, en accesibilidad, el nombre del servicio. Máximo 50 entradas. Si no se puede leer, nada se considera silenciado.
+**Datos guardados**: DataStore propio, sin cifrar, porque se lee antes de desbloquear: tipo, primera y última fecha, si está silenciada y, en accesibilidad, el nombre del servicio y la firma de su app. Máximo 50 entradas. Si no se puede leer, nada se considera silenciado.
 
 **Compilaciones debug**: depurador, emulador y firma nacen silenciados. Para simular detecciones, que se olvidan al cerrarse el proceso:
 
@@ -565,7 +565,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
 | Passphrase brute-force | Argon2id, sin oráculo de verificación | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | [implementado]; accesibilidad sin comprobar en Android 14+ |
-| Root / instrumentación | IDS con alerta y palabra al desbloquear (11) | [implementado]; la comprobación de firma espera a la clave de release |
+| Root / instrumentación | IDS con alerta confirmada con huella al desbloquear (11) | [implementado]; la comprobación de firma espera a la clave de release |
 | Sustitución de QR (MITM) | Código de seguridad comparado de viva voz (4) | [implementado] |
 | QR alterado, repetido o viejo | Invitaciones de un solo uso con caducidad y sello en la respuesta (8) | [implementado] |
 | Robo posterior de la clave privada | Claves temporales por intercambio (8) | [implementado] en sesiones creadas con QR v4 |

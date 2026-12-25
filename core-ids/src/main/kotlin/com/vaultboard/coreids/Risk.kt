@@ -7,7 +7,7 @@ enum class RiskType { ROOT, TAMPERING, DEBUGGER, SIGNATURE, EMULATOR, ACCESSIBIL
 
 /**
  * Condición que compromete la ejecución. [detail] distingue varias del mismo tipo (el servicio de
- * accesibilidad); [label] es su nombre visible y no cuenta para la identidad.
+ * accesibilidad y la firma de su app); [label] es su nombre visible y no cuenta para la identidad.
  */
 class Risk(val type: RiskType, val detail: String = "", val label: String = "") {
     override fun equals(other: Any?) = other is Risk && other.type == type && other.detail == detail

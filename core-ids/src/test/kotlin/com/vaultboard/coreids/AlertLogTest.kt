@@ -30,6 +30,14 @@ class AlertLogTest {
     }
 
     @Test
+    fun anImpostorWithTheSameName_warnsAgain() {
+        fun signedBy(signer: String) = Risk(RiskType.ACCESSIBILITY, serviceIdentity("com.a/.S", listOf(signer)), "A (com.a)")
+        val muted = AlertLog.setMuted(record(emptyList(), signedBy("aa"), now = 1), signedBy("aa"), true)
+        assertFalse(record(muted, signedBy("bb"), now = 2).first { it.risk == signedBy("bb") }.muted)
+        assertTrue(record(muted, signedBy("aa"), now = 2).single().muted)
+    }
+
+    @Test
     fun aRiskThatComesBack_keepsItsSwitchAndFirstDate() {
         val muted = AlertLog.setMuted(record(emptyList(), root, now = 1), root, true)
         val gone = record(muted, now = 2)

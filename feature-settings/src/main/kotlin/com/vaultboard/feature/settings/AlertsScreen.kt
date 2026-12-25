@@ -13,10 +13,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corei18n.R
 import com.vaultboard.coreids.Alert
 import com.vaultboard.coreids.RiskMonitor
+import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coresession.coroutines.launchCatching
+import com.vaultboard.coresession.ui.ConfirmAction
 import com.vaultboard.coresession.ui.dateTimeText
 import com.vaultboard.coresession.ui.description
 import com.vaultboard.coresession.ui.title
@@ -29,14 +32,40 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SwitchRow
 
-/** Todo lo detectado alguna vez, con un interruptor por alerta, y escaneo manual. */
+/**
+ * Todo lo detectado alguna vez, con un interruptor por alerta, y escaneo manual. Silenciar pide
+ * autenticación, porque reduce la protección; volver a activar, no.
+ */
 @Composable
-internal fun AlertsScreen(riskMonitor: RiskMonitor, onBack: () -> Unit) {
+internal fun AlertsScreen(
+    riskMonitor: RiskMonitor,
+    level: SecurityLevel,
+    entryController: EntryController,
+    onBack: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     val alerts by riskMonitor.alerts.collectAsState(initial = null)
     var scanning by remember { mutableStateOf(false) }
     var scanned by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
+
+    var turningOff by remember { mutableStateOf<Alert?>(null) }
+
+    turningOff?.let { alert ->
+        ConfirmAction(
+            title = stringResource(R.string.alerts_turn_off),
+            warning = stringResource(R.string.alerts_turn_off_warning),
+            subject = alert.risk.title(),
+            destructive = true,
+            level = level,
+            entryController = entryController,
+            onCancel = { turningOff = null }
+        ) {
+            riskMonitor.setMuted(alert, muted = true)
+            turningOff = null
+        }
+        return
+    }
 
     MenuScreen(
         title = stringResource(R.string.alerts_title),
@@ -79,8 +108,9 @@ internal fun AlertsScreen(riskMonitor: RiskMonitor, onBack: () -> Unit) {
                         checked = !alert.muted,
                         onCheckedChange = { enabled ->
                             error = null
-                            scope.launchCatching(onError = { error = it.userMessage() }) {
-                                riskMonitor.setMuted(alert, muted = !enabled)
+                            if (!enabled) turningOff = alert
+                            else scope.launchCatching(onError = { error = it.userMessage() }) {
+                                riskMonitor.setMuted(alert, muted = false)
                             }
                         }
                     )

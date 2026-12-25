@@ -51,7 +51,7 @@ fun SettingsScreen(session: SessionComponents, entryController: EntryController)
     }
 
     if (showAlerts) {
-        AlertsScreen(session.riskMonitor, onBack = { showAlerts = false })
+        AlertsScreen(session.riskMonitor, level, entryController, onBack = { showAlerts = false })
         return
     }
 

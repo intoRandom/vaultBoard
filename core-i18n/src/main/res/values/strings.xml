@@ -212,10 +212,11 @@
     <string name="alerts_active">Detected now. Last seen: %1$s</string>
     <string name="alerts_inactive">Not detected now. Last seen: %1$s</string>
     <string name="alerts_found">This phone may not be safe</string>
-    <string name="alerts_word_instructions">Your messages, your passphrase or your keys could be exposed. If you trust what is listed above, type the word %1$s below to go on to unlock. If you don\'t recognize it, close vaultBoard and check your phone first. You can turn off each alert in Settings.</string>
-    <string name="alerts_word">Word from the text above</string>
-    <string name="alerts_word_required">Enter the word from the text above</string>
-    <string name="alerts_word_incorrect">That is not the word. It has changed: read the text again.</string>
+    <string name="alerts_instructions">Your messages, your passphrase or your keys could be exposed. If you trust what is listed above, continue and confirm with your fingerprint or phone PIN. If you don\'t recognize it, close vaultBoard and check your phone first. You can turn off each alert in Settings.</string>
+    <string name="alerts_prompt_title">Continue despite the alert?</string>
+    <string name="alerts_prompt_description">Confirm only if you trust this:\n%1$s</string>
+    <string name="alerts_turn_off">Turn off alert</string>
+    <string name="alerts_turn_off_warning">vaultBoard won\'t ask you about this when unlocking, even while it is still there. Do it only if you recognize it and trust it.</string>
     <string name="alert_title_labeled">%1$s: %2$s</string>
     <string name="alert_root">Root access</string>
     <string name="alert_root_description">This phone seems to be rooted. Apps with root access can read everything vaultBoard protects.</string>
@@ -229,48 +230,6 @@
     <string name="alert_emulator_description">vaultBoard is not running on a real phone. Whoever controls the computer can read its data.</string>
     <string name="alert_accessibility">Accessibility service</string>
     <string name="alert_accessibility_description">This app can read the screen and act for you. Some need it to work, such as screen readers and password managers.</string>
-    <string-array name="alert_words">
-        <item>lantern</item>
-        <item>harbor</item>
-        <item>meadow</item>
-        <item>copper</item>
-        <item>orchard</item>
-        <item>pebble</item>
-        <item>velvet</item>
-        <item>thunder</item>
-        <item>saddle</item>
-        <item>willow</item>
-        <item>marble</item>
-        <item>compass</item>
-        <item>feather</item>
-        <item>garden</item>
-        <item>hammer</item>
-        <item>island</item>
-        <item>jacket</item>
-        <item>kettle</item>
-        <item>ladder</item>
-        <item>magnet</item>
-        <item>needle</item>
-        <item>oyster</item>
-        <item>pencil</item>
-        <item>quarry</item>
-        <item>ribbon</item>
-        <item>sailor</item>
-        <item>tunnel</item>
-        <item>umbrella</item>
-        <item>violin</item>
-        <item>walnut</item>
-        <item>yellow</item>
-        <item>zipper</item>
-        <item>anchor</item>
-        <item>basket</item>
-        <item>candle</item>
-        <item>desert</item>
-        <item>engine</item>
-        <item>falcon</item>
-        <item>glacier</item>
-        <item>helmet</item>
-    </string-array>
 
     <!-- About -->
     <string name="about_title">About</string>
