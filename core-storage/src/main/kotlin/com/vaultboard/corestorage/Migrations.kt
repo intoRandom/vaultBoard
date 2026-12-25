@@ -69,7 +69,21 @@ internal val MIGRATION_5_6 = object : Migration(5, 6) {
 }
 
 /**
+ * Quita la copia de las claves privadas propias que se abría sin la passphrase (definitions.md §5.1).
+ * Siguen en su sobre. Pide además limpiar otra vez el espacio libre, para que no quede rastro de ella.
+ */
+internal val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `identity` DROP COLUMN `innerCiphertext`")
+        db.execSQL("ALTER TABLE `identity` DROP COLUMN `innerIv`")
+        db.execSQL("PRAGMA application_id = 0")
+    }
+}
+
+/**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
-internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+internal val ALL_MIGRATIONS = arrayOf(
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+)

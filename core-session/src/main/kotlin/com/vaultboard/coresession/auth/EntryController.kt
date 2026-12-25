@@ -35,6 +35,8 @@ class EntryController(
         private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()
 ) {
 
+    private val securityUpdate = SecurityUpdate(levelStore, OwnKeyProtection())
+
     suspend fun evaluateEntry(): AppEntryDecision {
         val level = levelStore.readAppLevel() ?: return AppEntryDecision.NeedsWizard
         return if (level == SecurityLevel.LOW) {
@@ -86,12 +88,16 @@ class EntryController(
             mainDataController: MainDataController,
             freshKeyForHigh: ByteArray? = null
     ) {
-        dataAccess.transaction(freshKeyForHigh) {
+        val finished = dataAccess.transaction(freshKeyForHigh) {
+            // Antes de comparar niveles: tras un cambio interrumpido, el de la DB es el anterior.
+            val finished = securityUpdate.finishPending(this)
             val dbLevel = settings.getSecurityLevel()
             if (dbLevel != null && levelStore.readAppLevel() != dbLevel) {
                 levelStore.writeAppLevel(dbLevel)
             }
             mainDataController.setData(contacts = contacts.getAllSummaries())
+            finished
         }
+        if (finished) levelStore.clearPendingOwnKeys()
     }
 }

@@ -145,11 +145,13 @@ SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 | **DB_KEY** (abre SQLCipher) | Wrapping key con `setUserAuthenticationRequired(true)` — exige biometría | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
 | **Identity private key** (X25519) | Wrapping key **sin** auth requerida — vive dentro de la DB ya desbloqueada | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
 
-Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private key, una vez dentro de la DB, solo requiere passphrase.
+Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private key, una vez dentro de la DB, solo requiere passphrase. En la DB está únicamente su sobre de passphrase: la capa de Keystore no exige autenticación, así que nunca se guarda suelta. Por eso cambiar el nivel o la passphrase abre el sobre con la passphrase actual.
 
 **Nivel LOW — KDF precalculado [implementado]**: en LOW la passphrase es `""`. El resultado de Argon2id(`""`, salt) se calcula una vez al crear o cambiar el envelope (wizard / `SecurityController`) y se guarda junto al envelope de DB_KEY (`emptyPassphraseKey`), así que desbloquear no ejecuta Argon2. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Un envelope LOW anterior se completa solo en su primer desbloqueo. El envelope de la identity key no lo guarda: solo se abre al agregar un contacto, que ya muestra un estado de carga.
 
 **Ejecución del KDF [implementado]**: Argon2id (64 MB, 3 iteraciones, paralelismo 4) se ejecuta siempre fuera del hilo principal (`Dispatchers.Default`): `PassphraseEnvelopeCipher.wrap/unwrap` son `suspend` y cambian de hilo por sí mismas, así que ningún caller puede bloquear la UI. Antes corría en el hilo principal y era la causa verificada de los ANR ("la app no responde").
+
+**Cambio de passphrase a prueba de cortes [implementado]** (`SecurityUpdate`): el sobre de DB_KEY está en DataStore y los de las claves propias, en la DB, así que no se pueden escribir a la vez. Una sola escritura en DataStore decide el cambio: nivel, sobre de DB_KEY y copia de los nuevos sobres de las claves propias. Si se corta antes, no cambia nada; si se corta después, el siguiente desbloqueo completa la DB y borra la copia. Mientras existe, esa copia tiene las mismas dos capas que en la DB.
 
 ### 5.2 Niveles de seguridad (Low/Medium/High)
 
@@ -262,11 +264,11 @@ No se suman: durante una `LockException` cuenta solo su límite, y la inactivida
 
 ### 5.9 Esquema de la DB y migraciones **[implementado]**
 
-- El esquema actual es **v6** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`; v6, la tabla `vault_items`). La clave ML-KEM propia ocupa una segunda fila de `identity`. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- El esquema actual es **v7** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`; v6, la tabla `vault_items`; v7 quita de `identity` la copia de las claves privadas sin capa de passphrase). La clave ML-KEM propia ocupa una segunda fila de `identity`. Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
 - Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
 - `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
 - Excepción anterior a la publicación: 1→2 elimina los contactos.
-- **Borrado sin restos**: `PRAGMA secure_delete` en cada conexión; lo borrado se sobrescribe. `application_id` marca que ya se compactó (`VACUUM`) una vez para limpiar los borrados anteriores a esto.
+- **Borrado sin restos**: `PRAGMA secure_delete` en cada conexión; lo borrado se sobrescribe. `application_id` marca que ya se compactó (`VACUUM`) una vez para limpiar los borrados anteriores a esto; la migración a v7 lo pide otra vez.
 
 ## 6. Teclado (IME)
 
@@ -532,7 +534,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Storage | SQLCipher (AES), gateado por DB_KEY | [implementado] |
 | Apertura de la DB | DB_KEY (256 bits aleatorios) como key raw de SQLCipher, sin PBKDF2 por apertura (`SqlCipherRawKey`) | [implementado]. Las DB creadas antes de este cambio no se pueden abrir: requiere reinstalación limpia |
 | Estabilidad | Trabajo pesado fuera del hilo principal (`SecureDataAccess` abre la DB en `Dispatchers.IO` y serializa las operaciones); corrutinas de UI con `launchCatching` y `CoroutineExceptionHandler` en el scope del IME; StrictMode en debug (solo log) | [implementado] |
-| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v6) | [implementado] (5.9) |
+| Migraciones de esquema | Migraciones Room explícitas, sin `fallbackToDestructiveMigration`; esquemas congelados (actual: v7) | [implementado] (5.9) |
 | Sesión | `SessionVault` único + matriz de invalidación (5.8) | [implementado] |
 | Mensajería | X25519 + ratchet simétrico + AES-GCM, tolerante a pérdidas y desorden | [implementado] (4.1) |
 | Post-cuántico | Híbrido X25519 + ML-KEM-768, por contacto | [implementado] (9) |

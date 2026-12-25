@@ -11,7 +11,8 @@ import androidx.room.PrimaryKey
  *
  * The private key is wrapped twice before reaching this table (doc: identity key requires
  * passphrase, not biometrics — the DB itself is the biometric gate):
- * 1. Keystore-wrapped (AES-GCM, biometric-gated at unlock time) -> inner ciphertext/iv.
+ * 1. Keystore-wrapped (AES-GCM, no user authentication) -> never stored on its own: it would open the
+ * key without the passphrase.
  * 2. That result wrapped again with a passphrase-derived key (Argon2id, same pattern as
  * ```
  *      DbEnvelope) -> outer ciphertext/iv/salt. Empty passphrase ("") for Low — same code path.
@@ -22,8 +23,6 @@ import androidx.room.PrimaryKey
 internal data class IdentityEntity(
         @PrimaryKey val id: Int,
         val publicKey: ByteArray,
-        val innerCiphertext: ByteArray,
-        val innerIv: ByteArray,
         val envelopeCiphertext: ByteArray,
         val envelopeIv: ByteArray,
         val envelopeSalt: ByteArray
@@ -38,8 +37,6 @@ internal data class IdentityEntity(
         if (other !is IdentityEntity) return false
         return id == other.id &&
                 publicKey.contentEquals(other.publicKey) &&
-                innerCiphertext.contentEquals(other.innerCiphertext) &&
-                innerIv.contentEquals(other.innerIv) &&
                 envelopeCiphertext.contentEquals(other.envelopeCiphertext) &&
                 envelopeIv.contentEquals(other.envelopeIv) &&
                 envelopeSalt.contentEquals(other.envelopeSalt)
@@ -48,8 +45,6 @@ internal data class IdentityEntity(
     override fun hashCode(): Int {
         var result = id
         result = 31 * result + publicKey.contentHashCode()
-        result = 31 * result + innerCiphertext.contentHashCode()
-        result = 31 * result + innerIv.contentHashCode()
         result = 31 * result + envelopeCiphertext.contentHashCode()
         result = 31 * result + envelopeIv.contentHashCode()
         result = 31 * result + envelopeSalt.contentHashCode()

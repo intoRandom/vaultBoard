@@ -28,6 +28,8 @@ class SecurityController(
     private val ownKeys: OwnKeyProtection = OwnKeyProtection()
 ) {
 
+    private val update = SecurityUpdate(levelStore, ownKeys)
+
     /**
      * Devuelve siempre la DB_KEY en claro: el caller la necesita para la primera carga (en High no
      * queda cacheada en SessionVault) y es responsable de adoptarla o zeroizarla.
@@ -48,37 +50,35 @@ class SecurityController(
                 }
                 settings.setSecurityLevel(level)
 
-                levelStore.writeDbEnvelope(dbEnvelope)
-                levelStore.writeAppLevel(level)
+                levelStore.writeSecurity(level, dbEnvelope, pending = null)
             }
             rawDbKey
         }
 
     /**
      * Cambia el nivel, la passphrase o ambos. La DB_KEY y las claves propias no cambian, solo su capa de
-     * passphrase. Termina invalidando la sesión: el nuevo esquema se estrena en el siguiente login.
+     * passphrase. Si se interrumpe, no cambia nada o se completa al desbloquear. Termina invalidando la sesión: el nuevo esquema se estrena en el siguiente login.
      */
     suspend fun change(
         authenticatedCipher: Cipher,
         currentInnerWrapped: WrappedKeyMaterial,
+        currentPassphrase: String,
         newLevel: SecurityLevel,
         newPassphrase: String
     ) = withContext(NonCancellable) {
         val rawDbKey =
             withContext(Dispatchers.Default) { dbKeyProvider.unwrap(authenticatedCipher, currentInnerWrapped) }
+        var decided = false
         try {
+            val newDbEnvelope = envelopeCipher.wrap(currentInnerWrapped, newPassphrase)
             dataAccess.withRawKey(rawDbKey) {
-                val storedIdentity = identity.get() ?: error("No identity found")
-                val newDbEnvelope = envelopeCipher.wrap(currentInnerWrapped, newPassphrase)
-
-                // Todas las claves propias: la que se quedara atrás no se podría abrir más.
-                identity.save(ownKeys.rewrap(storedIdentity, newPassphrase))
-                identity.getKem()?.let { identity.saveKem(ownKeys.rewrap(it, newPassphrase)) }
-                settings.setSecurityLevel(newLevel)
-
-                levelStore.writeDbEnvelope(newDbEnvelope)
-                levelStore.writeAppLevel(newLevel)
+                update.apply(this, newDbEnvelope, newLevel, currentPassphrase, newPassphrase)
+                decided = true
             }
+            levelStore.clearPendingOwnKeys()
+        } catch (e: Exception) {
+            // Ya decidido, la passphrase nueva es la válida: el siguiente desbloqueo completa lo que falte.
+            if (!decided) throw e
         } finally {
             rawDbKey.fill(0)
         }

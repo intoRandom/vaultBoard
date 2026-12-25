@@ -69,14 +69,12 @@ internal fun VaultItemRow.toDomain(): VaultItem = with(item) {
 }
 
 internal fun IdentityEntity.toDomain() =
-    StoredIdentity(publicKey, innerCiphertext, innerIv, envelopeCiphertext, envelopeIv, envelopeSalt)
+    StoredIdentity(publicKey, envelopeCiphertext, envelopeIv, envelopeSalt)
 
 internal fun StoredIdentity.toEntity(rowId: Int) =
     IdentityEntity(
         id = rowId,
         publicKey = publicKey,
-        innerCiphertext = innerCiphertext,
-        innerIv = innerIv,
         envelopeCiphertext = envelopeCiphertext,
         envelopeIv = envelopeIv,
         envelopeSalt = envelopeSalt

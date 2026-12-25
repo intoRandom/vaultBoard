@@ -70,9 +70,9 @@ class MigrationTest {
             openMigrated {
                 val stored = identity.get()!!
                 val fields = with(stored) {
-                    listOf(publicKey, innerCiphertext, innerIv, envelopeCiphertext, envelopeIv, envelopeSalt)
+                    listOf(publicKey, envelopeCiphertext, envelopeIv, envelopeSalt)
                 }
-                assertEquals("v$version", (0x0A..0x0F).toList(), fields.map { it.single().toInt() })
+                assertEquals("v$version", listOf(0x0A, 0x0D, 0x0E, 0x0F), fields.map { it.single().toInt() })
                 assertEquals("v$version", SecurityLevel.HIGH, settings.getSecurityLevel())
             }
             deleteDb()
@@ -164,10 +164,43 @@ class MigrationTest {
         }
     }
 
+    /** Las dos claves propias conservan su sobre y pierden la copia que se abría sin la passphrase. */
+    @Test
+    fun from6_removesTheCopyOutsideTheEnvelope_ofBothOwnKeys() {
+        createDatabase(
+            6,
+            "INSERT INTO identity VALUES (0, x'0A', x'0B', x'0C', x'0D', x'0E', x'0F')",
+            "INSERT INTO identity VALUES (1, x'1A', zeroblob(3000), x'1C', x'1D', x'1E', x'1F')",
+            "PRAGMA application_id = $CLEANED_ID"
+        )
+        openMigrated {
+            assertEquals(0x0D, identity.get()!!.envelopeCiphertext.single().toInt())
+            val kem = identity.getKem()!!
+            assertEquals(
+                listOf(0x1A, 0x1D, 0x1E, 0x1F),
+                with(kem) { listOf(publicKey, envelopeCiphertext, envelopeIv, envelopeSalt) }.map { it.single().toInt() }
+            )
+        }
+        val database = SecureDatabase.open(context, SqlCipherRawKey.encode(dbKey))
+        try {
+            val db = database.openHelper.writableDatabase
+            val columns = db.query("PRAGMA table_info(identity)").use { rows ->
+                buildList { while (rows.moveToNext()) add(rows.getString(1)) }
+            }
+            assertEquals(listOf("id", "publicKey", "envelopeCiphertext", "envelopeIv", "envelopeSalt"), columns)
+            // El espacio libre se volvió a limpiar tras quitarla.
+            fun pragma(name: String) = db.query("PRAGMA $name").use { it.moveToFirst(); it.getInt(0) }
+            assertEquals(0, pragma("freelist_count"))
+            assertEquals(CLEANED_ID, pragma("application_id"))
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun postQuantumData_isStoredApartFromTheIdentity() = openMigrated {
-        fun keys(seed: Int) = List(6) { byteArrayOf((seed + it).toByte()) }
-            .let { StoredIdentity(it[0], it[1], it[2], it[3], it[4], it[5]) }
+        fun keys(seed: Int) = List(4) { byteArrayOf((seed + it).toByte()) }
+            .let { StoredIdentity(it[0], it[1], it[2], it[3]) }
         identity.save(keys(10))
         identity.saveKem(keys(20))
         assertEquals(10, identity.get()!!.publicKey.single().toInt())

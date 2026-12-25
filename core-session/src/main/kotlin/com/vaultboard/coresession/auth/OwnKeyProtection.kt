@@ -14,7 +14,7 @@ import com.vaultboard.corestorage.PassphraseEnvelopeCipher
  */
 class OwnKeyProtection {
 
-    private val keyProvider = IdentityKeyProvider()
+    private val keyProvider by lazy { IdentityKeyProvider() }
     private val envelopeCipher = PassphraseEnvelopeCipher()
 
     /** Solo el wizard: descarta la clave de Keystore que pudo dejar una instalación anterior. */
@@ -22,12 +22,9 @@ class OwnKeyProtection {
 
     /** El caller sigue siendo dueño de [privateKey] y la zeroiza. */
     suspend fun protect(publicKey: ByteArray, privateKey: ByteArray, passphrase: String): StoredIdentity {
-        val inner = keyProvider.wrap(privateKey)
-        val envelope = envelopeCipher.wrap(inner, passphrase)
+        val envelope = envelopeCipher.wrap(keyProvider.wrap(privateKey), passphrase)
         return StoredIdentity(
             publicKey = publicKey,
-            innerCiphertext = inner.ciphertext,
-            innerIv = inner.iv,
             envelopeCiphertext = envelope.ciphertext,
             envelopeIv = envelope.iv,
             envelopeSalt = envelope.salt
@@ -48,9 +45,11 @@ class OwnKeyProtection {
         openEnvelope(stored, passphrase)
     }
 
-    /** Cambia solo la capa de passphrase, sin abrir la clave. */
-    internal suspend fun rewrap(stored: StoredIdentity, newPassphrase: String): StoredIdentity {
-        val envelope = envelopeCipher.wrap(WrappedKeyMaterial(stored.innerCiphertext, stored.innerIv), newPassphrase)
+    /** Cambia solo la capa de passphrase: la clave sigue cifrada por Keystore en todo momento. */
+    internal suspend fun rewrap(
+        stored: StoredIdentity, currentPassphrase: String, newPassphrase: String
+    ): StoredIdentity {
+        val envelope = envelopeCipher.wrap(openEnvelope(stored, currentPassphrase), newPassphrase)
         return stored.withEnvelope(envelope.ciphertext, envelope.iv, envelope.salt)
     }
 

@@ -58,6 +58,7 @@ fun ChangeSecurityScreen(
             controller.change(
                 requireNotNull(result.authenticatedCipher),
                 requireNotNull(result.currentInnerWrapped),
+                result.currentPassphrase,
                 change.target,
                 change.resultingPassphrase(result.currentPassphrase, result.newPassphrase)
             )
