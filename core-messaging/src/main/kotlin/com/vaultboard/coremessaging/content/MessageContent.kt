@@ -69,12 +69,17 @@ object FileContentCodec : MessageContentCodec {
         return bytes.toByteArray()
     }
 
-    /** Lanza [IOException] si no se puede interpretar. */
+    /**
+     * Lanza [IOException] si no se puede interpretar. Los límites se aplican también aquí: quien envía
+     * puede usar una app modificada.
+     */
     override fun decode(bytes: ByteArray): MessageContent {
         val input = DataInputStream(ByteArrayInputStream(bytes))
         val compression = input.readUnsignedByte()
         if (compression != NO_COMPRESSION) throw IOException("Compresión desconocida: $compression")
         val key = ByteArray(KEY_SIZE_BYTES).also(input::readFully)
-        return MessageContent.File(key, name = input.readUTF(), mimeType = input.readUTF())
+        return MessageContent.File(
+            key, name = input.readUTF().takeLast(MAX_NAME_CHARS), mimeType = input.readUTF().take(MAX_MIME_CHARS)
+        )
     }
 }

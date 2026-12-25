@@ -16,7 +16,6 @@
     <!-- Errores -->
     <string name="error_generic">Something went wrong. Try again.</string>
     <string name="error_key_invalidated">Your device lock or biometrics changed, so the key that protects your data can no longer be used.</string>
-    <string name="error_message_unreadable">This message couldn\'t be decrypted.</string>
 
     <!-- Passphrase y autenticación -->
     <string name="passphrase">Passphrase</string>
@@ -116,6 +115,7 @@
     <string name="vault_export_failed">Couldn\'t export the file. Check that your phone has free space.</string>
     <string name="vault_error_not_vltb">This is not a file encrypted with vaultBoard.</string>
     <string name="vault_error_version">This file was made with a different version of vaultBoard. Update the app on both phones.</string>
+    <string name="vault_error_too_many">Several files are already waiting. Open vaultBoard to see them, then open this one again.</string>
     <string name="vault_error_too_large">This file is too large.</string>
     <string name="vault_error_unreadable">Couldn\'t read the file. Open it again from the chat, and check that your phone has free space.</string>
     <string name="vault_error_damaged">This file is damaged or was altered. Ask your contact to send it again.</string>
@@ -289,6 +289,7 @@
     <string name="panel_own_message">You wrote the copied message to %1$s. Only they can read it.</string>
     <string name="panel_already_read">The copied message from %1$s was already read. Messages can only be opened once.</string>
     <string name="panel_out_of_sync">The copied message is from %1$s, but too many messages are missing in between. Scan each other\'s codes again to renew the contact.</string>
+    <string name="panel_altered">The copied message from %1$s is incomplete or was altered, so it can\'t be opened. Copy it again, or ask them to send it again.</string>
     <string name="panel_unsupported_version">The copied message was made with a different version of vaultBoard. Update the app on both phones.</string>
     <string name="panel_unknown_sender">The copied message couldn\'t be matched to any of your contacts.</string>
     <string name="panel_contact">Contact</string>

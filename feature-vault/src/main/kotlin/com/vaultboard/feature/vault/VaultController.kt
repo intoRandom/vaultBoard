@@ -156,7 +156,11 @@ internal class VaultController(
         val states = ratchetStates.getAll().associateBy { it.contactId }
         val match = engine.identify(envelope, contacts.getAll(), Sk1Header.FILE_VERSION, states::get)
         return when (match) {
-            is IncomingMatch.Readable -> Located.New(match, engine.decrypt(match, states.getValue(match.contact.id)))
+            is IncomingMatch.Readable -> try {
+                Located.New(match, engine.decrypt(match, states.getValue(match.contact.id)))
+            } catch (e: IOException) { // auténtico, pero mal formado: reintentar no serviría
+                rejected(R.string.vault_error_damaged)
+            }
             is IncomingMatch.Own -> rejected(R.string.vault_error_own, match.contact.name)
             is IncomingMatch.AlreadyRead -> rejected(R.string.vault_error_already_read, match.contact.name)
             is IncomingMatch.OutOfSync -> rejected(R.string.vault_error_out_of_sync, match.contact.name)

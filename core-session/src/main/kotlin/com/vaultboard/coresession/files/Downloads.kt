@@ -6,19 +6,23 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import java.io.IOException
 import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Guarda en Descargas lo que escriba [write]. Si falla o se cancela, no queda una copia a medias. */
-suspend fun saveToDownloads(
-    context: Context, fileName: String, mimeType: String, write: suspend (OutputStream) -> Unit
-) = withContext(Dispatchers.IO) {
+/**
+ * Guarda en Descargas lo que escriba [write]. Si falla o se cancela, no queda una copia a medias.
+ *
+ * El tipo sale de la extensión de [fileName]: con otro, Android añade la suya ("foto.jpg" pasaría a ser
+ * "foto.jpg.apk"), y el de un archivo recibido lo elige quien lo envía.
+ */
+suspend fun saveToDownloads(context: Context, fileName: String, write: suspend (OutputStream) -> Unit) = withContext(Dispatchers.IO) {
     val resolver = context.contentResolver
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-        put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+        put(MediaStore.MediaColumns.MIME_TYPE, mimeTypeOf(fileName))
         put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
         put(MediaStore.MediaColumns.IS_PENDING, 1) // invisible para otras apps hasta completarse
     }
@@ -34,3 +38,7 @@ suspend fun saveToDownloads(
     }
     Unit
 }
+
+private fun mimeTypeOf(fileName: String): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"

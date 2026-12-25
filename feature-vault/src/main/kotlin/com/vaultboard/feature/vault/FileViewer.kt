@@ -71,7 +71,7 @@ internal sealed interface FilePreview : AutoCloseable {
     override fun close() = Unit
 
     class Image(val bitmap: Bitmap) : FilePreview
-    class PlainText(val text: String) : FilePreview
+    class PlainText(val pages: List<String>) : FilePreview
     class Pdf(val document: PdfDocument) : FilePreview {
         override fun close() = document.close()
     }
@@ -175,7 +175,7 @@ internal suspend fun loadPreview(controller: VaultController, item: VaultFile): 
             }
             FileKind.OTHER ->
                 (if (size <= MAX_TEXT_BYTES) textOf(read(size.toInt())) else null)
-                    ?.let { FilePreview.PlainText(it) } ?: FilePreview.None
+                    ?.let { FilePreview.PlainText(textPages(it)) } ?: FilePreview.None
         }
     } finally {
         Os.close(memory)
@@ -195,14 +195,27 @@ internal fun FilePreviewBlock(preview: FilePreview) {
     DisposableEffect(preview) { onDispose { preview.close() } }
     when (preview) {
         is FilePreview.Image -> ImageView(preview.bitmap)
-        is FilePreview.PlainText -> SelectionContainer { Text(preview.text) }
+        is FilePreview.PlainText -> TextPages(preview.pages)
         is FilePreview.Pdf -> PdfPages(preview.document)
         is FilePreview.None -> DescriptionText(stringResource(R.string.vault_no_preview))
     }
 }
 
+/** Los controles van encima: al pasar de página se empieza a leer desde arriba. */
+@Composable
+internal fun TextPages(pages: List<String>) {
+    var index by remember(pages) { mutableIntStateOf(0) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (pages.size > 1) PageControls(index, pages.size, onChange = { index = it })
+        SelectionContainer { Text(pages[index]) }
+    }
+}
+
 /** Proporción de una hoja A4 vertical: hueco que se reserva antes de conocer el contenido. */
 private const val UNKNOWN_RATIO = 210f / 297f
+
+/** Una imagen más alargada queda entera dentro del marco: sin límite, su alto cerraría la app. */
+private const val MAX_FRAME_RATIO = 4f
 
 /**
  * Marco único del visor: ocupa su sitio desde el principio para que nada salte al cargar. [bitmap] es lo
@@ -215,7 +228,7 @@ internal fun PreviewFrame(
     onOpen: (() -> Unit)? = null,
     overlay: (@Composable () -> Unit)? = null
 ) {
-    val ratio = bitmap?.let { it.width.toFloat() / it.height } ?: UNKNOWN_RATIO
+    val ratio = (bitmap?.ratio ?: UNKNOWN_RATIO).coerceIn(1 / MAX_FRAME_RATIO, MAX_FRAME_RATIO)
     Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(ratio).background(MaterialTheme.colorScheme.surfaceVariant)
             .then(
@@ -228,8 +241,8 @@ internal fun PreviewFrame(
             Image(
                 bitmap = remember(bitmap) { bitmap.asImageBitmap() },
                 contentDescription = description,
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier.fillMaxWidth()
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
             )
         }
         overlay?.invoke()

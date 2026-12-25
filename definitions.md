@@ -329,7 +329,7 @@ El texto cifrado pendiente vive en memoria y no pasa por el clipboard del sistem
 ### 7.2 Estados del panel (post-autenticación)
 
 - **`Loading`**: mientras corre el batch de auth + lectura de clipboard + matcheo + descifrado.
-- **Estado A — Iniciar** (`Init(notice)`): select de contacto, input de mensaje y botón de cifrar. `notice` explica por qué no se abrió el mensaje copiado: propio (y para quién), ya leído, fuera de sincronía, de otra versión o de remitente desconocido.
+- **Estado A — Iniciar** (`Init(notice)`): select de contacto, input de mensaje y botón de cifrar. `notice` explica por qué no se abrió el mensaje copiado: propio (y para quién), ya leído, fuera de sincronía, alterado, de otra versión o de remitente desconocido. Un mensaje alterado no impide leer otro del mismo texto copiado.
 - **Estado B — Responder** (`Reply(contact, plaintext)`): muestra contacto, mensaje en solo lectura, botones "Responder" y "Salir". Ambos limpian el clipboard.
 
 ### 7.3 `CryptoPanelController` — batch orquestador
@@ -482,7 +482,7 @@ Un archivo viaja como **adjunto `.vltb`** en cualquier chat. No pasa por el IME 
 
 **Enviar**: panel → Attach file (sustituye al mensaje) → Encrypt and share. Se cifra según se lee, a una copia temporal de nombre aleatorio, y se abre la app de origen; si no acepta archivos, el menú Compartir.
 
-**Recibir**: "Abrir con" o Compartir desde el chat (`ReceiveFileActivity`), o Vault → Open file. El archivo cifrado se copia al llegar, porque el permiso es temporal, y se procesa al desbloquear.
+**Recibir**: "Abrir con" o Compartir desde el chat (`ReceiveFileActivity`), o Vault → Open file. El archivo cifrado se copia al llegar, porque el permiso es temporal, y se procesa al desbloquear. Esperan hasta 5, por orden de llegada; uno nuevo nunca quita a otro, porque cualquier app puede enviarlos.
 
 ## 15. Vault **[implementado]**
 
@@ -491,7 +491,8 @@ Archivos y textos recibidos (`feature-vault`), con filtro por contacto.
 - **Textos**: en la DB (`vault_items`). Save to vault, en el mensaje recibido del panel, es la única oportunidad: un mensaje se descifra una vez.
 - **Archivos**: se conserva el cuerpo tal como llegó, cifrado, en `noBackupFilesDir/vault/`; su clave va en la DB. Nunca se escribe en disco una versión descifrada.
 - **Al recibir**: se autentican todos los bloques antes de guardar, y el elemento y el ratchet se guardan en la misma transacción. Abrir otra vez el mismo adjunto lleva al elemento ya guardado.
-- **Visor**: imágenes, texto (hasta 1 MB) y PDF, en memoria. El tipo se decide por el contenido. Un marco fijo evita saltos: la página anterior sigue visible hasta que la nueva está lista. Al tocar se abre a pantalla completa, con zoom hasta 5×; en un PDF, la zona visible se redibuja con más detalle al parar. Es una capa de la misma ventana (`FullScreenHost`), no un diálogo, para conservar sus protecciones.
+- **Visor**: imágenes, texto (hasta 1 MB, por páginas) y PDF, en memoria. El marco limita la proporción a 4:1. El tipo se decide por el contenido. Un marco fijo evita saltos: la página anterior sigue visible hasta que la nueva está lista. Al tocar se abre a pantalla completa, con zoom hasta 5×; en un PDF, la zona visible se redibuja con más detalle al parar. Es una capa de la misma ventana (`FullScreenHost`), no un diálogo, para conservar sus protecciones.
+- **Datos de quien envía**: el nombre se limita a 200 caracteres también al recibir, y si es largo se corta por el medio para que se vea la extensión. El tipo declarado no se usa: al exportar sale de la extensión, para que Android no añada otra.
 - **Exportar y borrar**: usan `ConfirmAction` (5.5). Borrar elimina la fila, con la clave, y después el archivo. Exportar avisa de que la copia en Descargas queda sin cifrar.
 - **High**: la passphrase se pide al entrar y la clave vive mientras la vista está abierta.
 - **Borrar un contacto** no borra lo guardado: se conserva con el nombre que tenía.

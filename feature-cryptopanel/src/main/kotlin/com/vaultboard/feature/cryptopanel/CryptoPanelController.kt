@@ -29,13 +29,15 @@ class CryptoPanelController(
             return dataAccess.transaction(freshDbKeyForHigh) {
                 val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
 
-                when (val match = engine.identify(clipboardText, contacts.getAll(), stateOf = stateByContact::get)) {
-                    is IncomingMatch.Readable -> {
-                        val decrypted = engine.decrypt(match, stateByContact.getValue(match.contact.id))
-                        ratchetStates.save(decrypted.nextState)
-                        CryptoPanelState.Reply(match.contact, decrypted.content.asText())
-                    }
+                val matches = engine.identifyAll(clipboardText, contacts.getAll(), stateOf = stateByContact::get)
+
+                engine.decryptFirst(matches, stateByContact::get)?.let { opened ->
+                    ratchetStates.save(opened.decrypted.nextState)
+                    return@transaction CryptoPanelState.Reply(opened.contact, opened.decrypted.content.asText())
+                }
+                when (val match = matches.firstOrNull() ?: IncomingMatch.NoMessage) {
                     is IncomingMatch.NoMessage -> CryptoPanelState.Init()
+                    is IncomingMatch.Readable -> notice(Notice.Altered(match.contact.name))
                     is IncomingMatch.Own -> notice(Notice.Own(match.contact.name))
                     is IncomingMatch.AlreadyRead -> notice(Notice.AlreadyRead(match.contact.name))
                     is IncomingMatch.OutOfSync -> notice(Notice.OutOfSync(match.contact.name))

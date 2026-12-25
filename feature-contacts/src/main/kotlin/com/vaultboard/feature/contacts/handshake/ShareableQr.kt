@@ -104,7 +104,7 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) 
                 enabled = !exporting,
                 onClick = {
                     export(failure = R.string.qr_save_failed) {
-                        saveToDownloads(context, kind.fileName(), PNG, bitmap::writePng)
+                        saveToDownloads(context, kind.fileName(), bitmap::writePng)
                         Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
                     }
                 }

@@ -8,8 +8,11 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coreformat.Sk1Header
 import com.vaultboard.coreformat.Sk1Message
+import com.vaultboard.coremessaging.content.FileContentCodec
 import com.vaultboard.coremessaging.content.MessageContent
 import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import javax.crypto.AEADBadTagException
 import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -155,6 +158,36 @@ class MessageEngineTest {
             bob.identify(Sk1Message.build(original.routingTag, badCounter, original.payload))
         )
         assertTrue(before === bob.state)
+    }
+
+    @Test
+    fun `an altered message does not prevent reading a genuine one next to it`() {
+        val (alice, bob) = conversation()
+        val original = Sk1Message.parse(alice.send("alterado"))!!
+        val payload = original.payload.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        val altered = Sk1Message.build(original.routingTag, original.header, payload)
+        val genuine = alice.send("auténtico")
+        fun open(text: String) = engine.decryptFirst(engine.identifyAll(text, listOf(bob.contact)) { bob.state }) { bob.state }
+
+        assertTrue(engine.identify(altered, listOf(bob.contact)) { bob.state } is IncomingMatch.Readable)
+        assertEquals(null, open(altered))
+        val opened = open("$altered\n$genuine")!!
+        assertEquals(MessageContent.Text("auténtico"), opened.decrypted.content)
+        assertEquals(bob.contact, opened.contact)
+    }
+
+    @Test
+    fun `names and types from a modified app are cut on receipt`() {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).apply {
+            writeByte(0)
+            write(ByteArray(32))
+            writeUTF("a".repeat(6_000) + ".pdf")
+            writeUTF("b".repeat(1_000))
+        }
+        val file = FileContentCodec.decode(bytes.toByteArray()) as MessageContent.File
+        assertEquals("a".repeat(196) + ".pdf", file.name)
+        assertEquals(100, file.mimeType.length)
     }
 
     @Test

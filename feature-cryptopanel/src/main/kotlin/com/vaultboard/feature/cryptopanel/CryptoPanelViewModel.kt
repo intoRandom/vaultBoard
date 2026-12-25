@@ -28,7 +28,6 @@ import com.vaultboard.coresession.ui.AuthBlockResult
 import com.vaultboard.coresession.ui.userMessage
 import com.vaultboard.coresession.vault.HighKey
 import com.vaultboard.coresession.vault.LockReason
-import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -281,10 +280,7 @@ class CryptoPanelViewModel(
         job?.cancel()
         job = viewModelScope.launchCatching(
             onError = { e ->
-                uiState = CryptoPanelUiState.Error(
-                    // La passphrase ya se validó en SecurityAuthBlock: aquí solo puede fallar el mensaje.
-                    if (e is AEADBadTagException) R.string.error_message_unreadable else e.userMessage()
-                )
+                uiState = CryptoPanelUiState.Error(e.userMessage())
             },
             block = block
         )

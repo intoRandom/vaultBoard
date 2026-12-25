@@ -8,8 +8,6 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,15 +111,21 @@ internal fun VaultScreen(
 
     LaunchedEffect(Unit) {
         if (level != SecurityLevel.HIGH) start()
-        // Los que lleguen con la vista ya abierta (Open file).
-        IncomingFile.pending.drop(1).filterNotNull().collect { if (step !is VaultStep.Locked) import(it) }
+        // Los que lleguen de otra app con la lista a la vista; en otro caso, esperan a volver a ella.
+        IncomingFile.pending.drop(1).filterNotNull().collect { if (step is VaultStep.Listing) start() }
+    }
+
+    fun showList() {
+        if (IncomingFile.pending.value != null) start() else step = VaultStep.Listing
     }
 
     fun receive(uri: Uri) {
         step = VaultStep.Loading
         scope.launchCatching(onError = { step = VaultStep.Error(it.userMessage()) }) {
             val result = IncomingFile.receive(context, uri)
-            if (result != IncomingFile.Result.READY) {
+            if (result == IncomingFile.Result.READY) {
+                start()
+            } else {
                 receiveError = result.error
                 step = VaultStep.Listing
             }
@@ -164,7 +168,7 @@ internal fun VaultScreen(
         is VaultStep.Viewing -> ItemDetails(
             item = current.item,
             controller = controller,
-            onBack = { step = VaultStep.Listing },
+            onBack = ::showList,
             onExport = { step = VaultStep.ConfirmingExport(it) },
             onDelete = { step = VaultStep.ConfirmingDelete(current.item) }
         )
@@ -180,7 +184,7 @@ internal fun VaultScreen(
         ) {
             val file = current.item.file
             // A partir de aquí, vaultBoard ya no protege esa copia.
-            saveToDownloads(context, file.name, file.mimeType) { controller.decrypt(current.item, it) }
+            saveToDownloads(context, file.name) { controller.decrypt(current.item, it) }
             Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
             step = VaultStep.Viewing(current.item)
         }
@@ -194,7 +198,7 @@ internal fun VaultScreen(
             onCancel = { step = VaultStep.Viewing(current.item) }
         ) { keyForHigh ->
             items = controller.delete(current.item, keyForHigh)
-            step = VaultStep.Listing
+            showList()
         }
 
         is VaultStep.Rejected -> MenuScreen(
@@ -203,7 +207,7 @@ internal fun VaultScreen(
                 ErrorBlock(
                     stringResource(current.result.reason, current.result.contactName.orEmpty()),
                     actionLabel = stringResource(R.string.action_close),
-                    onAction = { load() }
+                    onAction = { start() }
                 )
             }
         )
@@ -267,7 +271,8 @@ private fun VaultList(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         visible.forEach { item ->
                             ItemCard(
-                                title = item.title.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
+                                title = item.title.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+                                    .let { if (item.fileSize != null) shownFileName(it) else it },
                                 description = listOfNotNull(
                                     item.sender.name, dateTimeText(item.savedAt), item.fileSize?.let { fileSize(it) }
                                 ).joinToString(" · "),
@@ -295,7 +300,7 @@ private fun ItemDetails(
     MenuScreen(
         title = when (item) {
             is VaultText -> item.sender.name
-            is VaultFile -> item.file.name
+            is VaultFile -> shownFileName(item.file.name)
         },
         onBack = onBack,
         blocks = listOf(
@@ -310,7 +315,7 @@ private fun ItemDetails(
             },
             {
                 when (item) {
-                    is VaultText -> SelectionContainer { Text(item.text) }
+                    is VaultText -> TextPages(remember(item) { textPages(item.text) })
                     is VaultFile -> FileContent(item, controller)
                 }
             },

@@ -14,6 +14,7 @@ sealed class CryptoPanelState {
         data class Own(val contactName: String) : Notice()
         data class AlreadyRead(val contactName: String) : Notice()
         data class OutOfSync(val contactName: String) : Notice()
+        data class Altered(val contactName: String) : Notice()
         data object UnsupportedVersion : Notice()
         data object UnknownSender : Notice()
     }

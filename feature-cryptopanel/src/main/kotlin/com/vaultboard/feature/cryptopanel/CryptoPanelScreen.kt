@@ -112,6 +112,7 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
             is Notice.Own -> Text(stringResource(R.string.panel_own_message, notice.contactName))
             is Notice.AlreadyRead -> Text(stringResource(R.string.panel_already_read, notice.contactName))
             is Notice.OutOfSync -> ErrorText(stringResource(R.string.panel_out_of_sync, notice.contactName))
+            is Notice.Altered -> ErrorText(stringResource(R.string.panel_altered, notice.contactName))
             is Notice.UnsupportedVersion -> ErrorText(stringResource(R.string.panel_unsupported_version))
             is Notice.UnknownSender -> ErrorText(stringResource(R.string.panel_unknown_sender))
         }

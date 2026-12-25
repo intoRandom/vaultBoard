@@ -18,25 +18,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /**
- * Archivo `.vltb` recibido que espera a que se abra el vault. Se copia al llegar porque el permiso para
- * leerlo es temporal, y vaultBoard suele estar bloqueada. Sigue cifrado: no hace falta desbloquear para
- * copiarlo. Solo se conserva el último.
+ * Archivos `.vltb` recibidos que esperan a que se abra el vault. Se copian al llegar porque el permiso para
+ * leerlos es temporal, y vaultBoard suele estar bloqueada. Siguen cifrados: no hace falta desbloquear para
+ * copiarlos. Se abren por orden de llegada.
  */
 object IncomingFile {
 
-    private val _pending = MutableStateFlow<File?>(null)
-    val pending: StateFlow<File?> = _pending
+    private val queue = FileQueue()
+
+    /** El siguiente que hay que abrir. */
+    val pending: StateFlow<File?> = queue.next
 
     internal enum class Result(@param:StringRes val error: Int?) {
         READY(null),
         NOT_VLTB(R.string.vault_error_not_vltb),
         UNSUPPORTED_VERSION(R.string.vault_error_version),
+        TOO_MANY(R.string.vault_error_too_many),
         TOO_LARGE(R.string.vault_error_too_large),
         UNREADABLE(R.string.vault_error_unreadable)
     }
 
     internal suspend fun receive(context: Context, uri: Uri): Result = withContext(Dispatchers.IO) {
         if (!isForeignContent(uri.scheme, uri.authority, context.packageName)) return@withContext Result.UNREADABLE
+        if (queue.isFull) return@withContext Result.TOO_MANY // sin copiarlo
         val directory = directory(context).apply { mkdirs() }
         val file = File.createTempFile("incoming", null, directory)
         var result = Result.UNREADABLE
@@ -68,29 +72,58 @@ object IncomingFile {
         } catch (e: SecurityException) { // permiso caducado
             result = Result.UNREADABLE
         } finally {
-            if (result == Result.READY) replace(file) else file.delete()
+            if (result == Result.READY && !queue.add(file)) result = Result.TOO_MANY
+            if (result != Result.READY) file.delete()
         }
         result
     }
 
-    private fun replace(file: File) {
-        _pending.value?.delete()
-        _pending.value = file
-    }
-
     /** Ya se guardó o no se puede guardar. */
     internal fun finish(file: File) {
-        _pending.compareAndSet(file, null)
+        queue.remove(file)
         file.delete()
     }
 
     /** Copias de una ejecución anterior, que ya nadie espera. */
     internal fun deleteLeftovers(context: Context) {
-        val current = _pending.value ?: return run { directory(context).listFiles()?.forEach { it.delete() } }
-        directory(context).listFiles { file -> file != current }?.forEach { it.delete() }
+        directory(context).listFiles { file -> file !in queue }?.forEach { it.delete() }
     }
 
     private fun directory(context: Context) = File(context.noBackupFilesDir, "incoming")
+}
+
+/**
+ * Archivos en espera. Cualquier app puede enviar uno: el nuevo nunca quita a los anteriores, y hay un
+ * máximo para que no llenen el teléfono.
+ */
+internal class FileQueue {
+    private val files = ArrayDeque<File>()
+    private val _next = MutableStateFlow<File?>(null)
+    val next: StateFlow<File?> = _next
+
+    val isFull: Boolean @Synchronized get() = files.size >= MAX_FILES
+
+    /** False si no cabe. */
+    @Synchronized
+    fun add(file: File): Boolean {
+        if (isFull) return false
+        files += file
+        _next.value = files.first()
+        return true
+    }
+
+    @Synchronized
+    fun remove(file: File) {
+        files -= file
+        _next.value = files.firstOrNull()
+    }
+
+    @Synchronized
+    operator fun contains(file: File): Boolean = file in files
+
+    companion object {
+        const val MAX_FILES = 5
+    }
 }
 
 /**

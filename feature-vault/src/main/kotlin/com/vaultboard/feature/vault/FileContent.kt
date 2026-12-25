@@ -38,3 +38,38 @@ internal fun safeFileName(name: String): String =
     name.map { if (it in "/\\:*?\"<>|") '_' else it }
         .filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
         .joinToString("").trim().trimStart('.').ifEmpty { "file" }
+
+private const val MAX_SHOWN_NAME_CHARS = 40
+private const val SHOWN_NAME_END_CHARS = 15
+
+/** Nombre para mostrar. Si es largo se corta por el medio: el final, con la extensión, siempre se ve. */
+internal fun shownFileName(name: String): String =
+    if (name.length <= MAX_SHOWN_NAME_CHARS) name
+    else name.take(MAX_SHOWN_NAME_CHARS - SHOWN_NAME_END_CHARS - 1) + "…" + name.takeLast(SHOWN_NAME_END_CHARS)
+
+private const val PAGE_CHARS = 10_000
+private const val PAGE_LINES = 200
+
+/**
+ * Divide [text] en páginas, si puede al final de una línea: mostrar de una vez un texto con muchísimas
+ * líneas bloquearía la app y el teclado. Las páginas juntas son el texto completo.
+ */
+internal fun textPages(text: String): List<String> = buildList {
+    var start = 0
+    do {
+        val limit = minOf(start + PAGE_CHARS, text.length)
+        var end = start
+        var lines = 0
+        var next = start
+        while (next < limit && lines < PAGE_LINES) {
+            if (text[next++] == '\n') {
+                lines++
+                end = next
+            }
+        }
+        if (next == text.length) end = next
+        else if (end == start) end = if (text[next - 1].isHighSurrogate()) next - 1 else next
+        add(text.substring(start, end))
+        start = end
+    } while (start < text.length)
+}

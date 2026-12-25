@@ -13,6 +13,7 @@ import com.vaultboard.coremessaging.content.MessageContentCodec
 import com.vaultboard.coremessaging.ratchet.Located
 import com.vaultboard.coremessaging.ratchet.RatchetStrategy
 import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
+import javax.crypto.AEADBadTagException
 
 /**
  * Cifrado, descifrado e identificación de mensajes SK1. Sin estado y sin E/S: recibe contactos y
@@ -28,19 +29,41 @@ class MessageEngine(
     private val strategyByMode: Map<RatchetMode, RatchetStrategy> = strategies.associateBy { it.mode }
 
     /**
-     * Busca mensajes SK1 en cualquier parte de [text] y dice de quién son. Si hay varios, prefiere el
-     * primero que se pueda leer. Solo reconoce los de [version]: textos o sobres de archivo.
+     * Busca mensajes SK1 en cualquier parte de [text] y dice de quién son, primero los que se pueden leer.
+     * Solo reconoce los de [version]: textos o sobres de archivo.
      */
+    fun identifyAll(
+        text: String,
+        contacts: List<Contact>,
+        version: Byte = Sk1Header.CURRENT_VERSION,
+        stateOf: (contactId: Long) -> RatchetState?
+    ): List<IncomingMatch> = Sk1Message.findAll(text)
+        .filter { it.payload.size > AeadCipher.NONCE_SIZE_BYTES }
+        .map { identify(it, contacts, version, stateOf) }
+        .sortedByDescending { it is IncomingMatch.Readable } // conserva el orden dentro de cada grupo
+
+    /** El primero de [identifyAll]. */
     fun identify(
         text: String,
         contacts: List<Contact>,
         version: Byte = Sk1Header.CURRENT_VERSION,
         stateOf: (contactId: Long) -> RatchetState?
-    ): IncomingMatch {
-        val matches = Sk1Message.findAll(text)
-            .filter { it.payload.size > AeadCipher.NONCE_SIZE_BYTES }
-            .map { identify(it, contacts, version, stateOf) }
-        return matches.firstOrNull { it is IncomingMatch.Readable } ?: matches.firstOrNull() ?: IncomingMatch.NoMessage
+    ): IncomingMatch = identifyAll(text, contacts, version, stateOf).firstOrNull() ?: IncomingMatch.NoMessage
+
+    /**
+     * Descifra el primero de [matches] que no esté alterado; null si no hay ninguno. Quien controla el chat
+     * puede alterar un mensaje sin que deje de reconocerse, y no debe impedir leer los demás.
+     */
+    fun decryptFirst(matches: List<IncomingMatch>, stateOf: (contactId: Long) -> RatchetState?): Opened? {
+        for (match in matches.filterIsInstance<IncomingMatch.Readable>()) {
+            val state = stateOf(match.contact.id) ?: continue
+            try {
+                return Opened(match.contact, decrypt(match, state))
+            } catch (e: AEADBadTagException) {
+                // Sigue con el siguiente.
+            }
+        }
+        return null
     }
 
     private fun identify(
@@ -135,6 +158,8 @@ sealed interface IncomingMatch {
 
     data class Readable(val contact: Contact, val message: Sk1Message, val position: Long) : IncomingMatch
 }
+
+class Opened(val contact: Contact, val decrypted: Decrypted)
 
 class Decrypted(val content: MessageContent, val nextState: RatchetState)
 
