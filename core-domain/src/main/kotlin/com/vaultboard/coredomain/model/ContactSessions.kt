@@ -7,7 +7,7 @@ import com.vaultboard.coredomain.repository.RatchetStateRepository
 /**
  * Sessions with a contact, from oldest to newest. There are two during a renewal: the previous one is kept
  * until a message arrives with the new one, in case the invitation was fake or the exchange was not
- * finished (definitions.md §4.1). Messages can be read with either of them.
+ * finished (docs/design.md §4.1). Messages can be read with either of them.
  */
 class ContactSessions(val all: List<RatchetState>) {
     init {

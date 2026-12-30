@@ -20,9 +20,8 @@ android {
         consumerProguardFiles("java/proguard.flags")
         // ndk-build ignores --max-workers: without this limit it launches one process per core.
         externalNativeBuild.ndkBuild.arguments += "-j2"
+        externalNativeBuild.ndkBuild.abiFilters += "arm64-v8a" // the only architecture distributed
     }
-    // In debug, only the architecture of the test phones; release builds all four.
-    buildTypes.getByName("debug").externalNativeBuild.ndkBuild.abiFilters += "arm64-v8a"
     externalNativeBuild.ndkBuild.path = file("native/jni/AndroidNdk.mk")
     androidResources.noCompress += "dict"
     // Warnings from the original code, almost all about incomplete translations. Everything else is checked.

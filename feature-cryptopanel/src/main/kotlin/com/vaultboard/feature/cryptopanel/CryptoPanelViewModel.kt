@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 /** Typing counts as activity, but without rescheduling the alarm on every key. */
 private const val TIMER_RESET_INTERVAL_MS = 10_000L
 
-/** What the crypto panel shows (definitions.md §7.2). */
+/** What the crypto panel shows (docs/design.md §7.2). */
 sealed class CryptoPanelUiState {
     object Loading : CryptoPanelUiState()
     object EncryptingFile : CryptoPanelUiState()
@@ -104,7 +104,7 @@ class CryptoPanelViewModel(
     private val _closed = MutableStateFlow(false)
     val closed: StateFlow<Boolean> = _closed
 
-    /** High only: key from the login, alive while the panel is open (definitions.md §5.4). */
+    /** High only: key from the login, alive while the panel is open (docs/design.md §5.4). */
     private val highKey = HighKey()
 
     private var started = false

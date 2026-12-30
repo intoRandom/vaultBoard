@@ -65,7 +65,7 @@ enum class AuthBlockMode {
 
 
 /**
- * The only rule for when the current passphrase is requested (definitions.md §5.2). The order is always the
+ * The only rule for when the current passphrase is requested (docs/design.md §5.2). The order is always the
  * same: passphrase, if required, and then biometrics.
  */
 internal fun asksCurrentPassphrase(mode: AuthBlockMode, level: SecurityLevel, usesPrivateKey: Boolean): Boolean =

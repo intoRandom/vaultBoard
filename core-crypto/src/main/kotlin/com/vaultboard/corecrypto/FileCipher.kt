@@ -10,7 +10,7 @@ import javax.crypto.Cipher
 class FileTooLargeException : Exception()
 
 /**
- * Chunked file encryption with AES-256-GCM (definitions.md §14), without loading whole files into
+ * Chunked file encryption with AES-256-GCM (docs/design.md §14), without loading whole files into
  * memory. Each chunk's nonce carries its position and whether it is the last one: removing, moving or
  * repeating chunks, or truncating the file, makes decryption fail.
  *

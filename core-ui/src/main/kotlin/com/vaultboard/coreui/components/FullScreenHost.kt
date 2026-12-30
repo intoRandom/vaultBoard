@@ -29,7 +29,7 @@ private val LocalFullScreenLayer = staticCompositionLocalOf<FullScreenLayer> { e
 
 /**
  * Lets [content] show something with [FullScreen] above the menus. It is not a dialog on purpose: that
- * would be another window, without the screen's protections (definitions.md §5.8).
+ * would be another window, without the screen's protections (docs/design.md §5.8).
  */
 @Composable
 fun FullScreenHost(content: @Composable () -> Unit) {

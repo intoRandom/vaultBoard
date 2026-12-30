@@ -69,7 +69,7 @@ internal interface IdentityKeyAccess {
 }
 
 /**
- * Rules of the QR exchange (definitions.md §8) over an already open transaction. No Android and no
+ * Rules of the QR exchange (docs/design.md §8) over an already open transaction. No Android and no
  * Keystore, so that both people can be tested in the same test.
  */
 internal class QrHandshake(

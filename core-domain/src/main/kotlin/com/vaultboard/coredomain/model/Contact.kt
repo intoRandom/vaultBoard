@@ -14,7 +14,7 @@ class Contact(
     val publicKey: ByteArray,
     val fingerprint: String,
     val ratchetMode: RatchetMode = RatchetMode.SYMMETRIC,
-    /** The user compared the security code with this person (definitions.md §4). */
+    /** The user compared the security code with this person (docs/design.md §4). */
     val verified: Boolean = false
 ) {
     fun summary(): ContactSummary = ContactSummary(id, name, ratchetMode, verified)

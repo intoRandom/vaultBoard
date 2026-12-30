@@ -30,7 +30,7 @@ enum class LockTime(internal val key: String, val options: List<Long>, val defau
 
 private val Context.lockTimesDataStore by preferencesDataStore(name = "lock_times")
 
-/** The only place with these times (definitions.md §5.7). Unencrypted: they are needed when locking and are not secret. */
+/** The only place with these times (docs/design.md §5.7). Unencrypted: they are needed when locking and are not secret. */
 class LockTimes(private val context: Context) {
 
     val current: StateFlow<Map<LockTime, Long>> = context.lockTimesDataStore.data

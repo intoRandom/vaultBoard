@@ -12,7 +12,7 @@ import com.vaultboard.coresession.vault.LockReason
 private const val PICKER_REQUEST = 1
 
 /**
- * Mandatory base for every screen with sensitive data (definitions.md §5.8, checked by
+ * Mandatory base for every screen with sensitive data (docs/design.md §5.8, checked by
  * ArchitectureTest): applies the protections and joins locking and closing the picker in a single action.
  */
 abstract class SecureActivity : ComponentActivity() {

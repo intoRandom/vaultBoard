@@ -10,7 +10,7 @@ import org.bouncycastle.pqc.crypto.mlkem.MLKEMPrivateKeyParameters
 import org.bouncycastle.pqc.crypto.mlkem.MLKEMPublicKeyParameters
 
 /**
- * ML-KEM-768 (FIPS 203), the post-quantum half of the key agreement (definitions.md §9). Never used
+ * ML-KEM-768 (FIPS 203), the post-quantum half of the key agreement (docs/design.md §9). Never used
  * alone: its secret is combined with the X25519 one in [QrKeyExchange].
  */
 object KeyEncapsulation {

@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Connector between the panel and any keyboard (definitions.md §7.1). The keyboard only needs a
+ * Connector between the panel and any keyboard (docs/design.md §7.1). The keyboard only needs a
  * button that calls [open] and to check [pendingInsertion] when the source app gets the field back.
  */
 object CryptoPanel {

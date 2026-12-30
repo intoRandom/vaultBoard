@@ -6,7 +6,7 @@ import com.vaultboard.corecrypto.SafetyNumber
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
 
-/** Verification of a contact by comparing the security code (definitions.md §4). */
+/** Verification of a contact by comparing the security code (docs/design.md §4). */
 class ContactVerificationController(
     private val dataAccess: SecureDataAccess,
     private val mainDataController: MainDataController

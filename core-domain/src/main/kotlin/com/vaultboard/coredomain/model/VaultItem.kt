@@ -13,7 +13,7 @@ data class VaultSender(val contactId: Long?, val name: String, val verified: Boo
         contactId == other.contactId && (contactId != null || name == other.name)
 }
 
-/** Something received and saved in the vault (definitions.md §15). */
+/** Something received and saved in the vault (docs/design.md §15). */
 sealed interface VaultItem {
     val id: Long
     val sender: VaultSender

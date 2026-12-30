@@ -34,7 +34,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
 }
 
-// Room schemas versioned in git (definitions.md §5.9): a published schema is never modified;
+// Room schemas versioned in git (docs/design.md §5.9): a published schema is never modified;
 // any table change raises the version and adds its migration.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")

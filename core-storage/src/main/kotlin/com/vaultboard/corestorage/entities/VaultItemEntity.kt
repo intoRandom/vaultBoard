@@ -8,7 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Vault item (definitions.md §15). A text only uses [text]; a file, the columns that follow it: its
+ * Vault item (docs/design.md §15). A text only uses [text]; a file, the columns that follow it: its
  * encrypted content is on disk as [storedName] and is opened with [fileKey]. [sourceTag] identifies the
  * message it came with.
  *

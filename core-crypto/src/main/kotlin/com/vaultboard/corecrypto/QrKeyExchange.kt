@@ -5,7 +5,7 @@ package com.vaultboard.corecrypto
 import java.security.MessageDigest
 
 /**
- * Key agreement between the inviter and the responder (definitions.md §8). Combines the four pairs of
+ * Key agreement between the inviter and the responder (docs/design.md §8). Combines the four pairs of
  * X25519 keys, the long-term and the ephemeral one of each side:
  * - the long-term keys prove who each side is;
  * - the ephemeral keys are erased at the end: without them, stealing a long-term key does not open what was

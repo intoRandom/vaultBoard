@@ -4,7 +4,7 @@
 
     <application>
 
-        <!-- Receives .vltb files from other apps (definitions.md §14). Chats don't usually keep the type or
+        <!-- Receives .vltb files from other apps (docs/design.md §14). Chats don't usually keep the type or
              the extension, so it is also offered for files of unknown type; those that are not .vltb are
              rejected. -->
         <activity

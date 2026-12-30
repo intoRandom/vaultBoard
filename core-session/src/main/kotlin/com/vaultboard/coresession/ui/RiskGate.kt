@@ -33,7 +33,7 @@ import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PrimaryButton
 
 /**
- * Scans before showing [content] (definitions.md §11). When unlocking or setting up, alerts are
+ * Scans before showing [content] (docs/design.md §11). When unlocking or setting up, alerts are
  * confirmed with the fingerprint. With the session already open, an alert the user has not
  * seen closes it: the next unlock will show it.
  */

@@ -64,7 +64,7 @@ fun Window.blockOverlays() {
 
 /**
  * Single lifecycle rule, applied by [SecureActivity] (Main App and crypto panel,
- * definitions.md §5.8): runs [onLock] when going to the background, except with an active
+ * docs/design.md §5.8): runs [onLock] when going to the background, except with an active
  * [LockException], and blocks screenshots, overlay windows, autofill and reading through accessibility.
  *
  * Rotation and other configuration changes don't recreate the activity: each one declares them in

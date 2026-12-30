@@ -9,7 +9,7 @@ import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
 
 /**
- * Symmetric ratchet (definitions.md §4.1). Used by the Standard and Post-quantum types, which only
+ * Symmetric ratchet (docs/design.md §4.1). Used by the Standard and Post-quantum types, which only
  * differ in how the initial keys were agreed. Identifying a message does not depend on the chain; only
  * decrypting it advances it. The keys of missing messages are kept in case they arrive later.
  */

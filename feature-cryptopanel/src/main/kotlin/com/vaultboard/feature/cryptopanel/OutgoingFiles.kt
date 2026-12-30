@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 data class Attachment(val uri: Uri, val name: String, val mimeType: String, val size: Long?)
 
 /**
- * Reads the chosen file and leaves its encrypted version ready to share (definitions.md §14). The
+ * Reads the chosen file and leaves its encrypted version ready to share (docs/design.md §14). The
  * original is never copied: it is encrypted as it is read, and only the result stays on disk.
  */
 class OutgoingFiles(context: Context) {

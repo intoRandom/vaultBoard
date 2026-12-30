@@ -9,6 +9,9 @@ import com.vaultboard.coresession.SessionComponents
 import com.vaultboard.coresession.SessionComponentsOwner
 import com.vaultboard.corestorage.RoomSecureStoreOpener
 
+/** SHA-256 of the certificate official releases are signed with (public). A fork must use its own. */
+private const val OFFICIAL_SIGNATURE = "1a46e6bd9d96a7d3181dcbca5997fb7154949cdecdf9be0cf174830f70926ca3"
+
 /**
  * Composition root of the process: creates the shared instances and exposes them to the modules
  * through interfaces (SessionComponentsOwner), so that none of them depends on this class.
@@ -22,7 +25,7 @@ class VaultBoardApplication : Application(), SessionComponentsOwner {
             RiskMonitor(
                 this,
                 debugBuild = BuildConfig.DEBUG,
-                officialSignature = null, // waiting for the release key (definitions.md §18.7)
+                officialSignature = OFFICIAL_SIGNATURE,
                 simulatedRisks = ::simulatedRisks
             )
         )

@@ -54,7 +54,7 @@ internal class LockExceptionState(private val now: () -> Long) {
 }
 
 /**
- * The ONLY way for a protected screen not to lock when leaving it (definitions.md §5.8). Do not add another:
+ * The ONLY way for a protected screen not to lock when leaving it (docs/design.md §5.8). Do not add another:
  * `internal` prevents its use outside this module and ArchitectureTest checks who uses it inside.
  *
  * It ends with the result ([finish]) or is revoked ([revoke]) and locks: when its time runs out, on Home or

@@ -5,7 +5,7 @@ package com.vaultboard.coreformat
 import java.nio.ByteBuffer
 
 /**
- * Binary content of the QR used to add a contact (definitions.md §8). Independent of SK1.
+ * Binary content of the QR used to add a contact (docs/design.md §8). Independent of SK1.
  *
  * Format (fixed sizes, no delimiters, big-endian integers):
  *   [0]       type           (0 = INIT, 1 = RESPONSE)

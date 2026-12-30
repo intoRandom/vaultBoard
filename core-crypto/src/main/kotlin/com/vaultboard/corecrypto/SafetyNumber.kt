@@ -3,7 +3,7 @@
 package com.vaultboard.corecrypto
 
 /**
- * Code that two contacts compare out loud to detect a substituted QR (definitions.md §4).
+ * Code that two contacts compare out loud to detect a substituted QR (docs/design.md §4).
  * Depends on both X25519 identities and is the same on both phones. It is not secret. Everything else
  * the codes carry, including the ML-KEM part, is protected by the response seal ([QrKeyExchange]).
  *

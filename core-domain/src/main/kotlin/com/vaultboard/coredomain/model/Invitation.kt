@@ -5,7 +5,7 @@ package com.vaultboard.coredomain.model
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
 
-/** How long an invitation is valid; chosen when creating it (definitions.md §8). Closed list: there is never a "no limit". */
+/** How long an invitation is valid; chosen when creating it (docs/design.md §8). Closed list: there is never a "no limit". */
 enum class InvitationValidity(val millis: Long) {
     MINUTES_15(15 * MINUTE),
     HOUR_1(HOUR),

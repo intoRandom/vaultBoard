@@ -23,7 +23,7 @@ import com.vaultboard.coresession.vault.SessionGuard
 import com.vaultboard.coresession.vault.SessionVault
 
 /**
- * Session instances shared by Main App and IME, one per process (definitions.md §4.4).
+ * Session instances shared by Main App and IME, one per process (docs/design.md §5.4).
  * Created by the Application and exposed through [SessionComponentsOwner]; no module depends on the
  * concrete Application.
  */
@@ -70,7 +70,7 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
 
     /**
      * A real screen lock invalidates the session no matter which frontend is active
-     * (definitions.md §4.7). Registered once, from Application.onCreate. ProcessLifecycleOwner is not
+     * (docs/design.md §5.8). Registered once, from Application.onCreate. ProcessLifecycleOwner is not
      * used: it only reflects Activities (useless for the IME, which is a Service) and gives false
      * positives with the show/finish of BiometricGateActivity.
      */

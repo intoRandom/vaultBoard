@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+: allowBackup=false only covers the cloud. Here everything is also excluded from
-     direct device-to-device transfer (definitions.md §10). -->
+     direct device-to-device transfer (docs/design.md §10). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

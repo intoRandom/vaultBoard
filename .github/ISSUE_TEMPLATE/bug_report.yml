@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Issues are public.** Never include your passphrase, QR codes, safety codes, contact names or messages (not even encrypted ones). vaultBoard never sends reports on its own: only what you write here is shared.
+        **Issues are public.** Never include your passphrase, QR codes, security codes, contact names or messages (not even encrypted ones). vaultBoard never sends reports on its own: only what you write here is shared.
   - type: textarea
     id: what-happened
     attributes:

@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Sessions with a tagKey and skipped keys (definitions.md §4.1). Earlier sessions cannot obtain a
+ * Sessions with a tagKey and skipped keys (docs/design.md §4.1). Earlier sessions cannot obtain a
  * tagKey without repeating the QR exchange, so contacts are deleted. The identity and the settings
  * are kept.
  */
@@ -31,7 +31,7 @@ internal val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-/** Data to repeat the last QR response (definitions.md §8). Keeps everything. */
+/** Data to repeat the last QR response (docs/design.md §8). Keeps everything. */
 internal val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `ratchet_states` ADD COLUMN `answeredInitNonce` BLOB")
@@ -39,14 +39,14 @@ internal val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-/** Verified contacts (definitions.md §4). Existing ones remain unverified. */
+/** Verified contacts (docs/design.md §4). Existing ones remain unverified. */
 internal val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `contacts` ADD COLUMN `verified` INTEGER NOT NULL DEFAULT 0")
     }
 }
 
-/** Post-quantum contacts (definitions.md §9). Keeps everything; existing ones remain Standard. */
+/** Post-quantum contacts (docs/design.md §9). Keeps everything; existing ones remain Standard. */
 internal val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `contacts` ADD COLUMN `kemKeyHash` BLOB")
@@ -54,7 +54,7 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
-/** Vault (definitions.md §15). Only adds its table. */
+/** Vault (docs/design.md §15). Only adds its table. */
 internal val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
@@ -69,7 +69,7 @@ internal val MIGRATION_5_6 = object : Migration(5, 6) {
 }
 
 /**
- * Removes the copy of the own private keys that could be opened without the passphrase (definitions.md §5.1).
+ * Removes the copy of the own private keys that could be opened without the passphrase (docs/design.md §5.1).
  * They remain in their envelope. It also asks to clean the free space again, so that no trace of it is left.
  */
 internal val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -81,7 +81,7 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
 }
 
 /**
- * QR v4 (definitions.md §8): single-use invitations and their duration. The own ML-KEM key becomes
+ * QR v4 (docs/design.md §8): single-use invitations and their duration. The own ML-KEM key becomes
  * ephemeral, so the long-term one is deleted and the free space is cleaned. Contacts, sessions and verified
  * marks are kept; the only loss is that a response in the previous format can no longer be repeated.
  */
@@ -106,7 +106,7 @@ internal val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
-/** The duration is chosen when creating each invitation (definitions.md §8): it is no longer a setting. */
+/** The duration is chosen when creating each invitation (docs/design.md §8): it is no longer a setting. */
 internal val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `app_settings` DROP COLUMN `invitationValidity`")
@@ -114,7 +114,7 @@ internal val MIGRATION_8_9 = object : Migration(8, 9) {
 }
 
 /**
- * Up to two sessions per contact, to keep the previous one when renewing (definitions.md §4.1). Each one gets
+ * Up to two sessions per contact, to keep the previous one when renewing (docs/design.md §4.1). Each one gets
  * its own id, and skipped keys depend on it. It asks to clean the free space: the old tables contained
  * keys.
  */

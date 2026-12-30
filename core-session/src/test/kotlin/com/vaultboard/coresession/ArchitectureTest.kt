@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Locking rules the compiler cannot enforce (definitions.md §5.8). If it fails, do not extend the
+ * Locking rules the compiler cannot enforce (docs/design.md §5.8). If it fails, do not extend the
  * list without agreeing on it first: each exception leaves vaultBoard open while another app is used.
  */
 class ArchitectureTest {

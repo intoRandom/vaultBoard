@@ -6,7 +6,7 @@ import com.vaultboard.corecrypto.Hashes.hmacSha256
 import java.nio.ByteBuffer
 
 /**
- * Message identifier (definitions.md §4, "Routing tag"). Uses its own key per contact and direction
+ * Message identifier (docs/design.md §4, "Routing tag"). Uses its own key per contact and direction
  * (tagKey), independent of the ratchet chain: the tag changes with every message, but whoever holds the
  * tagKey recognizes any position without walking the chain.
  *

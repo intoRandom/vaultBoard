@@ -110,7 +110,7 @@ class MessageEngine(
         }
     }
 
-    /** false while waiting for the first message from [contact] (definitions.md §8). */
+    /** false while waiting for the first message from [contact] (docs/design.md §8). */
     fun canSend(contact: Contact, state: RatchetState): Boolean =
         !(contact.ratchetMode.responderWaitsForFirstMessage && state.unconfirmed)
 

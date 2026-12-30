@@ -5,7 +5,7 @@ package com.vaultboard.feature.ime.service
 import android.text.InputType
 
 /**
- * When the keyboard window blocks screenshots (definitions.md §10). Blocking it prevents capturing the
+ * When the keyboard window blocks screenshots (docs/design.md §10). Blocking it prevents capturing the
  * app underneath, so by default it is only done at sensitive moments.
  */
 internal object CapturePolicy {

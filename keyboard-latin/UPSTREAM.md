@@ -1,36 +1,36 @@
-# Origen de keyboard-latin
+# Origin of keyboard-latin
 
-LatinIME, el teclado de Android (AOSP), en la versión que mantiene LineageOS. Licencia Apache-2.0 (`java/NOTICE`).
+LatinIME, the Android (AOSP) keyboard, in the version maintained by LineageOS. Apache-2.0 license (`java/NOTICE`).
 
-- Repositorio: https://github.com/LineageOS/android_packages_inputmethods_LatinIME
-- Rama: `lineage-24.0`
+- Repository: https://github.com/LineageOS/android_packages_inputmethods_LatinIME
+- Branch: `lineage-24.0`
 - Commit: `a765bfeddb42edd7ded7240e79aa2939f1aef240` (2026-12-15)
-- Copiado: `java/` (sin `shared.keystore`, `Android.bp` ni `lint-baseline.xml`), `common/src` y `native/jni` (sin tests)
+- Copied: `java/` (without `shared.keystore`, `Android.bp` or `lint-baseline.xml`), `common/src` and `native/jni` (without tests)
 
-## Cambios sobre el original
+## Changes to the original
 
-Los cambios de código llevan un comentario `vaultBoard`.
+Code changes carry a `vaultBoard` comment.
 
-- `native/jni/AndroidNdk.mk`: desactivado el aviso `vla-cxx-extension`, que NDK 28 trata como error.
-- `java/res`: espacio de nombres `apk/res/com.android.inputmethod.latin` cambiado por `apk/res-auto` (456 archivos), obligatorio en una biblioteca.
-- `DictionaryInfoUtils`, `SubtypeLocaleUtils`: el paquete de los recursos se obtiene en ejecución. El original lo deduce de `R.class`; en una biblioteca eso no encuentra los diccionarios ni los nombres de idioma, y no da ningún error.
-- `KeyboardTextsSet`, `SubScreenFragment`: ya no exigen que el título de la app sea un recurso. En vaultBoard es texto fijo y el teclado se cerraba al abrirse.
-- `values-night/themes-you-colors.xml`: colores equivalentes para Android 12L y 13. Los originales (`system_*_dark`) solo existen desde Android 14 y dejaban las sugerencias transparentes; están en `values-night-v34`.
-- `InputAttributes`, `SettingsValues`: en las pantallas de la propia app no hay sugerencias, corrección, aprendizaje ni sugerencia del clipboard. El aprendizaje viene apagado en las demás.
-- `EmojiPalettesView`: los emojis escritos en la propia app, o en campos que piden no aprender, no pasan a Recientes.
-- `SystemBroadcastReceiver`: ya no gestiona icono ni descargas, ni mata el proceso cuando el teclado no es el activo (cerraría toda la app).
-- `SuggestionStripView`, `LatinIME`, `suggestions_strip.xml`: botones de la app anfitriona en la franja, en el lugar del micrófono (`addHostKey`).
-- `key_styles_common.xml`, `key_space_5kw.xml`, `row_pcqwerty5.xml`, `LatinIME`: la tecla del globo (`languageSwitchKeyStyle`) abre los ajustes del teclado y convive con la de emojis. No aparece en las pantallas de la app. Los ajustes ya no salen al mantener pulsada la coma.
-- `LatinIME`, `RichInputMethodManager`, `FloatingKeyboardController`: mantener pulsado el espacio cambia de idioma; ninguna acción del teclado abre el selector de Android ni pasa a otro teclado.
-- `RichInputConnection`, `InputLogic`, `LatinIME`: al dejar un campo se sobrescribe el texto que el teclado recordaba de él (`forgetTypedText`).
-- `SettingsActivity`: `FLAG_SECURE`, tarea propia y fuera de Recientes.
-- Diccionario personal: aviso de que otros teclados pueden leerlo.
+- `native/jni/AndroidNdk.mk`: disabled the `vla-cxx-extension` warning, which NDK 28 treats as an error.
+- `java/res`: namespace `apk/res/com.android.inputmethod.latin` changed to `apk/res-auto` (456 files), required in a library.
+- `DictionaryInfoUtils`, `SubtypeLocaleUtils`: the resources' package is obtained at runtime. The original deduces it from `R.class`; in a library that finds neither the dictionaries nor the language names, and gives no error.
+- `KeyboardTextsSet`, `SubScreenFragment`: they no longer require the app's title to be a resource. In vaultBoard it is a literal, and the keyboard crashed when opening.
+- `values-night/themes-you-colors.xml`: equivalent colors for Android 12L and 13. The original ones (`system_*_dark`) only exist since Android 14 and left the suggestions transparent; they are in `values-night-v34`.
+- `InputAttributes`, `SettingsValues`: on the app's own screens there are no suggestions, correction, learning or clipboard suggestion. Learning is off by default in the others.
+- `EmojiPalettesView`: emojis typed in the app itself, or in fields that ask not to learn, are not added to Recents.
+- `SystemBroadcastReceiver`: it no longer manages an icon or downloads, nor kills the process when the keyboard is not the active one (it would close the whole app).
+- `SuggestionStripView`, `LatinIME`, `suggestions_strip.xml`: buttons of the host app in the strip, in the place of the microphone (`addHostKey`).
+- `key_styles_common.xml`, `key_space_5kw.xml`, `row_pcqwerty5.xml`, `LatinIME`: the globe key (`languageSwitchKeyStyle`) opens the keyboard settings and coexists with the emoji key. It does not appear on the app's screens. The settings no longer open with a long press on the comma.
+- `LatinIME`, `RichInputMethodManager`, `FloatingKeyboardController`: a long press on the space bar changes the language; no keyboard action opens Android's selector or switches to another keyboard.
+- `RichInputConnection`, `InputLogic`, `LatinIME`: when leaving a field, the text the keyboard remembered from it is overwritten (`forgetTypedText`).
+- `SettingsActivity`: `FLAG_SECURE`, its own task and outside Recents.
+- Personal dictionary: a notice that other keyboards can read it.
 
-## Eliminado
+## Removed
 
-- Descarga de diccionarios (`dictionarypack`, `BinaryDictionaryFileDumper`), cuentas, contactos, asistente inicial, corrector para otras apps (`spellcheck`), petición de permisos, copia de seguridad, ajustes de depuración, volcado de diccionarios e icono.
-- Sugerencias de autocompletado en la franja (`InlineSuggestionsStrip`, `androidx.autofill`): mostraban el gestor de contraseñas de Google.
-- Dictado por voz: icono, ajuste y paso al servicio de voz de otra app.
-- Todos los permisos salvo `VIBRATE`, y el permiso y receptor `HIDE_SOFT_INPUT`.
+- Dictionary downloads (`dictionarypack`, `BinaryDictionaryFileDumper`), accounts, contacts, setup wizard, spell checker for other apps (`spellcheck`), permission requests, backup, debug settings, dictionary dump and icon.
+- Autofill suggestions in the strip (`InlineSuggestionsStrip`, `androidx.autofill`): they showed Google's password manager.
+- Voice typing: icon, setting and switch to another app's voice service.
+- Every permission except `VIBRATE`, and the `HIDE_SOFT_INPUT` permission and receiver.
 
-La app que use este módulo debe declarar `androidResources.noCompress += "dict"`: no se hereda de la biblioteca, y los diccionarios se leen directamente del APK.
+The app that uses this module must declare `androidResources.noCompress += "dict"`: it is not inherited from the library, and the dictionaries are read directly from the APK.

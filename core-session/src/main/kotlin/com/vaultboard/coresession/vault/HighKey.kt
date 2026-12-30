@@ -10,7 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
 
 /**
- * High's DB_KEY for as long as a screen lasts (definitions.md §5.4). In Low and Medium it stays empty: the
+ * High's DB_KEY for as long as a screen lasts (docs/design.md §5.4). In Low and Medium it stays empty: the
  * key is held by [SessionVault]. The only place where a screen may keep it.
  */
 class HighKey {

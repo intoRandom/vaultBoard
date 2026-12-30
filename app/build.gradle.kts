@@ -18,6 +18,12 @@ android {
         debug {
             isMinifyEnabled = false
         }
+        release {
+            // Resources are not shrunk: LatinIME looks up its dictionaries and languages by name.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk.abiFilters += "arm64-v8a"
+        }
     }
 
     // LatinIME reads the dictionaries directly from the APK; this is not inherited from keyboard-latin.

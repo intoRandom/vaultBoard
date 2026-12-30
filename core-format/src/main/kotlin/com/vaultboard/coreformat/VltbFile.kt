@@ -9,7 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Beginning of a `.vltb` file (definitions.md §14):
+ * Beginning of a `.vltb` file (docs/design.md §14):
  *
  *   "VLTB" | version (1 byte) | envelope length (2 bytes) | envelope | encrypted body
  *

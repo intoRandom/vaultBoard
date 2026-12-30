@@ -6,7 +6,7 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 
 /**
- * A protection mode (definitions.md §4). To add a new one (Double
+ * A protection mode (docs/design.md §4). To add a new one (Double
  * Ratchet): add its value to RatchetMode, implement this interface and register it in
  * MessageEngine. Nothing else changes.
  */

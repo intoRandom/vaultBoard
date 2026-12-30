@@ -50,7 +50,7 @@ internal sealed interface ImportResult {
  * Access to what was saved. In High, the screen passes the key it was opened with.
  *
  * Files are saved as they arrived, encrypted, in internal storage; their key is in the DB
- * (definitions.md §15). Decrypted content is never written to disk, except when exporting.
+ * (docs/design.md §15). Decrypted content is never written to disk, except when exporting.
  */
 internal class VaultController(
     context: Context,

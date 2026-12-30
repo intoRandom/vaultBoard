@@ -23,7 +23,7 @@ class CryptoPanelController(
 
     /**
      * Entry point after authentication: reads the clipboard, identifies the sender and, if there is one,
-     * decrypts and persists the ratchet's progress in the same DB session (definitions.md §7.3).
+     * decrypts and persists the ratchet's progress in the same DB session (docs/design.md §7.3).
      */
     suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState {
             val clipboardText = clipboard.read() ?: ""

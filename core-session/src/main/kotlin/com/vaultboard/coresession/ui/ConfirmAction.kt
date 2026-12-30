@@ -30,7 +30,7 @@ import com.vaultboard.coreui.components.SecondaryButton
 private enum class ConfirmStep { WARNING, AUTHORIZING, RUNNING }
 
 /**
- * The only path for anything confirmed before it is done (definitions.md §5.5): warning → button →
+ * The only path for anything confirmed before it is done (docs/design.md §5.5): warning → button →
  * authentication → [action]. A failure returns to the warning with the reason.
  *
  * [action] receives High's key (null in Low and Medium), which is erased when leaving here, and must lead to

@@ -16,7 +16,7 @@ import java.io.IOException
 sealed interface MessageContent {
     data class Text(val value: String) : MessageContent
 
-    /** Envelope of a `.vltb` (definitions.md §14): the file's data and the key of its body. */
+    /** Envelope of a `.vltb` (docs/design.md §14): the file's data and the key of its body. */
     class File(val key: ByteArray, val name: String, val mimeType: String) : MessageContent
 }
 

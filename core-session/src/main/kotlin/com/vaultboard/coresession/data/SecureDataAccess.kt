@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 /**
  * Single access point to the encrypted data. Opens the DB within an authenticated operation and
  * closes it when the block ends; no component keeps repositories or a connection outside of it
- * (definitions.md §5.4 — a High level requirement).
+ * (docs/design.md §5.4 — a High level requirement).
  *
  * The block runs on Dispatchers.IO: it must not touch the UI or InputConnection. Operations are
  * serialized (two simultaneous sends cannot use the same ratchet step), so a block cannot open

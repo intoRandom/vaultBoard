@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 private const val MAX_LABEL_CHARS = 60
 
 /**
- * Local checks (definitions.md §11). They raise the cost of an attack; they don't guarantee detection.
+ * Local checks (docs/design.md §11). They raise the cost of an attack; they don't guarantee detection.
  * Frida's ports are not probed: that would require the INTERNET permission.
  */
 internal class RiskScanner(

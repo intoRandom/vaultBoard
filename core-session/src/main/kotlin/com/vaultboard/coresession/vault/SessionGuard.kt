@@ -9,7 +9,7 @@ internal interface TimeoutAlarm {
 }
 
 /**
- * The session's inactivity time, one per process (definitions.md §5.7). Pure logic; the waiting is done by
+ * The session's inactivity time, one per process (docs/design.md §5.7). Pure logic; the waiting is done by
  * [TimeoutAlarm]. The deadline is stored and compared with the clock before renewing it: even if the notice
  * arrives late, an expired session is never renewed.
  *

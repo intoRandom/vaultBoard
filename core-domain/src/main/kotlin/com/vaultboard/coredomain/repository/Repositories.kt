@@ -34,7 +34,7 @@ interface ContactRepository {
     suspend fun getAllSummaries(): List<ContactSummary>
 }
 
-/** Texts and files saved by the user (definitions.md §15). Deleting a contact does not delete them. */
+/** Texts and files saved by the user (docs/design.md §15). Deleting a contact does not delete them. */
 interface VaultRepository {
     /** Saves a text sent by [contact] and returns its id. */
     suspend fun saveText(contact: Contact, text: String, savedAt: Long): Long
@@ -65,7 +65,7 @@ interface IdentityRepository {
     suspend fun save(identity: StoredIdentity)
 }
 
-/** Own invitations not answered yet (definitions.md §8). */
+/** Own invitations not answered yet (docs/design.md §8). */
 interface InvitationRepository {
     suspend fun insert(invitation: PendingInvitation): Long
     suspend fun getById(id: Long): PendingInvitation?
@@ -78,7 +78,7 @@ interface InvitationRepository {
 }
 
 interface SettingsRepository {
-    /** level_db (definitions.md §4.3): source of truth for the level. */
+    /** level_db (docs/design.md §5.3): source of truth for the level. */
     suspend fun getSecurityLevel(): SecurityLevel?
     suspend fun setSecurityLevel(level: SecurityLevel)
 }

@@ -20,6 +20,41 @@ You write in vaultBoard, and the app you are using (WhatsApp, Telegram, SMS, ema
 - **Three security levels**, from fingerprint or phone PIN only, to also asking for a passphrase in every critical action.
 - **Local alerts** for signs of root, tampering, debuggers, emulators and third-party accessibility services.
 
+## Install
+
+You need Android 12 or later on a 64-bit ARM phone (`arm64-v8a`), like almost every recent one, with a fingerprint or a screen lock (PIN, pattern or password) set up. It has been tested on Android 12 and 13; Android 14 and later still need testing.
+
+1. On your phone, download the `.apk` file from [Releases](https://github.com/intoRandom/vaultBoard/releases). Do not install copies from other sites or chats.
+2. Open it. Android asks for permission to install apps from your browser or file manager. You can remove that permission afterwards.
+3. Open vaultBoard and follow the guide below.
+
+Play Protect may warn that it does not know the app, and some countries limit the installation of apps from developers that Google has not verified.
+
+To update, install the new version over the previous one. **Do not uninstall the app, or you will lose your data.** Android only accepts an update signed with the same key.
+
+<details>
+<summary>Check that the APK is authentic (optional)</summary>
+
+Every release includes the SHA-256 of its APK. Compare it with your file:
+
+```bash
+sha256sum vaultBoard-*.apk
+```
+
+You can also check who signed it, with `apksigner` from the Android SDK:
+
+```bash
+apksigner verify --print-certs vaultBoard-*.apk
+```
+
+The certificate's SHA-256 must be:
+
+```
+1a46e6bd9d96a7d3181dcbca5997fb7154949cdecdf9be0cf174830f70926ca3
+```
+
+</details>
+
 ## Quick guide
 
 ### 1. Set up the keyboard
@@ -87,15 +122,9 @@ The crypto panel is the screen where you write and read encrypted messages. To o
 - **Future messages after a session key is stolen.** Old messages stay protected, but there is no automatic recovery: renew the contact.
 - **What leaves the app.** Exported files are stored unencrypted, and the other person can always share what they receive.
 
-## Requirements
-
-Android 12 or later, with a fingerprint or a screen lock (PIN, pattern or password) set up. Both people need vaultBoard.
-
-It has been tested on Android 12 and 13. Android 14 and later still need testing.
-
 ## Build
 
-There are no published releases yet, so you need to build it yourself:
+To build it yourself, you need:
 
 - JDK 17
 - Android SDK Platform 37.2
@@ -106,7 +135,7 @@ export ANDROID_HOME=/path/to/Android/Sdk
 ./gradlew :app:assembleDebug
 ```
 
-The APK is created in `app/build/outputs/apk/debug/`. Debug builds include the native library only for `arm64-v8a`, and are meant for testing, not for daily use.
+The APK is created in `app/build/outputs/apk/debug/`. Debug builds are for testing, not for daily use, and cannot be updated to an official release: the signature is different.
 
 To run the unit tests:
 
@@ -123,11 +152,11 @@ To run the unit tests:
 | `feature-*` | Screens: setup, login, contacts, crypto panel, vault, settings and keyboard wiring |
 | `keyboard-latin` | LatinIME with [few changes](keyboard-latin/UPSTREAM.md) |
 
-The full design document is [definitions.md](definitions.md), in Spanish.
+The [design document](docs/design.md) explains how it works and why.
 
 ## Contributing
 
-Reviews, bug reports and suggestions are welcome in [Issues](https://github.com/intoRandom/vaultBoard/issues). Report security problems **privately**, as explained in [SECURITY.md](SECURITY.md).
+Reviews, bug reports and suggestions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems **privately**, as explained in [SECURITY.md](SECURITY.md).
 
 If you find vaultBoard useful, you can [support its development](https://buymeacoffee.com/intorandom).
 
