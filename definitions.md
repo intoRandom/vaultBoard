@@ -151,12 +151,14 @@ SK1:<routing-tag-b64>:<header-b64>:<payload-b64>
 
 | Secreto | Capa 1 (Keystore) | Capa 2 (passphrase) |
 | --- | --- | --- |
-| **DB_KEY** (abre SQLCipher) | Wrapping key con `setUserAuthenticationRequired(true)` — exige biometría | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
-| **Identity private key** (X25519) | Wrapping key **sin** auth requerida — vive dentro de la DB ya desbloqueada | `PassphraseEnvelopeCipher` con Argon2id(passphrase) |
+| **DB_KEY** (abre SQLCipher) | Wrapping key con `setUserAuthenticationRequired(true)` — exige biometría | `PassphraseEnvelopeCipher` con Argon2id(passphrase) y la clave del teléfono |
+| **Identity private key** (X25519) | Wrapping key **sin** auth requerida — vive dentro de la DB ya desbloqueada | `PassphraseEnvelopeCipher` con Argon2id(passphrase) y la clave del teléfono |
 
 Regla de diseño: **la biometría solo protege el DB_KEY**. La identity private key, una vez dentro de la DB, solo requiere passphrase. En la DB está únicamente su sobre de passphrase: la capa de Keystore no exige autenticación, así que nunca se guarda suelta. Por eso cambiar el nivel o la passphrase abre el sobre con la passphrase actual.
 
 **Claves temporales de las invitaciones**: van en la DB cifrada sin capa de passphrase. Duran lo que la invitación y no bastan sin una de las dos claves privadas de identidad (sección 8).
+
+**La passphrase solo se puede probar en el teléfono [implementado]** (`DeviceSecret`): en Medium y High, la clave de los dos sobres es `HMAC_Keystore(Argon2id(passphrase, salt))`. La clave HMAC no se puede extraer, así que copiar los datos de la app no permite probar passphrases en otro equipo. Se crea la primera vez que se protege algo con passphrase y nunca se reemplaza; no pide huella, porque se usa antes. Low no la usa. Con root se puede seguir probando, pero solo en el teléfono y al ritmo de Argon2id. Los sobres de Medium/High hechos antes de este cambio no se abren: hay que reinstalar.
 
 **Nivel LOW — KDF precalculado [implementado]**: en LOW la passphrase es `""`. El resultado de Argon2id(`""`, salt) se calcula una vez al crear o cambiar el envelope (wizard / `SecurityController`) y se guarda junto al envelope de DB_KEY (`emptyPassphraseKey`), así que desbloquear no ejecuta Argon2. Al pasar a Medium/High se descarta. La seguridad es equivalente, porque `""` ya es un valor público. Un envelope LOW anterior se completa solo en su primer desbloqueo. El envelope de la identity key no lo guarda: solo se abre al agregar un contacto, que ya muestra un estado de carga.
 
@@ -575,7 +577,7 @@ Cada módulo declara sus propios componentes y permisos en su `AndroidManifest.x
 | Post-cuántico | Híbrido X25519 + ML-KEM-768, por contacto | [implementado] (9) |
 | DB abierta transitoriamente | `SecureDataAccess.transaction { }` | [implementado] |
 | KDF | Argon2id fuera del hilo principal | [implementado] (5.1); LOW precalculado [implementado] |
-| Passphrase brute-force | Argon2id y espera creciente tras 3 intentos (5.5). La respuesta sí dice si acertó. No protege si se copian los datos de la app: ahí solo frena Argon2id | [implementado] |
+| Passphrase brute-force | Argon2id y espera creciente tras 3 intentos (5.5). La respuesta sí dice si acertó. Si se copian los datos de la app no se puede probar ninguna: falta la clave del Keystore (5.1) | [implementado] |
 | Privacidad de pantalla/accesibilidad | Sección 10 | [implementado]; accesibilidad sin comprobar en Android 14+ |
 | Root / instrumentación | IDS con alerta confirmada con huella al desbloquear (11) | [implementado]; la comprobación de firma espera a la clave de release |
 | Sustitución de QR (MITM) | Código de seguridad comparado de viva voz (4) | [implementado] |

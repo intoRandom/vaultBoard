@@ -12,10 +12,9 @@ import com.vaultboard.corestorage.PassphraseEnvelopeCipher
  * Único sitio que protege y abre la clave privada propia (X25519): una capa de Keystore y
  * otra con la passphrase. Una passphrase equivocada lanza AEADBadTagException.
  */
-class OwnKeyProtection {
+class OwnKeyProtection(private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()) {
 
     private val keyProvider by lazy { IdentityKeyProvider() }
-    private val envelopeCipher = PassphraseEnvelopeCipher()
 
     /** Solo el wizard: descarta la clave de Keystore que pudo dejar una instalación anterior. */
     internal fun reset() = keyProvider.ensureFreshWrappingKey()

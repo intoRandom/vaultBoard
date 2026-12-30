@@ -64,8 +64,8 @@ class SecurityUpdateTest {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val cipher = PassphraseEnvelopeCipher()
-    private val ownKeys = OwnKeyProtection()
+    private val cipher = PassphraseEnvelopeCipher(FakeDeviceSecret)
+    private val ownKeys = OwnKeyProtection(cipher)
     private val db = FakeDb()
     private lateinit var store: SecurityLevelStore
     private lateinit var update: SecurityUpdate

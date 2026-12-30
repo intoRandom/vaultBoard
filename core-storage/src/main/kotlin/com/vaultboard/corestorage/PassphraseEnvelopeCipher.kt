@@ -3,6 +3,8 @@
 package com.vaultboard.corestorage
 
 import com.vaultboard.corecrypto.AeadCipher
+import com.vaultboard.corekeystore.DeviceSecret
+import com.vaultboard.corekeystore.KeystoreDeviceSecret
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,15 +18,18 @@ import kotlinx.coroutines.withContext
  * it is computed once in wrap and kept in [PassphraseEnvelope.emptyPassphraseKey]: unlocking skips
  * Argon2id. With a real passphrase nothing derived from it is ever kept.
  *
+ * Una passphrase real se combina además con [deviceSecret], que no sale del teléfono: con una copia de los
+ * datos no se puede probar ninguna en otro equipo.
+ *
  * Argon2id tarda cientos de ms: wrap/unwrap son suspend y siempre corren en Dispatchers.Default, así
  * ningún caller puede bloquear el hilo principal.
  */
-class PassphraseEnvelopeCipher {
+class PassphraseEnvelopeCipher(private val deviceSecret: DeviceSecret = KeystoreDeviceSecret()) {
 
     suspend fun wrap(inner: WrappedKeyMaterial, passphrase: String): PassphraseEnvelope =
             withContext(Dispatchers.Default) {
         val salt = PassphraseKdf.newSalt()
-        val derivedKey = PassphraseKdf.deriveKey(passphrase, salt)
+        val derivedKey = deriveKey(passphrase, salt, creating = true)
 
         val encrypted = AeadCipher.encrypt(derivedKey, WrappedKeyMaterialCodec.encode(inner))
         PassphraseEnvelope(
@@ -38,8 +43,18 @@ class PassphraseEnvelopeCipher {
     suspend fun unwrap(envelope: PassphraseEnvelope, passphrase: String): WrappedKeyMaterial =
             withContext(Dispatchers.Default) {
         val precomputed = envelope.emptyPassphraseKey.takeIf { passphrase.isEmpty() }
-        val derivedKey = precomputed ?: PassphraseKdf.deriveKey(passphrase, envelope.salt)
+        val derivedKey = precomputed ?: deriveKey(passphrase, envelope.salt, creating = false)
         WrappedKeyMaterialCodec.decode(AeadCipher.decrypt(derivedKey, envelope.iv, envelope.ciphertext))
+    }
+
+    private fun deriveKey(passphrase: String, salt: ByteArray, creating: Boolean): ByteArray {
+        val derived = PassphraseKdf.deriveKey(passphrase, salt)
+        if (passphrase.isEmpty()) return derived
+        return try {
+            deviceSecret.bind(derived, createIfMissing = creating)
+        } finally {
+            derived.fill(0)
+        }
     }
 
     /** Completa un envelope de Low guardado antes de que existiera la key precalculada. */

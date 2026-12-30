@@ -13,8 +13,8 @@ import org.junit.Test
 /** La capa de passphrase de la clave propia. La de Keystore solo existe en un dispositivo. */
 class OwnKeyProtectionTest {
 
-    private val ownKeys = OwnKeyProtection()
-    private val envelopeCipher = PassphraseEnvelopeCipher()
+    private val envelopeCipher = PassphraseEnvelopeCipher(FakeDeviceSecret)
+    private val ownKeys = OwnKeyProtection(envelopeCipher)
     private val keystoreLayer = WrappedKeyMaterial(ByteArray(48) { it.toByte() }, ByteArray(12) { 7 })
 
     private suspend fun stored(passphrase: String): StoredIdentity =

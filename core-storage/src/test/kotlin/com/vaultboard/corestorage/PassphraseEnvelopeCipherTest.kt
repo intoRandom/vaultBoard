@@ -2,7 +2,11 @@
 
 package com.vaultboard.corestorage
 
+import com.vaultboard.corekeystore.DeviceSecret
 import com.vaultboard.corekeystore.WrappedKeyMaterial
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +16,17 @@ import org.junit.Test
 
 class PassphraseEnvelopeCipherTest {
 
-    private val envelope = PassphraseEnvelopeCipher()
+    /** Un teléfono: el Keystore real solo existe en un dispositivo. */
+    private class Phone : DeviceSecret {
+        private var secret: ByteArray? = null
+        override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray {
+            if (createIfMissing && secret == null) secret = Random.nextBytes(32)
+            val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(checkNotNull(secret), "HmacSHA256")) }
+            return mac.doFinal(key)
+        }
+    }
+
+    private val envelope = PassphraseEnvelopeCipher(Phone())
 
     private fun fakeInner(): WrappedKeyMaterial =
             WrappedKeyMaterial(
@@ -63,6 +77,7 @@ class PassphraseEnvelopeCipherTest {
     @Test
     fun wrap_withEmptyPassphrase_isNotUsableWithRealPassphrase() = runBlocking<Unit> {
         val inner = fakeInner()
+        envelope.wrap(inner, passphrase = "some passphrase") // el teléfono ya tiene su clave
         val wrapped = envelope.wrap(inner, passphrase = "")
 
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
@@ -90,5 +105,26 @@ class PassphraseEnvelopeCipherTest {
         val wrapped = envelope.wrap(fakeInner(), passphrase = "")
         val completed = envelope.precomputeEmptyPassphraseKey(wrapped.copy(emptyPassphraseKey = null))
         assertArrayEquals(wrapped.emptyPassphraseKey, completed.emptyPassphraseKey)
+    }
+
+    /** Copiar los datos a otro equipo no sirve ni con la passphrase correcta. */
+    @Test
+    fun realPassphrase_onlyOpensOnTheSamePhone() = runBlocking<Unit> {
+        val wrapped = envelope.wrap(fakeInner(), passphrase = "correct horse battery staple")
+        val other = PassphraseEnvelopeCipher(Phone().also { it.bind(ByteArray(32), createIfMissing = true) })
+        assertThrows(javax.crypto.AEADBadTagException::class.java) {
+            runBlocking { other.unwrap(wrapped, passphrase = "correct horse battery staple") }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { PassphraseEnvelopeCipher(Phone()).unwrap(wrapped, passphrase = "correct horse battery staple") }
+        }
+    }
+
+    @Test
+    fun emptyPassphrase_doesNotUseTheDeviceSecret() = runBlocking<Unit> {
+        val unused = PassphraseEnvelopeCipher(object : DeviceSecret {
+            override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray = error("no se usa en Low")
+        })
+        assertArrayEquals(fakeInner().iv, unused.unwrap(unused.wrap(fakeInner(), ""), "").iv)
     }
 }
