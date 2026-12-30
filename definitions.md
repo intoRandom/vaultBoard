@@ -89,6 +89,7 @@ El código 1 ("sin ratchet") se descartó: era la única opción más débil y n
 
 - `identify(text, contacts, stateOf)` → `NoMessage | UnsupportedVersion | UnknownSender | Own(contact) | AlreadyRead(contact) | OutOfSync(contact) | Readable(contact, message, position)`. Busca mensajes en cualquier parte del texto; si hay varios, prefiere el primero legible.
 - `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(Readable, state)` → `Decrypted(content, nextState)`.
+- `canSend(contact, state)`: false si se respondió a una invitación Post-quantum y aún no ha llegado nada (sección 8). `encrypt` lo exige, para textos y archivos.
 - Cada `ratchetMode` es una `RatchetStrategy` registrada. Los dos tipos actuales usan `SymmetricRatchetStrategy`.
 - `MessageContent` (hoy solo `Text`) + `MessageContentCodec` (v1 = UTF-8 sin marco). Los tipos nuevos van dentro del plaintext cifrado, señalizados con una nueva `Sk1Header.version`.
 
@@ -336,7 +337,7 @@ El texto cifrado pendiente vive en memoria y no pasa por el clipboard del sistem
 ### 7.2 Estados del panel (post-autenticación)
 
 - **`Loading`**: mientras corre el batch de auth + lectura de clipboard + matcheo + descifrado.
-- **Estado A — Iniciar** (`Init(notice)`): select de contacto, input de mensaje y botón de cifrar. `notice` explica por qué no se abrió el mensaje copiado: propio (y para quién), ya leído, fuera de sincronía, alterado, de otra versión o de remitente desconocido. Un mensaje alterado no impide leer otro del mismo texto copiado.
+- **Estado A — Iniciar** (`Init(notice, waitingContactIds)`): select de contacto, input de mensaje y botón de cifrar. Si aún falta el primer mensaje del contacto elegido (sección 8), un aviso sustituye al formulario. `notice` explica por qué no se abrió el mensaje copiado: propio (y para quién), ya leído, fuera de sincronía, alterado, de otra versión o de remitente desconocido. Un mensaje alterado no impide leer otro del mismo texto copiado.
 - **Estado B — Responder** (`Reply(contact, plaintext)`): muestra contacto, mensaje en solo lectura, botones "Responder" y "Salir". Ambos limpian el clipboard.
 
 ### 7.3 `CryptoPanelController` — batch orquestador
@@ -367,6 +368,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 - **Caducidad**: 15 minutos, 1 hora, 24 horas (por defecto) o 7 días. Se elige al crear cada invitación, junto al tipo; no hay un ajuste general. La fecha y la duración van en el QR, pero **decide la copia de quien invitó**. Quien responde las comprueba solo como aviso temprano, con 5 minutos de tolerancia entre relojes. Las caducadas se borran al desbloquear y al crear otra.
 - **Claves temporales**: cada lado aporta un par X25519 nuevo, además del fijo. La sesión sale de los cuatro acuerdos entre las claves de ambos (`QrKeyExchange`). Al borrarse las temporales, robar después una clave privada no abre lo ya enviado, aunque se tengan los QR y los mensajes.
 - **Sello**: la respuesta lleva 16 bytes de HMAC con una clave que solo tienen los dos, sobre la invitación tal como se recibió y la propia respuesta. Si alguien cambió algo (fecha, tipo, claves o cifrado ML-KEM), se rechaza. Un sello incorrecto **no gasta** la invitación.
+- **Primer mensaje (solo Post-quantum)**: el sello avisa a quien invitó, no a quien responde, que no puede saber si le cambiaron la clave ML-KEM. Por eso quien responde **no puede escribir** hasta abrir el primer mensaje (texto o archivo) de quien invitó: demuestra que aceptó la respuesta y que la invitación llegó intacta. No sustituye al código de seguridad (sección 4): un impostor que cambie los dos códigos también puede enviar ese mensaje. La app lo explica a los dos: a quien invita, al mostrar la invitación y al terminar; a quien responde, junto a su código y en el panel.
 - **Pendientes**: Contacts muestra las invitaciones sin responder; cada una se puede volver a mostrar o cancelar.
 
 | Código | Standard | Post-quantum |
@@ -396,6 +398,7 @@ Protege los mensajes que alguien guarde hoy para descifrarlos en el futuro con u
 - **Clave temporal**: un par nuevo por invitación, que se borra al completarla, cancelarla o caducar. No hay clave ML-KEM fija: su único uso es entregar un secreto durante el intercambio, y crear el QR no pide la passphrase en Medium.
 - **Siempre aleatoria, nunca derivada de la identidad X25519**: quien rompiera X25519 obtendría también esta clave.
 - **Mensajes**: no cambian de formato ni de tamaño. AES-256 y HMAC-SHA256 ya resisten.
+- **Clave cambiada en la invitación**: quien responde no la detecta, pero no puede escribir hasta recibir el primer mensaje (sección 8), así que no envía nada protegido solo por X25519.
 - **Límites**: no protege si roban las claves de sesión del teléfono, ni los mensajes de contactos Standard, ni frente a quien ya tuviera un ordenador cuántico **durante** el intercambio (el sello se apoya en X25519). El QR muestra qué tipo se está usando antes de guardar el contacto.
 
 ## 10. Privacidad

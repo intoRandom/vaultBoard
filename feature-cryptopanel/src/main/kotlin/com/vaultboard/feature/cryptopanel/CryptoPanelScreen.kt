@@ -60,7 +60,7 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
                     }
 
                     is CryptoPanelUiState.Unlocked -> when (val panelState = state.panelState) {
-                        is CryptoPanelState.Init -> ComposeMessage(viewModel, panelState.notice)
+                        is CryptoPanelState.Init -> ComposeMessage(viewModel, panelState)
                         is CryptoPanelState.Reply -> ReceivedMessage(
                             contact = panelState.contact,
                             plaintext = panelState.plaintext,
@@ -88,7 +88,7 @@ internal fun CryptoPanelScreen(viewModel: CryptoPanelViewModel, onOpenMainApp: (
 }
 
 @Composable
-private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
+private fun ComposeMessage(viewModel: CryptoPanelViewModel, state: CryptoPanelState.Init) {
     val resources = LocalResources.current
     val contacts = viewModel.contacts
     val selected = contacts.firstOrNull { it.id == viewModel.selectedContactId }
@@ -106,7 +106,7 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DescriptionText(stringResource(R.string.panel_compose_description))
-        when (notice) {
+        when (val notice = state.notice) {
             null -> Unit
             is Notice.Own -> Text(stringResource(R.string.panel_own_message, notice.contactName))
             is Notice.AlreadyRead -> Text(stringResource(R.string.panel_already_read, notice.contactName))
@@ -124,6 +124,10 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, notice: Notice?) {
             error = contactValidation.error
         )
         if (selected?.verified == false) NotVerifiedWarning(selected.name)
+        if (selected != null && selected.id in state.waitingContactIds) {
+            ErrorText(stringResource(R.string.panel_waiting_first_message, selected.name))
+            return@Column
+        }
         val attachment = viewModel.attachment
         if (attachment != null) {
             AttachedFile(

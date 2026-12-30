@@ -21,6 +21,12 @@ class RatchetState(
     val skippedKeys: List<SkippedKey> = emptyList(),
     val answered: AnsweredInvitation? = null
 ) {
+    /**
+     * Nació al responder una invitación y aún no ha llegado nada. El primer mensaje demuestra que quien invitó
+     * aceptó la respuesta y, por tanto, que nadie cambió la invitación.
+     */
+    val unconfirmed: Boolean get() = answered != null && counterReceive == 0L
+
     fun copy(
         chainKeySend: ByteArray = this.chainKeySend,
         chainKeyReceive: ByteArray = this.chainKeyReceive,

@@ -168,6 +168,8 @@
     <string name="qr_download">Download</string>
     <string name="qr_saved">Saved to Downloads</string>
     <string name="qr_save_failed">Couldn\'t save image</string>
+    <string name="qr_invitation_write_first">After you scan their reply, send them the first message. A new contact can\'t write to you until they open it.</string>
+    <string name="qr_completed_write_first">Contact saved. Now send them a message: they can\'t write to you until they open it.</string>
     <string name="qr_have_reply">Already have their reply? Scan it to finish adding them. You can also do it later from Contacts, with Scan QR.</string>
     <string name="qr_scan_description">Scan the code your contact showed or sent you. It can be an invitation or a reply.</string>
     <string name="qr_is_invitation">This is an invitation. Save the contact to get the reply code they need.</string>
@@ -179,6 +181,7 @@
     <string name="qr_completing">Completing…</string>
     <string name="qr_response_image">Response QR code</string>
     <string name="qr_response_share_chooser">Share reply</string>
+    <string name="qr_response_wait_first_message">Your contact has to write first. You can write to them once you open their first message.</string>
     <string name="qr_response_description">Contact saved. Now show this reply to your contact, or send it to them. Messages won\'t work until they scan it. If you lose it, scan their invitation again before it expires to get the same code.</string>
     <string name="qr_error_identity">Couldn\'t unlock your identity key</string>
     <string name="qr_error_camera">Couldn\'t start the camera</string>
@@ -186,7 +189,7 @@
     <string name="qr_error_not_found">No QR code found</string>
     <string name="qr_error_version">This code comes from a different version of vaultBoard. Update the app on both phones.</string>
     <string name="qr_error_own_code">This is your own code. Scan your contact\'s.</string>
-    <string name="qr_error_not_pending">This reply doesn\'t match any of your pending invitations. The invitation was already used or cancelled, it expired, or it was made by someone else. Create a new one.</string>
+    <string name="qr_error_not_pending">This reply doesn\'t match any of your pending invitations. The invitation was already used or cancelled, it expired, it was made by someone else, or someone changed it on the way. Create a new one and, if you can, share it in person.</string>
     <string name="qr_error_expired">This code has expired. The person who sent the invitation has to create a new one.</string>
     <string name="qr_error_clock">This code has a date in the future. Check that the date and time are right on both phones.</string>
     <string name="qr_error_altered">This code doesn\'t match the invitation. It may be damaged, or someone may have changed it on the way. Don\'t use it: create a new invitation and, if you can, share it in person.</string>
@@ -264,6 +267,7 @@
     <string name="panel_contact_required">Select a contact</string>
     <string name="panel_no_contacts">You have no contacts yet. Add one from the vaultBoard app.</string>
     <string name="panel_not_verified">%1$s is not verified. Compare your codes in the vaultBoard app to be sure nobody else can read your messages.</string>
+    <string name="panel_waiting_first_message">You can\'t write to %1$s yet. Ask them to send you the first message; once you open it, you can reply. If their app rejected your reply code, ask for a new invitation.</string>
     <string name="panel_message">Message</string>
     <string name="panel_message_required">Write a message</string>
     <string name="panel_encrypt">Encrypt and insert</string>

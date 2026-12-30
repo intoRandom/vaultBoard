@@ -29,25 +29,28 @@ class CryptoPanelController(
             return dataAccess.transaction(freshDbKeyForHigh) {
                 val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
 
-                val matches = engine.identifyAll(clipboardText, contacts.getAll(), stateOf = stateByContact::get)
+                val people = contacts.getAll()
+                val matches = engine.identifyAll(clipboardText, people, stateOf = stateByContact::get)
 
                 engine.decryptFirst(matches, stateByContact::get)?.let { opened ->
                     ratchetStates.save(opened.decrypted.nextState)
                     return@transaction CryptoPanelState.Reply(opened.contact, opened.decrypted.content.asText())
                 }
-                when (val match = matches.firstOrNull() ?: IncomingMatch.NoMessage) {
-                    is IncomingMatch.NoMessage -> CryptoPanelState.Init()
-                    is IncomingMatch.Readable -> notice(Notice.Altered(match.contact.name))
-                    is IncomingMatch.Own -> notice(Notice.Own(match.contact.name))
-                    is IncomingMatch.AlreadyRead -> notice(Notice.AlreadyRead(match.contact.name))
-                    is IncomingMatch.OutOfSync -> notice(Notice.OutOfSync(match.contact.name))
-                    is IncomingMatch.UnsupportedVersion -> notice(Notice.UnsupportedVersion)
-                    is IncomingMatch.UnknownSender -> notice(Notice.UnknownSender)
+                val notice = when (val match = matches.firstOrNull() ?: IncomingMatch.NoMessage) {
+                    is IncomingMatch.NoMessage -> null
+                    is IncomingMatch.Readable -> Notice.Altered(match.contact.name)
+                    is IncomingMatch.Own -> Notice.Own(match.contact.name)
+                    is IncomingMatch.AlreadyRead -> Notice.AlreadyRead(match.contact.name)
+                    is IncomingMatch.OutOfSync -> Notice.OutOfSync(match.contact.name)
+                    is IncomingMatch.UnsupportedVersion -> Notice.UnsupportedVersion
+                    is IncomingMatch.UnknownSender -> Notice.UnknownSender
                 }
+                val waiting = people.filter { person ->
+                    stateByContact[person.id]?.let { !engine.canSend(person, it) } ?: false
+                }
+                CryptoPanelState.Init(notice, waiting.map { it.id }.toSet())
             }
     }
-
-    private fun notice(notice: Notice) = CryptoPanelState.Init(notice)
 
     /** Estado A: cifra texto nuevo y devuelve el texto a insertar en la app de origen. */
     suspend fun encrypt(

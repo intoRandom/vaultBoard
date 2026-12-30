@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coreformat.QrPayload
 import com.vaultboard.corei18n.R
@@ -57,7 +58,9 @@ private sealed class ScanQrStep {
     data class Inspecting(val payload: QrPayload) : ScanQrStep()
     data class EnteringDetails(val payload: QrPayload, val code: ScannedCode.Usable) : ScanQrStep()
     data class Completing(val details: EnteringDetails) : ScanQrStep()
-    data class RespondingAsSecondary(val responseQr: Bitmap) : ScanQrStep()
+    data class RespondingAsSecondary(val responseQr: Bitmap, @param:StringRes val note: Int?) : ScanQrStep()
+    /** Quien invitó ya terminó, pero conviene que escriba primero. */
+    data class WriteFirst(@param:StringRes val note: Int) : ScanQrStep()
     data class Error(@param:StringRes val message: Int) : ScanQrStep()
 }
 
@@ -242,10 +245,13 @@ fun ScanQrScreen(
                                         highKey.clear()
                                         passphrase = ""
                                         val response = result.response
+                                        val note = result.firstMessageNote(current.details.code.mode)
                                         if (response != null) {
                                             step = ScanQrStep.RespondingAsSecondary(
-                                                QrCodeGenerator.generateBitmap(response)
+                                                QrCodeGenerator.generateBitmap(response), note
                                             )
+                                        } else if (note != null) {
+                                            step = ScanQrStep.WriteFirst(note)
                                         } else {
                                             onFinished()
                                         }
@@ -269,8 +275,14 @@ fun ScanQrScreen(
                     is ScanQrStep.RespondingAsSecondary -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             ShareableQr(current.responseQr, QrKind.RESPONSE)
+                            current.note?.let { DescriptionText(stringResource(it)) }
                             PrimaryButton(stringResource(R.string.action_done), onClick = onFinished)
                         }
+                    }
+
+                    is ScanQrStep.WriteFirst -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        DescriptionText(stringResource(current.note))
+                        PrimaryButton(stringResource(R.string.action_done), onClick = onFinished)
                     }
 
                     is ScanQrStep.Error -> {
@@ -280,6 +292,14 @@ fun ScanQrScreen(
             }
         )
     )
+}
+
+/** Qué falta para usar las claves nuevas; null si no hay nada que explicar. */
+@StringRes
+private fun HandshakeResult.Completed.firstMessageNote(mode: RatchetMode): Int? = when {
+    !mode.responderWaitsForFirstMessage -> null
+    response != null -> R.string.qr_response_wait_first_message
+    else -> R.string.qr_completed_write_first
 }
 
 @StringRes

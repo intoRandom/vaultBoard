@@ -16,6 +16,12 @@ enum class RatchetMode(val code: Int) {
     /** El mismo ratchet, con claves iniciales de X25519 + ML-KEM-768 (definitions.md §9). */
     POST_QUANTUM(3);
 
+    /**
+     * Quien responde a la invitación no puede escribir hasta recibir el primer mensaje: no sabe si alguien
+     * cambió la clave ML-KEM por el camino, y solo quien invitó lo detecta (definitions.md §8).
+     */
+    val responderWaitsForFirstMessage: Boolean get() = this == POST_QUANTUM
+
     companion object {
         fun fromCode(code: Int): RatchetMode? = entries.firstOrNull { it.code == code }
     }

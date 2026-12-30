@@ -3,6 +3,7 @@
 package com.vaultboard.coremessaging
 
 import com.vaultboard.corecrypto.RatchetInit
+import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
@@ -255,5 +256,47 @@ class MessageEngineTest {
             IncomingMatch.UnsupportedVersion,
             engine.identify(alice.send("hola"), listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
         )
+    }
+
+    /** El mismo lado, como si su sesión hubiera nacido al responder una invitación. */
+    private fun Side.asResponder() = Side(
+        contact,
+        with(state) {
+            RatchetState(
+                contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive,
+                answered = AnsweredInvitation(byteArrayOf(1), byteArrayOf(2))
+            )
+        }
+    )
+
+    @Test
+    fun `a post-quantum responder cannot send until the first message arrives`() {
+        val (alice, bob) = conversation(RatchetMode.POST_QUANTUM).let { it.first to it.second.asResponder() }
+        val file = MessageContent.File(Random.nextBytes(32), "a.txt", "text/plain")
+        assertFalse(engine.canSend(bob.contact, bob.state))
+        assertThrows<IllegalStateException> { bob.send("hola") }
+        assertThrows<IllegalStateException> { engine.encrypt(bob.contact, bob.state, file) }
+
+        assertTrue(engine.canSend(alice.contact, alice.state))
+        alice.send("perdido")
+        assertEquals("hola bob", bob.read(alice.send("hola bob")))
+        assertEquals("hola alice", alice.read(bob.send("hola alice")))
+    }
+
+    @Test
+    fun `a file envelope as first message also lets the responder send`() {
+        val (alice, bob) = conversation(RatchetMode.POST_QUANTUM).let { it.first to it.second.asResponder() }
+        val envelope = engine.encrypt(
+            alice.contact, alice.state, MessageContent.File(Random.nextBytes(32), "a.txt", "text/plain")
+        ).wireText
+        val match = engine.identify(envelope, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
+        bob.state = engine.decrypt(match as IncomingMatch.Readable, bob.state).nextState
+        assertTrue(engine.canSend(bob.contact, bob.state))
+    }
+
+    @Test
+    fun `a standard responder can send at once`() {
+        val (alice, bob) = conversation().let { it.first to it.second.asResponder() }
+        assertEquals("hola", alice.read(bob.send("hola")))
     }
 }

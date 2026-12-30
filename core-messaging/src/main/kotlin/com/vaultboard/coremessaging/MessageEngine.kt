@@ -109,8 +109,13 @@ class MessageEngine(
         }
     }
 
-    /** Cifra [content] para [contact] y devuelve el texto SK1 listo para insertar. */
+    /** false mientras se espera el primer mensaje de [contact] (definitions.md §8). */
+    fun canSend(contact: Contact, state: RatchetState): Boolean =
+        !(contact.ratchetMode.responderWaitsForFirstMessage && state.unconfirmed)
+
+    /** Cifra [content] para [contact] y devuelve el texto SK1 listo para insertar. Lanza si no se cumple [canSend]. */
     fun encrypt(contact: Contact, state: RatchetState, content: MessageContent): Encrypted {
+        check(canSend(contact, state)) { "Falta el primer mensaje del contacto ${contact.id}" }
         val nonce = AeadCipher.newNonce()
         val version = MessageContentCodec.versionOf(content)
         val step = strategyFor(contact).sendStep(state, nonce)

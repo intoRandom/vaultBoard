@@ -146,6 +146,9 @@ fun CreateQrScreen(
                     is CreateQrStep.ShowingQr -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             qrBitmap?.let { ShareableQr(it, QrKind.INVITATION, current.expiresAt) }
+                            if (mode.responderWaitsForFirstMessage) {
+                                DescriptionText(stringResource(R.string.qr_invitation_write_first))
+                            }
 
                             DescriptionText(stringResource(R.string.qr_have_reply))
                             SecondaryButton(stringResource(R.string.qr_scan), onClick = {
