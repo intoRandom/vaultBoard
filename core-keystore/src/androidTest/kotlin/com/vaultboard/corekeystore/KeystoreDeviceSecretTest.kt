@@ -32,7 +32,7 @@ class KeystoreDeviceSecretTest {
         assertArrayEquals(first, KeystoreDeviceSecret(aliases[0]).bind(input, createIfMissing = false))
     }
 
-    /** Dos claves hacen de dos teléfonos. */
+    /** Two keys stand in for two phones. */
     @Test
     fun anotherPhone_givesAnotherResult() {
         val (a, b) = aliases.map { KeystoreDeviceSecret(it).bind(input, createIfMissing = true) }

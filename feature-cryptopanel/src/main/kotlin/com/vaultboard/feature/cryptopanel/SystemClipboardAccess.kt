@@ -7,9 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 
 /**
- * Lectura fresca directa del clipboard del sistema (doc: "lectura fresca cada vez que se abre
- * crypto panel"), independiente del caché de SystemClipboardWatcher — ese watcher sirve al
- * clipboard propio con historial; esto es solo para el panel crypto.
+ * Fresh, direct read of the system clipboard (doc: "a fresh read every time the crypto panel is
+ * opened"), independent of SystemClipboardWatcher's cache — that watcher serves the keyboard's own
+ * clipboard with history; this is only for the crypto panel.
  */
 class SystemClipboardAccess(context: Context) : ClipboardAccess {
 

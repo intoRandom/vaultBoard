@@ -1,4 +1,4 @@
-// app/build.gradle.kts — shell: Application, MainActivity y navegación. Cablea los módulos.
+// app/build.gradle.kts — shell: Application, MainActivity and navigation. Wires the modules together.
 
 plugins {
     id("vaultboard.android.application")
@@ -20,7 +20,7 @@ android {
         }
     }
 
-    // LatinIME lee los diccionarios directamente del APK; no se hereda de keyboard-latin.
+    // LatinIME reads the dictionaries directly from the APK; this is not inherited from keyboard-latin.
     androidResources.noCompress += "dict"
 
     buildFeatures {

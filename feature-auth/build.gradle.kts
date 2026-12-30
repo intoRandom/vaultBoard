@@ -1,4 +1,4 @@
-// feature-auth/build.gradle.kts — pantalla de login de la Main App.
+// feature-auth/build.gradle.kts — the Main App's login screen.
 
 plugins {
     id("vaultboard.android.library")

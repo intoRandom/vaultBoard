@@ -1,6 +1,6 @@
-// core-messaging/build.gradle.kts — lógica de mensajería cifrada (ratchet + AEAD + SK1).
-// Kotlin puro: no conoce Android, la DB ni la UI. Recibe modelos de dominio y devuelve
-// resultados + el nuevo estado de ratchet que el caller debe persistir.
+// core-messaging/build.gradle.kts — encrypted messaging logic (ratchet + AEAD + SK1).
+// Pure Kotlin: it knows nothing about Android, the DB or the UI. It receives domain models and returns
+// results + the new ratchet state that the caller must persist.
 
 plugins {
     id("vaultboard.jvm.library")

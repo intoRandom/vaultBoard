@@ -144,7 +144,7 @@ private fun ComposeMessage(viewModel: CryptoPanelViewModel, state: CryptoPanelSt
             label = stringResource(R.string.panel_message),
             error = messageValidation.error,
             singleLine = false,
-            // Sin autocorrección: el teclado no debe sugerir ni aprender lo que se escribe aquí.
+            // No autocorrect: the keyboard must not suggest or learn what is typed here.
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 autoCorrectEnabled = false
@@ -181,7 +181,7 @@ private fun AttachmentErrorText(error: AttachmentError) {
     )
 }
 
-/** Solo avisa: nunca impide leer ni enviar. */
+/** Only warns: it never prevents reading or sending. */
 @Composable
 private fun NotVerifiedWarning(contactName: String) {
     ErrorText(stringResource(R.string.panel_not_verified, contactName))
@@ -203,7 +203,7 @@ private fun ReceivedMessage(
         )
         if (!contact.verified) NotVerifiedWarning(contact.name)
         if (saveState != SaveState.SAVED) DescriptionText(stringResource(R.string.panel_received_description))
-        Text(plaintext) // sin selección: copiarlo lo sacaría sin cifrar
+        Text(plaintext) // no selection: copying it would take it out unencrypted
         PrimaryButton(stringResource(R.string.panel_reply), onClick = { onReply(contact) })
         when (saveState) {
             SaveState.SAVED -> DescriptionText(stringResource(R.string.panel_saved))

@@ -6,11 +6,11 @@ import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.InvitationSummary
 
 /**
- * Snapshot loaded once right after unlock (doc: "informacion general") and refreshed explicitly
+ * Snapshot loaded once right after unlock (doc: "general information") and refreshed explicitly
  * after any mutation (add/delete contact) — never re-queried ad hoc by individual screens.
  */
 data class MainAppData(
         val contacts: List<ContactSummary> = emptyList(),
-        /** Puede incluir alguna que caducó desde que se cargó. */
+        /** May include some that expired since it was loaded. */
         val invitations: List<InvitationSummary> = emptyList()
 )

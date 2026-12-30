@@ -7,8 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Un esquema publicado no cambia: los usuarios ya tienen esa DB. Si este test falla al modificar una
- * entidad, no hay que actualizar el hash, sino subir la versión y escribir su migración.
+ * A published schema does not change: users already have that DB. If this test fails when modifying an
+ * entity, do not update the hash: raise the version and write its migration.
  */
 class SchemaFreezeTest {
 

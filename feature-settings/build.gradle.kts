@@ -1,4 +1,4 @@
-// feature-settings/build.gradle.kts — ajustes, cambio de seguridad y About.
+// feature-settings/build.gradle.kts — settings, security change and About.
 
 plugins {
     id("vaultboard.android.library")
@@ -9,7 +9,7 @@ android {
     namespace = "com.vaultboard.feature.settings"
 }
 
-/** Los avisos legales que muestra About son los mismos archivos del repositorio. */
+/** The legal notices shown in About are the repository's own files. */
 abstract class CopyLicenses : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)

@@ -5,12 +5,12 @@ package com.vaultboard.feature.ime.service
 import android.text.InputType
 
 /**
- * Cuándo bloquea capturas la ventana del teclado (definitions.md §10). Bloquearla impide capturar
- * la app de debajo, así que por defecto solo se hace en momentos sensibles.
+ * When the keyboard window blocks screenshots (definitions.md §10). Blocking it prevents capturing the
+ * app underneath, so by default it is only done at sensitive moments.
  */
 internal object CapturePolicy {
 
-    /** [strict] es null mientras no se ha leído la preferencia: se bloquea por precaución. */
+    /** [strict] is null until the preference has been read: it blocks as a precaution. */
     fun shouldBlock(strict: Boolean?, inOwnUi: Boolean, passwordField: Boolean): Boolean =
         strict != false || inOwnUi || passwordField
 

@@ -1,4 +1,4 @@
-// keyboard-latin/build.gradle.kts — LatinIME (AOSP / LineageOS) como biblioteca. Ver UPSTREAM.md.
+// keyboard-latin/build.gradle.kts — LatinIME (AOSP / LineageOS) as a library. See UPSTREAM.md.
 
 plugins {
     id("vaultboard.android.library")
@@ -18,19 +18,19 @@ android {
 
     defaultConfig {
         consumerProguardFiles("java/proguard.flags")
-        // ndk-build ignora --max-workers: sin este límite lanza un proceso por núcleo.
+        // ndk-build ignores --max-workers: without this limit it launches one process per core.
         externalNativeBuild.ndkBuild.arguments += "-j2"
     }
-    // En debug solo la arquitectura de los teléfonos de prueba; release compila las cuatro.
+    // In debug, only the architecture of the test phones; release builds all four.
     buildTypes.getByName("debug").externalNativeBuild.ndkBuild.abiFilters += "arm64-v8a"
     externalNativeBuild.ndkBuild.path = file("native/jni/AndroidNdk.mk")
     androidResources.noCompress += "dict"
-    // Avisos del código original, casi todos por traducciones incompletas. El resto se comprueba.
+    // Warnings from the original code, almost all about incomplete translations. Everything else is checked.
     lint.disable += setOf(
         "MissingTranslation", "MissingDefaultResource", "MissingSuperCall", "RestrictedApi", "StringFormatMatches",
         "WrongConstant", "AppCompatResource", "AppCompatCustomView", "ByteOrderMark"
     )
-    testOptions.unitTests.isReturnDefaultValues = true // los tests crean un EditorInfo
+    testOptions.unitTests.isReturnDefaultValues = true // the tests create an EditorInfo
 }
 
 dependencies {

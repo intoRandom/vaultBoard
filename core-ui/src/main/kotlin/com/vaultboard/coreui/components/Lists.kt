@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** Fila de lista con borde: título, descripción opcional y acción al final. [onClick] abre su detalle. */
+/** List row with a border: title, optional description and an action at the end. [onClick] opens its details. */
 @Composable
 fun ItemCard(
     title: String,
@@ -56,7 +56,7 @@ fun ItemCard(
 
 class SelectorOption<T>(val value: T, val title: String, val description: String)
 
-/** Selección única entre pocas opciones, cada una con su explicación. */
+/** Single choice among a few options, each with its explanation. */
 @Composable
 fun <T> OptionSelector(
     options: List<SelectorOption<T>>,
@@ -93,7 +93,7 @@ fun <T> OptionSelector(
     }
 }
 
-/** Casilla con texto; toda la fila es pulsable. */
+/** Checkbox with text; the whole row can be pressed. */
 @Composable
 fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(
@@ -109,7 +109,7 @@ fun CheckboxRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Un
     }
 }
 
-/** Interruptor con título y explicación; toda la fila es pulsable. */
+/** Switch with a title and an explanation; the whole row can be pressed. */
 @Composable
 fun SwitchRow(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(

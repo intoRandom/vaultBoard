@@ -11,14 +11,14 @@ import kotlinx.coroutines.withContext
 
 object QrCodeGenerator {
 
-    /** Margen blanco que exige el estándar, en cuadros. */
+    /** White margin required by the standard, in modules. */
     private const val QUIET_ZONE = 4
 
-    /** Los chats recomprimen la imagen: con menos píxeles por cuadro, un código denso no se lee. */
+    /** Chats recompress the image: with fewer pixels per module, a dense code cannot be read. */
     private const val MIN_PIXELS_PER_MODULE = 10
     private const val MIN_SIZE_PX = 512
 
-    /** Redundancia mínima (L): el código post-cuántico es denso y así tiene los cuadros más grandes. */
+    /** Minimum redundancy (L): the post-quantum code is dense and this gives it the largest modules. */
     suspend fun generateBitmap(payload: QrPayload): Bitmap = withContext(Dispatchers.Default) {
         // ISO-8859-1 preserves raw byte values 1:1 as chars (no UTF-8 mangling)
         val content = String(QrPayload.encode(payload), Charsets.ISO_8859_1)

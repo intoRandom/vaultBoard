@@ -28,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Corta el cambio de passphrase en cada punto: la que abra DB_KEY debe abrir siempre la clave propia. */
+/** Interrupts the passphrase change at every point: the one that opens DB_KEY must always open the own key. */
 class SecurityUpdateTest {
 
     @get:Rule
@@ -36,16 +36,16 @@ class SecurityUpdateTest {
 
     private class Crash : Exception()
 
-    /** DB en memoria que, como la real, descarta los cambios de una transacción que no termina. */
+    /** In-memory DB that, like the real one, discards the changes of a transaction that does not finish. */
     private class FakeDb : SecureTransaction, IdentityRepository, SettingsRepository {
         private var row: StoredIdentity? = null
         private var level: SecurityLevel? = null
         override val identity get() = this
         override val settings get() = this
-        override val contacts: ContactRepository get() = error("no se usa")
-        override val ratchetStates: RatchetStateRepository get() = error("no se usa")
-        override val invitations: InvitationRepository get() = error("no se usa")
-        override val vault: VaultRepository get() = error("no se usa")
+        override val contacts: ContactRepository get() = error("not used")
+        override val ratchetStates: RatchetStateRepository get() = error("not used")
+        override val invitations: InvitationRepository get() = error("not used")
+        override val vault: VaultRepository get() = error("not used")
         override suspend fun get() = row
         override suspend fun save(identity: StoredIdentity) { row = identity }
         override suspend fun getSecurityLevel() = level
@@ -97,7 +97,7 @@ class SecurityUpdateTest {
             beforeCommit()
         }
 
-    /** Lo que hace la app al desbloquear. */
+    /** What the app does when unlocking. */
     private suspend fun unlock(passphrase: String): Boolean {
         assertEquals(key(9), cipher.unwrap(store.readDbEnvelope()!!, passphrase))
         var finished = false
@@ -141,7 +141,7 @@ class SecurityUpdateTest {
         assertThrows(Crash::class.java) {
             runBlocking { change(SecurityLevel.HIGH, "old", "new") { throw Crash() } }
         }
-        assertEquals(SecurityLevel.MEDIUM, db.getSecurityLevel()) // la DB se quedó atrás
+        assertEquals(SecurityLevel.MEDIUM, db.getSecurityLevel()) // the DB fell behind
         assertTrue(unlock("new"))
         assertProtectedBy("new", SecurityLevel.HIGH)
         assertFalse(unlock("new"))
@@ -150,12 +150,12 @@ class SecurityUpdateTest {
     @Test
     fun cutAfterTheDbCommit_isHarmless() = runBlocking<Unit> {
         start(SecurityLevel.MEDIUM, "old")
-        change(SecurityLevel.HIGH, "old", "new") // sin llegar a borrar lo pendiente
+        change(SecurityLevel.HIGH, "old", "new") // without getting to clear what was pending
         assertTrue(unlock("new"))
         assertProtectedBy("new", SecurityLevel.HIGH)
     }
 
-    /** Low no pide passphrase: con el nivel antiguo y el sobre nuevo no se podría entrar. */
+    /** Low does not ask for a passphrase: with the old level and the new envelope, entry would be impossible. */
     @Test
     fun cutWhileLeavingOrEnteringLow_isCompletedOnUnlock() = runBlocking<Unit> {
         start(SecurityLevel.LOW, "")

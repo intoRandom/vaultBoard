@@ -13,7 +13,7 @@ class SessionVaultTest {
 
     private var now = 1_000L
 
-    /** Solo avisa cuando el test quiere: por defecto, la alarma nunca llega. */
+    /** Only notifies when the test wants it to: by default, the alarm never arrives. */
     private val alarm = object : TimeoutAlarm {
         var deadline: Long? = null
         var onTime: () -> Unit = {}
@@ -44,7 +44,7 @@ class SessionVaultTest {
         assertTrue(key.all { it == 0.toByte() })
         assertFalse(vault.isSessionActive.value)
         assertThrows(IllegalStateException::class.java) { use() }
-        unlock() // el siguiente intento sí vale
+        unlock() // the next attempt is valid
         assertEquals(7, use())
     }
 
@@ -59,7 +59,7 @@ class SessionVaultTest {
     fun expiredSession_isNotRenewedByUse_evenIfTheAlarmIsLate() {
         unlock()
         now += inactivity - 1
-        assertEquals(7, use()) // la actividad renueva
+        assertEquals(7, use()) // activity renews it
         now += inactivity
         assertThrows(LockedException::class.java) { use() }
         assertFalse(vault.isSessionActive.value)
@@ -114,7 +114,7 @@ class SessionVaultTest {
     fun keyboardTime_onlyForTheAppThatHasTheSession() {
         vault.registerHost("com.vaultboard.app")
         unlock()
-        assertFalse(vault.isHost("com.google.android.documentsui")) // el selector no es un host
+        assertFalse(vault.isHost("com.google.android.documentsui")) // the picker is not a host
         assertFalse(vault.isHost(null))
 
         vault.registerHost("chat")

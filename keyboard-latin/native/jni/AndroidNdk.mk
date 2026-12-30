@@ -33,7 +33,7 @@ LOCAL_CFLAGS += -Werror -Wall -Wextra -Weffc++ -Wformat=2 -Wcast-qual -Wcast-ali
 
 # To suppress compiler warnings for unused variables/functions used for debug features etc.
 LOCAL_CFLAGS += -Wno-unused-parameter -Wno-unused-function
-# vaultBoard: NDK 28 avisa de los arrays de longitud variable, que este código usa a propósito.
+# vaultBoard: NDK 28 warns about variable-length arrays, which this code uses on purpose.
 LOCAL_CFLAGS += -Wno-vla-cxx-extension
 
 # HACK: -mstackrealign is required for x86 builds running on pre-KitKat devices to avoid crashes

@@ -3,11 +3,11 @@
 package com.vaultboard.corecrypto
 
 /**
- * Deriva las claves iniciales de una sesión con un contacto a partir del secreto del intercambio
- * ([QrKeyExchange]): una cadena y una tagKey ([MessageLocator]) por dirección.
+ * Derives the initial keys of a session with a contact from the exchange secret ([QrKeyExchange]):
+ * one chain and one tagKey ([MessageLocator]) per direction.
  *
- * La dirección se fija comparando las dos claves públicas: ambas partes obtienen las mismas claves
- * cruzadas sin acordar quién empezó.
+ * The direction is fixed by comparing the two public keys: both sides get the same crossed keys
+ * without agreeing on who started.
  */
 object RatchetInit {
 
@@ -21,7 +21,7 @@ object RatchetInit {
         val receiveTagKey: ByteArray
     )
 
-    /** [salt]: distinto en cada intercambio, así que volver a agregar a un contacto nunca repite claves. */
+    /** [salt]: different in every exchange, so adding a contact again never repeats keys. */
     fun deriveSession(
         sharedSecret: ByteArray,
         localPublicKey: ByteArray,
@@ -41,7 +41,7 @@ object RatchetInit {
         )
     }
 
-    /** Clave del sello de la respuesta: igual en los dos teléfonos y distinta de las de sesión. */
+    /** Key for the response seal: the same on both phones and different from the session keys. */
     internal fun deriveSealKey(
         sharedSecret: ByteArray, localPublicKey: ByteArray, remotePublicKey: ByteArray, salt: ByteArray
     ): ByteArray = derive("seal", sharedSecret, localPublicKey, remotePublicKey, salt)

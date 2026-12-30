@@ -3,12 +3,13 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Estado persistido de la sesión con un contacto. Inmutable: cada paso del ratchet produce un estado
- * nuevo que el caller persiste.
+ * Persisted state of the session with a contact. Immutable: each ratchet step produces a new state
+ * that the caller persists.
  *
- * counterSend / counterReceive son la próxima posición de cada cadena. tagKey* identifican mensajes y
- * no cambian durante la sesión. [skippedKeys] son las claves de mensajes que aún no han llegado. [answered] solo existe si la sesión
- * nació al responder una invitación. [id] = 0 significa "todavía no persistida"; una sesión más nueva tiene un id mayor.
+ * counterSend / counterReceive are the next position of each chain. tagKey* identify messages and
+ * don't change during the session. [skippedKeys] are the keys of messages that have not arrived yet.
+ * [answered] only exists if the session was born from answering an invitation. [id] = 0 means "not persisted
+ * yet"; a newer session has a higher id.
  */
 class RatchetState(
     val contactId: Long,
@@ -23,8 +24,8 @@ class RatchetState(
     val id: Long = 0
 ) {
     /**
-     * Nació al responder una invitación y aún no ha llegado nada. El primer mensaje demuestra que quien invitó
-     * aceptó la respuesta y, por tanto, que nadie cambió la invitación.
+     * Born from answering an invitation, and nothing has arrived yet. The first message proves that the
+     * inviter accepted the response and, therefore, that nobody changed the invitation.
      */
     val unconfirmed: Boolean get() = answered != null && counterReceive == 0L
 
@@ -45,19 +46,19 @@ class RatchetState(
 }
 
 /**
- * Invitación de la que nació la sesión actual y el QR con que se respondió. Permite repetir la misma
- * respuesta si se perdió antes de enviarla, sin crear otra sesión.
+ * The invitation the current session was born from and the QR it was answered with. Allows repeating the
+ * same response if it was lost before being sent, without creating another session.
  */
 class AnsweredInvitation(
-    /** Cambia si cambia cualquier parte de la invitación. */
+    /** Changes if any part of the invitation changes. */
     val code: ByteArray,
     val response: ByteArray
 ) {
-    /** La respuesta ya dada a esta invitación, o null si es otra. */
+    /** The response already given to this invitation, or null if it is another one. */
     fun responseTo(code: ByteArray): ByteArray? = response.takeIf { this.code.contentEquals(code) }
 }
 
-/** Clave de un mensaje saltado; se elimina al usarse. */
+/** Key of a skipped message; deleted once used. */
 class SkippedKey(val position: Long, val messageKey: ByteArray) {
     override fun toString(): String = "SkippedKey(position=$position)"
 }

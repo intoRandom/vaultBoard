@@ -1,4 +1,4 @@
-// feature-onboarding/build.gradle.kts — wizard de configuración inicial.
+// feature-onboarding/build.gradle.kts — initial setup wizard.
 
 plugins {
     id("vaultboard.android.library")

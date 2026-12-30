@@ -1,5 +1,5 @@
-// core-i18n/build.gradle.kts — todos los textos visibles de la app. Solo recursos, sin código.
-// Agregar un idioma = agregar src/main/res/values-xx/strings.xml con las mismas claves.
+// core-i18n/build.gradle.kts — all the visible texts of the app. Resources only, no code.
+// Adding a language = adding src/main/res/values-xx/strings.xml with the same keys.
 
 plugins {
     id("vaultboard.android.library")

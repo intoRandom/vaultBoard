@@ -2,7 +2,7 @@ package com.vaultboard.coresession.auth
 
 import com.vaultboard.corekeystore.DeviceSecret
 
-/** El Keystore real solo existe en un dispositivo. */
+/** The real Keystore only exists on a device. */
 internal object FakeDeviceSecret : DeviceSecret {
     override fun bind(key: ByteArray, createIfMissing: Boolean) = ByteArray(key.size) { (key[it] + 1).toByte() }
 }

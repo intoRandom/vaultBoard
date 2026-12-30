@@ -9,7 +9,7 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.withType
 
-/** Módulo Kotlin puro (sin Android): primitivas, formato, dominio. Tests con JUnit 5. */
+/** Pure Kotlin module (no Android): primitives, format, domain. Tests with JUnit 5. */
 class JvmLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.jvm")
@@ -22,7 +22,7 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
 
         dependencies {
             add("testImplementation", libs.library("junit5-jupiter"))
-            add("testRuntimeOnly", libs.library("junit-platform-launcher")) // Gradle 9 ya no lo incluye
+            add("testRuntimeOnly", libs.library("junit-platform-launcher")) // Gradle 9 no longer includes it
         }
         tasks.withType<Test>().configureEach { useJUnitPlatform() }
     }

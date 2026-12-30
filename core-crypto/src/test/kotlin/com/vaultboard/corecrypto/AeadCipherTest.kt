@@ -63,7 +63,7 @@ class AeadCipherTest {
         }
     }
 
-    /** Lo cifrado antes de usar javax.crypto debe seguir leyéndose, y al revés. */
+    /** What was encrypted before using javax.crypto must still be readable, and the other way around. */
     @Test
     fun `output is byte identical to BouncyCastle`() {
         listOf(0, 1, 16, 1000).forEach { size ->

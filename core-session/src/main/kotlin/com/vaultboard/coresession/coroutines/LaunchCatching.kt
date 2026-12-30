@@ -9,8 +9,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * launch que nunca deja escapar una excepción (sin captura, cierra la app). La cancelación no es
- * un error y se propaga. Usar en toda corrutina lanzada desde UI o el Service.
+ * A launch that never lets an exception escape (uncaught, it closes the app). Cancellation is not
+ * an error and is propagated. Use it for every coroutine launched from the UI or the Service.
  */
 fun CoroutineScope.launchCatching(onError: (Exception) -> Unit, block: suspend CoroutineScope.() -> Unit): Job =
     launch {
@@ -19,7 +19,7 @@ fun CoroutineScope.launchCatching(onError: (Exception) -> Unit, block: suspend C
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Solo el tipo: el mensaje podría contener datos del usuario.
+            // Only the type: the message could contain user data.
             Log.w("vaultBoard", "Error: ${e.javaClass.name}")
             onError(e)
         }

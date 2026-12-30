@@ -15,15 +15,15 @@ import com.vaultboard.coredomain.model.VaultItem
 import com.vaultboard.coredomain.model.VaultItemSummary
 
 /*
- * Contratos de acceso a datos. Solo existen dentro de una SecureTransaction abierta (la DB está
- * cifrada y únicamente se abre con DB_KEY), por eso ninguno se inyecta suelto.
+ * Data access contracts. They only exist inside an open SecureTransaction (the DB is encrypted
+ * and only opens with DB_KEY), which is why none of them is injected on its own.
  *
- * Para agregar un dominio nuevo (como el vault): definir su repositorio aquí,
- * exponerlo en SecureTransaction e implementarlo en core-storage.
+ * To add a new domain (like the vault): define its repository here,
+ * expose it in SecureTransaction and implement it in core-storage.
  */
 
 interface ContactRepository {
-    /** Inserta y devuelve el id asignado. Falla si ya existe. */
+    /** Inserts and returns the assigned id. Fails if it already exists. */
     suspend fun insert(contact: Contact): Long
     suspend fun update(contact: Contact)
     suspend fun rename(contactId: Long, name: String)
@@ -34,51 +34,51 @@ interface ContactRepository {
     suspend fun getAllSummaries(): List<ContactSummary>
 }
 
-/** Textos y archivos guardados por el usuario (definitions.md §15). Eliminar un contacto no los elimina. */
+/** Texts and files saved by the user (definitions.md §15). Deleting a contact does not delete them. */
 interface VaultRepository {
-    /** Guarda un texto que envió [contact] y devuelve su id. */
+    /** Saves a text sent by [contact] and returns its id. */
     suspend fun saveText(contact: Contact, text: String, savedAt: Long): Long
-    /** [sourceTag] identifica el mensaje que lo trajo. El contenido ya debe estar guardado. */
+    /** [sourceTag] identifies the message that brought it. The content must already be saved. */
     suspend fun saveFile(contact: Contact, file: StoredFile, sourceTag: ByteArray, savedAt: Long): Long
-    /** Id del archivo que llegó con ese mensaje, si sigue guardado. */
+    /** Id of the file that came with that message, if it is still saved. */
     suspend fun findFile(sourceTag: ByteArray): Long?
-    /** storedName de todos los archivos: lo que haya en disco y no esté aquí sobra. */
+    /** storedName of every file: anything on disk that is not here is leftover. */
     suspend fun getStoredNames(): Set<String>
-    /** Los más recientes primero. */
+    /** Most recent first. */
     suspend fun getAllSummaries(): List<VaultItemSummary>
     suspend fun getById(itemId: Long): VaultItem?
     suspend fun deleteById(itemId: Long)
 }
 
 interface RatchetStateRepository {
-    /** Inserta (id = 0) o reemplaza esa sesión, incluidas las claves saltadas. */
+    /** Inserts (id = 0) or replaces that session, including its skipped keys. */
     suspend fun save(state: RatchetState)
     suspend fun getByContactId(contactId: Long): ContactSessions?
-    /** Por id de contacto. */
+    /** By contact id. */
     suspend fun getAll(): Map<Long, ContactSessions>
     suspend fun delete(sessionId: Long)
 }
 
 interface IdentityRepository {
     suspend fun get(): StoredIdentity?
-    /** Inserta o reemplaza (identidad única). */
+    /** Inserts or replaces (single identity). */
     suspend fun save(identity: StoredIdentity)
 }
 
-/** Invitaciones propias sin responder (definitions.md §8). */
+/** Own invitations not answered yet (definitions.md §8). */
 interface InvitationRepository {
     suspend fun insert(invitation: PendingInvitation): Long
     suspend fun getById(id: Long): PendingInvitation?
-    /** [code]: el que lleva la respuesta. */
+    /** [code]: the one the response carries. */
     suspend fun getByCode(code: ByteArray): PendingInvitation?
-    /** Las más recientes primero. */
+    /** Most recent first. */
     suspend fun getAllSummaries(): List<InvitationSummary>
     suspend fun deleteById(id: Long)
     suspend fun deleteExpired(now: Long)
 }
 
 interface SettingsRepository {
-    /** level_db (definitions.md §4.3): fuente de verdad del nivel. */
+    /** level_db (definitions.md §4.3): source of truth for the level. */
     suspend fun getSecurityLevel(): SecurityLevel?
     suspend fun setSecurityLevel(level: SecurityLevel)
 }

@@ -30,11 +30,11 @@ import com.vaultboard.coreui.components.SecondaryButton
 private enum class ConfirmStep { WARNING, AUTHORIZING, RUNNING }
 
 /**
- * Único recorrido de lo que se confirma antes de hacerse (definitions.md §5.5): aviso → botón →
- * autenticación → [action]. Un fallo vuelve al aviso con el motivo.
+ * The only path for anything confirmed before it is done (definitions.md §5.5): warning → button →
+ * authentication → [action]. A failure returns to the warning with the reason.
  *
- * [action] recibe la key de High (null en Low y Medium), que se borra al salir de aquí, y debe llevar a
- * otra pantalla cuando termina.
+ * [action] receives High's key (null in Low and Medium), which is erased when leaving here, and must lead to
+ * another screen when it ends.
  */
 @Composable
 fun ConfirmAction(
@@ -44,9 +44,9 @@ fun ConfirmAction(
     level: SecurityLevel,
     entryController: EntryController,
     onCancel: () -> Unit,
-    /** Sobre qué se actúa, si el aviso no lo dice. */
+    /** What is being acted on, if the warning does not say it. */
     subject: String? = null,
-    /** Mensaje de un fallo; por defecto, el general. */
+    /** Message for a failure; by default, the general one. */
     @StringRes failureMessage: Int? = null,
     action: suspend (keyForHigh: ByteArray?) -> Unit
 ) {

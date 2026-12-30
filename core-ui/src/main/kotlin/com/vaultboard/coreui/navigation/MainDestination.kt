@@ -12,9 +12,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 
 /**
- * Conector de pantallas de primer nivel de la Main App. Cada feature expone su destino y la app
- * arma la lista; agregar una sección nueva (p. ej. vault) no requiere tocar este módulo ni las
- * demás features.
+ * Connector for the Main App's top-level screens. Each feature exposes its destination and the app
+ * builds the list; adding a new section (e.g. vault) does not require touching this module or the
+ * other features.
  */
 class MainDestination(
     val id: String,

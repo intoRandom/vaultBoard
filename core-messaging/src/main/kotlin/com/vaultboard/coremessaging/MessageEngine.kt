@@ -17,9 +17,9 @@ import com.vaultboard.coremessaging.ratchet.SymmetricRatchetStrategy
 import javax.crypto.AEADBadTagException
 
 /**
- * Cifrado, descifrado e identificación de mensajes SK1. Sin estado y sin E/S: recibe contactos y
- * estados ya cargados y devuelve el estado de ratchet siguiente, que el caller persiste en la misma
- * operación de DB.
+ * Encryption, decryption and identification of SK1 messages. No state and no I/O: it receives contacts
+ * and states already loaded and returns the next ratchet state, which the caller persists in the same
+ * DB operation.
  */
 class MessageEngine(
     strategies: List<RatchetStrategy> = listOf(
@@ -30,8 +30,8 @@ class MessageEngine(
     private val strategyByMode: Map<RatchetMode, RatchetStrategy> = strategies.associateBy { it.mode }
 
     /**
-     * Busca mensajes SK1 en cualquier parte de [text] y dice de quién son, primero los que se pueden leer.
-     * Solo reconoce los de [version]: textos o sobres de archivo.
+     * Finds SK1 messages anywhere in [text] and tells whose they are, readable ones first.
+     * Only recognizes those of [version]: texts or file envelopes.
      */
     fun identifyAll(
         text: String,
@@ -41,9 +41,9 @@ class MessageEngine(
     ): List<IncomingMatch> = Sk1Message.findAll(text)
         .filter { it.payload.size > AeadCipher.NONCE_SIZE_BYTES }
         .map { identify(it, contacts, version, sessionsOf) }
-        .sortedByDescending { it is IncomingMatch.Readable } // conserva el orden dentro de cada grupo
+        .sortedByDescending { it is IncomingMatch.Readable } // keeps the order within each group
 
-    /** El primero de [identifyAll]. */
+    /** The first of [identifyAll]. */
     fun identify(
         text: String,
         contacts: List<Contact>,
@@ -52,15 +52,15 @@ class MessageEngine(
     ): IncomingMatch = identifyAll(text, contacts, version, sessionsOf).firstOrNull() ?: IncomingMatch.NoMessage
 
     /**
-     * Descifra el primero de [matches] que no esté alterado; null si no hay ninguno. Quien controla el chat
-     * puede alterar un mensaje sin que deje de reconocerse, y no debe impedir leer los demás.
+     * Decrypts the first of [matches] that is not altered; null if there is none. Whoever controls the chat
+     * can alter a message while it is still recognized, and that must not prevent reading the others.
      */
     fun decryptFirst(matches: List<IncomingMatch>): Opened? {
         for (match in matches.filterIsInstance<IncomingMatch.Readable>()) {
             try {
                 return Opened(match.contact, decrypt(match))
             } catch (e: AEADBadTagException) {
-                // Sigue con el siguiente.
+                // Continues with the next one.
             }
         }
         return null
@@ -90,7 +90,7 @@ class MessageEngine(
         return IncomingMatch.UnknownSender
     }
 
-    /** Lanza si la autenticación AEAD falla (contenido o cabecera alterados), sin resultado parcial. */
+    /** Throws if AEAD authentication fails (altered content or header), with no partial result. */
     fun decrypt(match: IncomingMatch.Readable): Decrypted {
         val step = strategyFor(match.contact).receiveStep(match.state, match.position)
         val message = match.message
@@ -110,13 +110,13 @@ class MessageEngine(
         }
     }
 
-    /** false mientras se espera el primer mensaje de [contact] (definitions.md §8). */
+    /** false while waiting for the first message from [contact] (definitions.md §8). */
     fun canSend(contact: Contact, state: RatchetState): Boolean =
         !(contact.ratchetMode.responderWaitsForFirstMessage && state.unconfirmed)
 
-    /** Cifra [content] para [contact] y devuelve el texto SK1 listo para insertar. Lanza si no se cumple [canSend]. */
+    /** Encrypts [content] for [contact] and returns the SK1 text ready to insert. Throws if [canSend] is not met. */
     fun encrypt(contact: Contact, state: RatchetState, content: MessageContent): Encrypted {
-        check(canSend(contact, state)) { "Falta el primer mensaje del contacto ${contact.id}" }
+        check(canSend(contact, state)) { "The first message from contact ${contact.id} is missing" }
         val nonce = AeadCipher.newNonce()
         val version = MessageContentCodec.versionOf(content)
         val step = strategyFor(contact).sendStep(state, nonce)
@@ -142,27 +142,27 @@ class MessageEngine(
 
     private fun strategyFor(contact: Contact): RatchetStrategy =
         strategyByMode[contact.ratchetMode]
-            ?: throw UnsupportedOperationException("ratchetMode=${contact.ratchetMode} sin estrategia registrada")
+            ?: throw UnsupportedOperationException("ratchetMode=${contact.ratchetMode} has no registered strategy")
 }
 
 sealed interface IncomingMatch {
-    /** El texto no contiene un mensaje SK1 válido. */
+    /** The text does not contain a valid SK1 message. */
     data object NoMessage : IncomingMatch
 
-    /** Hecho con una versión incompatible del formato. */
+    /** Made with an incompatible version of the format. */
     data object UnsupportedVersion : IncomingMatch
 
-    /** Mensaje SK1 válido, pero de ninguna conversación actual. */
+    /** Valid SK1 message, but from no current conversation. */
     data object UnknownSender : IncomingMatch
 
-    /** Lo cifró este dispositivo para [contact]. No se puede releer: su clave no se guarda. */
+    /** Encrypted by this device for [contact]. It cannot be read again: its key is not kept. */
     data class Own(val contact: Contact) : IncomingMatch
 
     data class AlreadyRead(val contact: Contact) : IncomingMatch
 
     data class OutOfSync(val contact: Contact) : IncomingMatch
 
-    /** [state]: la sesión con la que se cifró. */
+    /** [state]: the session it was encrypted with. */
     data class Readable(
         val contact: Contact, val message: Sk1Message, val position: Long, val state: RatchetState
     ) : IncomingMatch

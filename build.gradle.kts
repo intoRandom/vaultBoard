@@ -1,5 +1,5 @@
-// build.gradle.kts — los plugins se declaran aquí (apply false) para fijar una sola versión
-// en el classpath; la configuración común vive en build-logic/.
+// build.gradle.kts — plugins are declared here (apply false) to pin a single version
+// on the classpath; the common configuration lives in build-logic/.
 
 plugins {
     alias(libs.plugins.android.application) apply false

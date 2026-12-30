@@ -4,9 +4,9 @@
 
     <application>
 
-        <!-- Tarea propia: al cerrarse, el sistema vuelve a la app desde la que se abrió. No es
-             singleInstance porque el selector de archivos debe abrirse en esta tarea para poder
-             devolver su resultado. -->
+        <!-- Its own task: when it closes, the system returns to the app it was opened from. It is not
+             singleInstance because the file picker must open in this task to be able to return its
+             result. -->
         <activity
             android:name="com.vaultboard.feature.cryptopanel.CryptoPanelActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|uiMode|colorMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc"

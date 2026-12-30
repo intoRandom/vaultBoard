@@ -57,7 +57,7 @@ class QrPayloadTest {
         }
     }
 
-    /** 1.273 bytes es lo que cabe en 117 cuadros por lado, el tamaño probado entre teléfonos. */
+    /** 1,273 bytes is what fits in 117 modules per side, the size tested between phones. */
     @Test
     fun `post-quantum codes round trip and sizes are the documented ones`() {
         val kemKey = Random.nextBytes(1184)

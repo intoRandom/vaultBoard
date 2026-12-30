@@ -1,4 +1,4 @@
-// core-storage/build.gradle.kts — Room + SQLCipher, envoltura de claves con passphrase.
+// core-storage/build.gradle.kts — Room + SQLCipher, key wrapping with a passphrase.
 
 plugins {
     id("vaultboard.android.library")
@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.vaultboard.corestorage"
 
-    // MigrationTestHelper recrea cada versión anterior a partir de su esquema.
+    // MigrationTestHelper recreates each previous version from its schema.
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
 
@@ -34,8 +34,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
 }
 
-// Esquemas Room versionados en git (definitions.md §5.9): un esquema publicado no se modifica;
-// cualquier cambio de tablas sube la versión y agrega su migración.
+// Room schemas versioned in git (definitions.md §5.9): a published schema is never modified;
+// any table change raises the version and adds its migration.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }

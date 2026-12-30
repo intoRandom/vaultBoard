@@ -3,11 +3,11 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Par de claves local (X25519 o ML-KEM) tal como se persiste: clave pública en claro + clave privada con doble
- * envoltura (definitions.md §5.1). Este tipo nunca contiene la clave privada en claro.
+ * Local key pair (X25519 or ML-KEM) as persisted: public key in the clear + private key with a double
+ * wrapping (definitions.md §5.1). This type never contains the private key in the clear.
  *
- * envelope* = capa passphrase (Argon2id + AEAD) sobre la capa Keystore. Esta última nunca se guarda
- * suelta: no exige autenticación, así que permitiría abrir la clave sin la passphrase.
+ * envelope* = passphrase layer (Argon2id + AEAD) over the Keystore layer. The latter is never stored
+ * alone: it requires no authentication, so it would allow opening the key without the passphrase.
  */
 class StoredIdentity(
     val publicKey: ByteArray,

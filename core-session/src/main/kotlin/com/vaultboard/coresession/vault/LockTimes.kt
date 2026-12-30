@@ -16,13 +16,13 @@ import kotlinx.coroutines.flow.stateIn
 private const val SECOND = 1_000L
 private const val MINUTE = 60 * SECOND
 
-/** Tiempos antes de bloquear que el usuario puede cambiar. Lista cerrada: nunca hay "sin límite". */
+/** Times before locking that the user can change. Closed list: there is never a "no limit". */
 enum class LockTime(internal val key: String, val options: List<Long>, val default: Long) {
-    /** Main App o panel abiertos y sin uso. */
+    /** Main App or panel open and unused. */
     INACTIVITY("inactivity", listOf(1 * MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE), 2 * MINUTE),
-    /** Low y Medium: panel cerrado, sin salir de la misma app. */
+    /** Low and Medium: panel closed, without leaving the same app. */
     KEYBOARD_SESSION("keyboard_session", listOf(1 * MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE), 5 * MINUTE),
-    /** Para elegir un archivo o una imagen. */
+    /** To pick a file or an image. */
     PICKER("picker", listOf(30 * SECOND, 1 * MINUTE, 2 * MINUTE, 3 * MINUTE), 1 * MINUTE);
 
     internal fun validOrDefault(stored: Long?): Long = stored?.takeIf { it in options } ?: default
@@ -30,7 +30,7 @@ enum class LockTime(internal val key: String, val options: List<Long>, val defau
 
 private val Context.lockTimesDataStore by preferencesDataStore(name = "lock_times")
 
-/** Único sitio con esos tiempos (definitions.md §5.7). Sin cifrar: hacen falta al bloquear y no son secretos. */
+/** The only place with these times (definitions.md §5.7). Unencrypted: they are needed when locking and are not secret. */
 class LockTimes(private val context: Context) {
 
     val current: StateFlow<Map<LockTime, Long>> = context.lockTimesDataStore.data

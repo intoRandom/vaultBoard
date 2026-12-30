@@ -13,7 +13,7 @@ internal data class VaultItemSummaryRow(
     val title: String, val size: Long?
 )
 
-/** [senderName]: el nombre actual del contacto, o el último que tuvo. [senderVerified]: false si se eliminó. */
+/** [senderName]: the contact's current name, or the last one it had. [senderVerified]: false if deleted. */
 internal class VaultItemRow(@Embedded val item: VaultItemEntity, val senderName: String, val senderVerified: Boolean)
 
 @Dao
@@ -42,7 +42,7 @@ internal interface VaultItemDao {
 
     @Query("DELETE FROM vault_items WHERE id = :id") suspend fun deleteById(id: Long)
 
-    /** Antes de eliminar un contacto: conserva el nombre actual, que pudo cambiar desde que se guardó. */
+    /** Before deleting a contact: keeps the current name, which may have changed since the item was saved. */
     @Query(
         "UPDATE vault_items SET contactName = (SELECT name FROM contacts WHERE id = :contactId) " +
             "WHERE contactId = :contactId AND EXISTS (SELECT 1 FROM contacts WHERE id = :contactId)"

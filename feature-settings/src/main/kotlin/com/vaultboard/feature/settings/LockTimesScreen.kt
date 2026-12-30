@@ -30,7 +30,7 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SelectField
 
-/** Guardar pide autenticación: alargar un tiempo reduce la protección. */
+/** Saving requires authentication: extending a time reduces protection. */
 @Composable
 internal fun LockTimesScreen(
     session: SessionComponents,
@@ -55,7 +55,7 @@ internal fun LockTimesScreen(
                     currentLevel = level,
                     entryController = entryController,
                     onReady = { result ->
-                        result.freshDbKey?.fill(0) // no están en la DB
+                        result.freshDbKey?.fill(0) // they are not in the DB
                         scope.launchCatching(onError = {
                             error = it.userMessage()
                             authorizing = false

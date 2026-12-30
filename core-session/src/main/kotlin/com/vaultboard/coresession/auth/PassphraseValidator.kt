@@ -4,11 +4,11 @@ package com.vaultboard.coresession.auth
 
 enum class PassphraseIssue { LENGTH, UPPERCASE, LOWERCASE, DIGIT, SPECIAL }
 
-/** Reglas de una passphrase nueva. La UI traduce los incumplimientos a texto. */
+/** Rules for a new passphrase. The UI turns violations into text. */
 object PassphraseValidator {
     const val MIN_LENGTH = 12
 
-    /** Vacío si la passphrase cumple todo. */
+    /** Empty if the passphrase meets everything. */
     fun issues(passphrase: String): List<PassphraseIssue> = buildList {
         if (passphrase.length < MIN_LENGTH) add(PassphraseIssue.LENGTH)
         if (passphrase.none { it.isUpperCase() }) add(PassphraseIssue.UPPERCASE)

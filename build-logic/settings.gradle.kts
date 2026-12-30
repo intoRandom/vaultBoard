@@ -1,4 +1,4 @@
-// build-logic/settings.gradle.kts — convention plugins compartidos por todos los módulos.
+// build-logic/settings.gradle.kts — convention plugins shared by all modules.
 
 dependencyResolutionManagement {
     repositories {

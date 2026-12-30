@@ -4,5 +4,5 @@ package com.vaultboard.app
 
 import com.vaultboard.coreids.Risk
 
-/** Solo existe simulación en debug. */
+/** Simulation only exists in debug. */
 internal fun simulatedRisks(): Set<Risk> = emptySet()

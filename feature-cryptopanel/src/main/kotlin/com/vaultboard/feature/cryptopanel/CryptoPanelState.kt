@@ -4,11 +4,11 @@ package com.vaultboard.feature.cryptopanel
 
 import com.vaultboard.coredomain.model.Contact
 
-/** Estado del panel cripto tras la autenticación (definitions.md §7.2). */
+/** State of the crypto panel after authentication (definitions.md §7.2). */
 sealed class CryptoPanelState {
     /**
-     * Escribir un mensaje; [notice] explica por qué no se abrió el que estaba copiado. [waitingContactIds]:
-     * contactos a los que aún no se puede escribir, porque falta su primer mensaje.
+     * Writing a message; [notice] explains why the copied one was not opened. [waitingContactIds]: contacts
+     * that cannot be written to yet, because their first message is missing.
      */
     data class Init(val notice: Notice? = null, val waitingContactIds: Set<Long> = emptySet()) : CryptoPanelState()
     data class Reply(val contact: Contact, val plaintext: String) : CryptoPanelState()

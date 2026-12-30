@@ -18,11 +18,11 @@ import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SecondaryButton
 
 /**
- * Muestra [content] solo si vaultBoard es el teclado seleccionado; si no, la guía para activarlo.
- * Así ningún teclado de terceros recibe una passphrase o un mensaje, desde la primera vez: envuelve
- * toda la Main App (es el primer paso del wizard) y el panel cripto.
+ * Shows [content] only if vaultBoard is the selected keyboard; otherwise, the guide to enable it.
+ * This way no third-party keyboard receives a passphrase or a message, from the very first time: it wraps
+ * the whole Main App (it is the first step of the wizard) and the crypto panel.
  *
- * Al cambiar de teclado con la app abierta, [content] sale de la composición y sus campos se pierden.
+ * When the keyboard is changed with the app open, [content] leaves the composition and its fields are lost.
  */
 @Composable
 fun KeyboardGate(content: @Composable () -> Unit) {

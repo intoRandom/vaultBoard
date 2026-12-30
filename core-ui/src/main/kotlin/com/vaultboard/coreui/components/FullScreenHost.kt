@@ -25,17 +25,17 @@ private class FullScreenLayer {
     var content by mutableStateOf<(@Composable () -> Unit)?>(null)
 }
 
-private val LocalFullScreenLayer = staticCompositionLocalOf<FullScreenLayer> { error("Falta FullScreenHost") }
+private val LocalFullScreenLayer = staticCompositionLocalOf<FullScreenLayer> { error("Missing FullScreenHost") }
 
 /**
- * Permite que [content] muestre algo con [FullScreen] por encima de los menús. No es un diálogo a
- * propósito: sería otra ventana, sin las protecciones de la pantalla (definitions.md §5.8).
+ * Lets [content] show something with [FullScreen] above the menus. It is not a dialog on purpose: that
+ * would be another window, without the screen's protections (definitions.md §5.8).
  */
 @Composable
 fun FullScreenHost(content: @Composable () -> Unit) {
     val layer = remember { FullScreenLayer() }
     Box(Modifier.fillMaxSize()) {
-        // Lo que queda tapado tampoco debe leerlo el lector de pantalla.
+        // The screen reader must not read what is covered either.
         Box(if (layer.content == null) Modifier else Modifier.clearAndSetSemantics {}) {
             CompositionLocalProvider(LocalFullScreenLayer provides layer, content = content)
         }
@@ -45,7 +45,7 @@ fun FullScreenHost(content: @Composable () -> Unit) {
     }
 }
 
-/** Muestra [content] a pantalla completa mientras esté en la composición. Atrás llama a [onClose]. */
+/** Shows [content] full screen while it is in the composition. Back calls [onClose]. */
 @Composable
 fun FullScreen(onClose: () -> Unit, content: @Composable () -> Unit) {
     val layer = LocalFullScreenLayer.current

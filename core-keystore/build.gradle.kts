@@ -1,4 +1,4 @@
-// core-keystore/build.gradle.kts — Android Keystore + biometría.
+// core-keystore/build.gradle.kts — Android Keystore + biometrics.
 
 plugins {
     id("vaultboard.android.library")

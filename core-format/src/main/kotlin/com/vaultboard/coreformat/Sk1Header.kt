@@ -23,7 +23,7 @@ data class Sk1Header(
     companion object {
         const val CURRENT_VERSION: Byte = 2
 
-        /** Sobre de un archivo. Pegado como texto se rechaza sin gastar su clave. */
+        /** A file's envelope. If pasted as text, it is rejected without spending its key. */
         const val FILE_VERSION: Byte = 3
         const val ENCODED_SIZE_BYTES = 10
 

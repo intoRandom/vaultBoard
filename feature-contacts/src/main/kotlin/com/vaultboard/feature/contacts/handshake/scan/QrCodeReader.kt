@@ -13,14 +13,14 @@ import kotlinx.coroutines.withContext
 
 sealed class QrScanResult {
     data class Success(val payload: QrPayload) : QrScanResult()
-    /** [conclusive]: el código se leyó bien y no sirve; seguir enfocándolo no cambiará nada. */
+    /** [conclusive]: the code was read correctly and is not usable; keeping the camera on it will change nothing. */
     data class Failure(@param:StringRes val reason: Int, val conclusive: Boolean = false) : QrScanResult()
 }
 
-/** Lee el QR de un contacto con ZXing, sin red ni servicios de Google: de la cámara o de una imagen. */
+/** Reads a contact's QR with ZXing, with no network or Google services: from the camera or an image. */
 object QrCodeReader {
 
-    /** [bitmap] debe estar en memoria normal: uno de tipo HARDWARE no permite leer sus píxeles. */
+    /** [bitmap] must be in normal memory: one of type HARDWARE does not allow reading its pixels. */
     suspend fun decodeFromBitmap(bitmap: Bitmap): QrScanResult = withContext(Dispatchers.Default) {
         val row = IntArray(bitmap.width)
         val luminance = ByteArray(bitmap.width * bitmap.height)
@@ -31,17 +31,17 @@ object QrCodeReader {
         interpret(QrImage(luminance, bitmap.width, bitmap.height).readThoroughly())
     }
 
-    /** Usa solo el plano de brillo del fotograma (YUV_420_888). No hace falta girarlo. */
+    /** Uses only the frame's luminance plane (YUV_420_888). It does not need to be rotated. */
     fun decodeFrame(frame: ImageProxy): QrScanResult {
         val plane = frame.planes[0]
         val buffer = plane.buffer.apply { rewind() }
-        // La última fila puede venir sin su relleno final.
+        // The last row may come without its final padding.
         val luminance = ByteArray(plane.rowStride * frame.height)
         buffer.get(luminance, 0, minOf(buffer.remaining(), luminance.size))
         return interpret(QrImage(luminance, frame.width, frame.height, plane.rowStride).read())
     }
 
-    /** Lo transparente cuenta como blanco. */
+    /** Transparent counts as white. */
     private fun luminanceOf(color: Int): Byte {
         val alpha = color ushr 24
         val gray = ((color shr 16 and 0xFF) * 77 + (color shr 8 and 0xFF) * 150 + (color and 0xFF) * 29) shr 8

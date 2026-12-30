@@ -27,7 +27,7 @@ class MessageEngineTest {
 
     private val engine = MessageEngine()
 
-    /** Un lado de la conversación, con su contacto y su estado persistido. */
+    /** One side of the conversation, with its contact and its persisted state. */
     private inner class Side(val contact: Contact, var state: RatchetState) {
         fun send(text: String): String {
             val encrypted = engine.encrypt(contact, state, MessageContent.Text(text))
@@ -261,7 +261,7 @@ class MessageEngineTest {
         )
     }
 
-    /** El mismo lado, como si su sesión hubiera nacido al responder una invitación. */
+    /** The same side, as if its session had been born from answering an invitation. */
     private fun Side.asResponder() = Side(
         contact,
         with(state) {

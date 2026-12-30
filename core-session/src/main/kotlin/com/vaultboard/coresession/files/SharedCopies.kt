@@ -12,16 +12,16 @@ import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Copias temporales para compartir con otras apps. Nunca deben contener datos privados sin cifrar. */
+/** Temporary copies to share with other apps. They must never contain unencrypted private data. */
 object SharedCopies {
 
-    /** Debe coincidir con file_paths.xml. */
+    /** Must match file_paths.xml. */
     private const val DIRECTORY = "shared_files"
 
-    /** Las copias se borran al compartir de nuevo, con margen para que la otra app las lea. */
+    /** Copies are deleted on the next share, leaving time for the other app to read them. */
     private const val LIFETIME_MS = 60 * 60 * 1000L
 
-    /** Si [write] falla o se cancela, no queda ninguna copia. */
+    /** If [write] fails or is cancelled, no copy remains. */
     suspend fun create(context: Context, fileName: String, write: suspend (OutputStream) -> Unit): Uri =
         withContext(Dispatchers.IO) {
             val directory = File(context.cacheDir, DIRECTORY).apply { mkdirs() }
@@ -39,8 +39,8 @@ object SharedCopies {
         }
 
     /**
-     * Abre [targetPackage] con la copia; sin él, o si no acepta archivos, muestra el menú Compartir. Es
-     * una salida normal, sin LockException: vaultBoard queda bloqueada.
+     * Opens [targetPackage] with the copy; without it, or if it does not accept files, shows the Share menu.
+     * It is a normal exit, with no LockException: vaultBoard ends up locked.
      */
     fun send(from: Context, uri: Uri, mimeType: String, chooserTitle: String, targetPackage: String? = null) {
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -53,9 +53,9 @@ object SharedCopies {
                 from.startActivity(Intent(intent).setPackage(targetPackage).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return
             } catch (e: ActivityNotFoundException) {
-                // Sigue con el menú.
+                // Continues with the menu.
             } catch (e: SecurityException) {
-                // La app declara la pantalla, pero no deja abrirla.
+                // The app declares the screen, but does not let it be opened.
             }
         }
         from.startActivity(Intent.createChooser(intent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -33,8 +33,8 @@ import com.vaultboard.coreui.components.PrimaryButton
 import com.vaultboard.coreui.components.SwitchRow
 
 /**
- * Todo lo detectado alguna vez, con un interruptor por alerta, y escaneo manual. Silenciar pide
- * autenticación, porque reduce la protección; volver a activar, no.
+ * Everything ever detected, with a switch per alert, and a manual scan. Muting requires
+ * authentication, because it reduces protection; turning an alert back on does not.
  */
 @Composable
 internal fun AlertsScreen(
@@ -81,7 +81,7 @@ internal fun AlertsScreen(
                             scanning = true
                             error = null
                             scope.launchCatching(onError = { error = it.userMessage(); scanning = false }) {
-                                // Se está viendo la lista: lo que aparezca no debe cerrar la sesión.
+                                // The list is being viewed: whatever appears must not close the session.
                                 riskMonitor.accept(riskMonitor.scan())
                                 scanned = true
                                 scanning = false

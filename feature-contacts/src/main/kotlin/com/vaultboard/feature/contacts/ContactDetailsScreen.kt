@@ -41,7 +41,7 @@ private sealed class ContactDetailsStep {
     data class Error(@param:StringRes val message: Int) : ContactDetailsStep()
 }
 
-/** Datos de un contacto. El nombre se puede cambiar; el tipo de encriptación, no (definitions.md §4). */
+/** A contact's details. The name can be changed; the encryption type cannot (definitions.md §4). */
 @Composable
 internal fun ContactDetailsScreen(
     contact: ContactSummary,

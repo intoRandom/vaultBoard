@@ -5,35 +5,35 @@ package com.vaultboard.coreformat
 import java.nio.ByteBuffer
 
 /**
- * Contenido binario del QR al agregar un contacto (definitions.md §8). Independiente de SK1.
+ * Binary content of the QR used to add a contact (definitions.md §8). Independent of SK1.
  *
- * Formato (tamaños fijos, sin delimitadores, enteros big-endian):
+ * Format (fixed sizes, no delimiters, big-endian integers):
  *   [0]       type           (0 = INIT, 1 = RESPONSE)
  *   [1]       version
- *   [2]       ratchetMode    (RatchetMode.code: tipo de encriptación del contacto)
- *   [3..34]   publicKey      (32 bytes, X25519: la identidad de quien hizo el código)
- *   INIT:     ephemeralKey (32) + createdAt (4) + validity (4), en segundos
- *             post-cuántico: + kemPublicKey (1184)
+ *   [2]       ratchetMode    (RatchetMode.code: the contact's encryption type)
+ *   [3..34]   publicKey      (32 bytes, X25519: the identity of whoever made the code)
+ *   INIT:     ephemeralKey (32) + createdAt (4) + validity (4), in seconds
+ *             post-quantum: + kemPublicKey (1184)
  *   RESPONSE: invitationId (16) + ephemeralKey (32)
- *             post-cuántico: + kemCiphertext (1088)
+ *             post-quantum: + kemCiphertext (1088)
  *             + seal (16)
  *
- * Las claves temporales (X25519 y ML-KEM) son nuevas en cada código y se borran al terminar.
+ * The ephemeral keys (X25519 and ML-KEM) are new in every code and are erased at the end.
  */
 sealed class QrPayload {
     abstract val publicKey: ByteArray
     abstract val ephemeralKey: ByteArray
 
-    /** RatchetMode.code. Depende de si el código lleva material ML-KEM: no pueden contradecirse. */
+    /** RatchetMode.code. Depends on whether the code carries ML-KEM material: they cannot contradict each other. */
     abstract val ratchetMode: Byte
 
     class Init(
         override val publicKey: ByteArray,
         override val ephemeralKey: ByteArray,
-        /** Segundos desde 1970, según el reloj de quien invita. */
+        /** Seconds since 1970, according to the inviter's clock. */
         val createdAt: Long,
         val validitySeconds: Long,
-        /** Clave ML-KEM temporal de quien invita; null en un contacto Standard. */
+        /** The inviter's ephemeral ML-KEM key; null for a Standard contact. */
         val kemPublicKey: ByteArray? = null
     ) : QrPayload() {
         override val ratchetMode: Byte get() = if (kemPublicKey == null) MODE_STANDARD else MODE_POST_QUANTUM
@@ -41,12 +41,12 @@ sealed class QrPayload {
 
     class Response(
         override val publicKey: ByteArray,
-        /** Invitación a la que responde. */
+        /** The invitation it answers. */
         val invitationId: ByteArray,
         override val ephemeralKey: ByteArray,
-        /** null en un contacto Standard. */
+        /** null for a Standard contact. */
         val kemCiphertext: ByteArray? = null,
-        /** Demuestra que nadie cambió ninguno de los dos códigos. Cubre [encodeUnsealed]. */
+        /** Proves that nobody changed either of the two codes. Covers [encodeUnsealed]. */
         val seal: ByteArray
     ) : QrPayload() {
         override val ratchetMode: Byte get() = if (kemCiphertext == null) MODE_STANDARD else MODE_POST_QUANTUM
@@ -66,7 +66,7 @@ sealed class QrPayload {
         private const val MODE_POST_QUANTUM: Byte = 3
         private const val MAX_TIME = 0xFFFF_FFFFL
 
-        /** El código más corto de cualquier versión: tipo, versión y clave. */
+        /** The shortest code of any version: type, version and key. */
         private const val MIN_SIZE = 2 + KEY_SIZE
 
         fun encode(payload: QrPayload): ByteArray = when (payload) {
@@ -76,7 +76,7 @@ sealed class QrPayload {
             is Response -> encodeUnsealed(payload) + payload.seal
         }
 
-        /** Todo menos el sello, que se calcula sobre esto. */
+        /** Everything but the seal, which is computed over this. */
         fun encodeUnsealed(payload: Response): ByteArray = header(TYPE_RESPONSE, payload) + payload.invitationId +
             payload.ephemeralKey + (payload.kemCiphertext ?: ByteArray(0))
 
@@ -84,25 +84,25 @@ sealed class QrPayload {
             byteArrayOf(type, CURRENT_VERSION, payload.ratchetMode) + payload.publicKey
 
         private fun time(seconds: Long): ByteArray {
-            require(seconds in 0..MAX_TIME) { "Tiempo fuera de rango: $seconds" }
+            require(seconds in 0..MAX_TIME) { "Time out of range: $seconds" }
             return ByteBuffer.allocate(TIME_SIZE).putInt(seconds.toInt()).array()
         }
 
-        /** Lanza [QrVersionException] si el código es de otra versión y [QrDecodeException] si no es válido. */
+        /** Throws [QrVersionException] if the code is from another version and [QrDecodeException] if it is not valid. */
         fun decode(bytes: ByteArray): QrPayload {
             if (bytes.size < MIN_SIZE || (bytes[0] != TYPE_INIT && bytes[0] != TYPE_RESPONSE)) {
-                throw QrDecodeException("No es un QR de vaultBoard")
+                throw QrDecodeException("Not a vaultBoard QR")
             }
-            if (bytes[1] != CURRENT_VERSION) throw QrVersionException("Versión de QR ${bytes[1]}")
-            // Un tipo de encriptación que esta versión no conoce.
+            if (bytes[1] != CURRENT_VERSION) throw QrVersionException("QR version ${bytes[1]}")
+            // An encryption type this version does not know.
             if (bytes[2] != MODE_STANDARD && bytes[2] != MODE_POST_QUANTUM) {
-                throw QrVersionException("Tipo de encriptación ${bytes[2]}")
+                throw QrVersionException("Encryption type ${bytes[2]}")
             }
             val postQuantum = bytes[2] == MODE_POST_QUANTUM
 
             var offset = 3
             fun take(size: Int): ByteArray {
-                if (bytes.size - offset < size) throw QrDecodeException("QR incompleto: ${bytes.size} bytes")
+                if (bytes.size - offset < size) throw QrDecodeException("Incomplete QR: ${bytes.size} bytes")
                 return bytes.copyOfRange(offset, offset + size).also { offset += size }
             }
             fun takeTime(): Long = ByteBuffer.wrap(take(TIME_SIZE)).int.toLong() and MAX_TIME
@@ -125,7 +125,7 @@ sealed class QrPayload {
                     seal = take(SEAL_SIZE)
                 )
             }
-            if (offset != bytes.size) throw QrDecodeException("Tamaño de QR inválido: ${bytes.size}")
+            if (offset != bytes.size) throw QrDecodeException("Invalid QR size: ${bytes.size}")
             return payload
         }
     }
@@ -133,5 +133,5 @@ sealed class QrPayload {
 
 open class QrDecodeException(message: String) : Exception(message)
 
-/** Código de vaultBoard hecho con una versión incompatible: alguno de los dos debe actualizar. */
+/** A vaultBoard code made with an incompatible version: one of the two must update. */
 class QrVersionException(message: String) : QrDecodeException(message)

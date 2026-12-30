@@ -15,8 +15,8 @@ import com.vaultboard.corestorage.repository.RoomSettingsRepository
 import com.vaultboard.corestorage.repository.RoomVaultRepository
 
 /**
- * Única puerta pública a la DB cifrada (Room + SQLCipher). Entidades, DAOs y SecureDatabase son
- * internos a este módulo: el resto de la app solo ve los repositorios de core-domain.
+ * The only public door to the encrypted DB (Room + SQLCipher). Entities, DAOs and SecureDatabase are
+ * internal to this module: the rest of the app only sees core-domain's repositories.
  */
 class RoomSecureStoreOpener(context: Context) : SecureStoreOpener {
 

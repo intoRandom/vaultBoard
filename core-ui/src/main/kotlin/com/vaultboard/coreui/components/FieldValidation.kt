@@ -12,11 +12,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 
 /**
- * Validación de un campo de formulario. El error no aparece mientras el usuario escribe por primera
- * vez: se muestra al intentar continuar y desde ahí se actualiza en vivo hasta corregirlo.
+ * Validation of a form field. The error does not appear while the user types for the first time: it is
+ * shown when they try to continue and, from then on, it updates live until corrected.
  *
- * Regla de uso: el botón de acción queda siempre habilitado y llama a [validateAll]; un botón
- * deshabilitado (o que no hace nada) no explica qué falta.
+ * Usage rule: the action button is always enabled and calls [validateAll]; a disabled button (or one that
+ * does nothing) does not explain what is missing.
  */
 @Stable
 class FieldValidation internal constructor(private val currentRuleError: () -> String?) {
@@ -24,7 +24,7 @@ class FieldValidation internal constructor(private val currentRuleError: () -> S
     private var attempted by mutableStateOf(false)
     private var rejection by mutableStateOf<String?>(null)
 
-    /** Mensaje a mostrar bajo el campo, o null. */
+    /** Message to show under the field, or null. */
     val error: String?
         get() = rejection ?: if (attempted) currentRuleError() else null
 
@@ -34,7 +34,7 @@ class FieldValidation internal constructor(private val currentRuleError: () -> S
         return currentRuleError() == null
     }
 
-    /** Error que solo se conoce tras procesar el valor (p. ej. passphrase incorrecta). */
+    /** Error only known after processing the value (e.g. incorrect passphrase). */
     fun reject(message: String) {
         rejection = message
     }
@@ -44,16 +44,16 @@ class FieldValidation internal constructor(private val currentRuleError: () -> S
     }
 }
 
-/** [rule] devuelve el mensaje de error o null si el valor es válido. */
+/** [rule] returns the error message, or null if the value is valid. */
 @Composable
 fun rememberFieldValidation(value: String, rule: (String) -> String?): FieldValidation {
     val currentValue by rememberUpdatedState(value)
     val currentRule by rememberUpdatedState(rule)
     val validation = remember { FieldValidation { currentRule(currentValue) } }
-    // El rechazo corresponde al valor enviado: al editarlo deja de aplicar.
+    // The rejection belongs to the submitted value: it stops applying once edited.
     LaunchedEffect(value) { validation.clearRejection() }
     return validation
 }
 
-/** Valida todos (sin cortar en el primero) para mostrar todos los errores a la vez. */
+/** Validates all of them (without stopping at the first) to show every error at once. */
 fun validateAll(vararg fields: FieldValidation): Boolean = fields.map { it.validate() }.all { it }

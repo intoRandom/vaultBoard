@@ -12,21 +12,21 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 sealed class BiometricUnlockResult {
-    /** [authenticatedCipher]: nunca es null si se pidió autenticar uno. */
+    /** [authenticatedCipher]: never null if one was requested to be authenticated. */
     data class Success(val authenticatedCipher: Cipher?) : BiometricUnlockResult()
-    /** [message]: texto del sistema, ya traducido; null si el fallo es interno. */
+    /** [message]: system text, already translated; null if the failure is internal. */
     data class Failure(val message: String?) : BiometricUnlockResult()
     object Cancelled : BiometricUnlockResult()
 }
 
-/** Único sitio que habla con BiometricPrompt; las pantallas llegan aquí a través de BiometricGateActivity. */
+/** The only place that talks to BiometricPrompt; screens get here through BiometricGateActivity. */
 object BiometricUnlock {
 
     /**
-     * Con [cipher] (de IdentityKeystoreWrapper, sin usar) autoriza una sola operación con la clave de
-     * Keystore. Sin él solo confirma que está el dueño del teléfono, sin abrir nada.
-     * [description]: qué se confirma, dentro del aviso del sistema, que otras apps no pueden cambiar.
-     * Cancelar la corrutina, en el hilo principal, cierra el aviso.
+     * With [cipher] (from IdentityKeystoreWrapper, unused) it authorizes a single operation with the
+     * Keystore key. Without it, it only confirms that the phone's owner is present, without opening anything.
+     * [description]: what is being confirmed, inside the system prompt, which other apps cannot change.
+     * Cancelling the coroutine, on the main thread, closes the prompt.
      */
     suspend fun authenticate(
         activity: FragmentActivity,
@@ -35,7 +35,7 @@ object BiometricUnlock {
         description: String? = null
     ): BiometricUnlockResult = suspendCancellableCoroutine { continuation ->
 
-        // onAuthenticationFailed no se trata: es un intento fallido y el aviso sigue abierto.
+        // onAuthenticationFailed is not handled: it is a failed attempt and the prompt stays open.
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 val authenticated = result.cryptoObject?.cipher

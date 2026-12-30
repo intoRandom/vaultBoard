@@ -36,10 +36,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Escribir cuenta como actividad, pero sin reprogramar la alarma en cada tecla. */
+/** Typing counts as activity, but without rescheduling the alarm on every key. */
 private const val TIMER_RESET_INTERVAL_MS = 10_000L
 
-/** Qué muestra el panel cripto (definitions.md §7.2). */
+/** What the crypto panel shows (definitions.md §7.2). */
 sealed class CryptoPanelUiState {
     object Loading : CryptoPanelUiState()
     object EncryptingFile : CryptoPanelUiState()
@@ -49,14 +49,14 @@ sealed class CryptoPanelUiState {
     data class Error(@param:StringRes val message: Int) : CryptoPanelUiState()
 }
 
-/** Guardado en el vault del mensaje que se está leyendo. */
+/** Saving to the vault of the message being read. */
 enum class SaveState { NOT_SAVED, SAVING, SAVED, FAILED }
 
 enum class AttachmentError { TOO_LARGE, FAILED }
 
 /**
- * Estado y acciones del panel. Sobrevive a cambios de configuración; al cerrarse el panel se
- * destruye y con él la key de High, el mensaje y lo descifrado.
+ * State and actions of the panel. It survives configuration changes; when the panel closes it is
+ * destroyed, and with it High's key, the message and whatever was decrypted.
  */
 class CryptoPanelViewModel(
     private val session: SessionComponents,
@@ -74,37 +74,37 @@ class CryptoPanelViewModel(
     var selectedContactId by mutableStateOf<Long?>(null)
         private set
 
-    /** Al responder, el destinatario es quien escribió y no se puede cambiar. */
+    /** When replying, the recipient is whoever wrote and cannot be changed. */
     var contactLocked by mutableStateOf(false)
         private set
 
     var saveState by mutableStateOf(SaveState.NOT_SAVED)
         private set
 
-    /** Si hay archivo, se envía en lugar del mensaje. */
+    /** If there is a file, it is sent instead of the message. */
     var attachment by mutableStateOf<Attachment?>(null)
         private set
     var attachmentError by mutableStateOf<AttachmentError?>(null)
         private set
 
-    /** Por qué se vuelve a pedir el desbloqueo sin cerrar el panel. */
+    /** Why the unlock is requested again without closing the panel. */
     var lockReason: LockReason? = null
         private set
 
     private val _fileToShare = MutableStateFlow<Uri?>(null)
-    /** Archivo ya cifrado: la pantalla lo comparte y se cierra. */
+    /** File already encrypted: the screen shares it and closes. */
     val fileToShare: StateFlow<Uri?> = _fileToShare
 
     val contacts: List<ContactSummary>
         get() = session.mainDataController.data.value.contacts
 
-    /** App a la que vuelve el texto cifrado. */
+    /** App the encrypted text returns to. */
     var hostPackage: String? = null
 
     private val _closed = MutableStateFlow(false)
     val closed: StateFlow<Boolean> = _closed
 
-    /** Solo High: key del login, viva mientras el panel está abierto (definitions.md §5.4). */
+    /** High only: key from the login, alive while the panel is open (definitions.md §5.4). */
     private val highKey = HighKey()
 
     private var started = false
@@ -119,21 +119,21 @@ class CryptoPanelViewModel(
             try {
                 lockIfNewAlerts()
             } finally {
-                // Después: esa invalidación debe pedir el desbloqueo aquí; las demás cierran el panel.
+                // Afterwards: that invalidation must ask for the unlock here; the others close the panel.
                 viewModelScope.launch { session.sessionVault.invalidations.collect { onInvalidated(it) } }
             }
             resolveState()
         }
     }
 
-    /** Sesión abierta de antes: si apareció una alerta, hay que volver a entrar para verla. */
+    /** Session open from before: if an alert appeared, the user must log in again to see it. */
     private suspend fun lockIfNewAlerts() {
         if (session.sessionVault.isSessionActive.value && session.riskMonitor.hasUnseenAlerts()) {
             session.sessionVault.invalidate(LockReason.NEW_ALERT)
         }
     }
 
-    /** Salir cierra el panel. Si se agotó el tiempo del selector, el usuario sigue aquí y puede volver a entrar. */
+    /** Leaving closes the panel. If the picker's time ran out, the user is still here and can log in again. */
     fun lock(reason: LockReason) {
         if (reason == LockReason.PICKER_TIMEOUT) session.sessionVault.invalidate(reason) else close()
     }
@@ -150,7 +150,7 @@ class CryptoPanelViewModel(
 
     private fun forgetContent() {
         highKey.clear()
-        uiState = CryptoPanelUiState.Loading // puede contener el mensaje leído
+        uiState = CryptoPanelUiState.Loading // may contain the message that was read
         message = ""
         removeAttachment()
     }
@@ -199,11 +199,11 @@ class CryptoPanelViewModel(
     fun encrypt() {
         val contactId = selectedContactId ?: return
         val host = hostPackage ?: return
-        // Un segundo toque mientras se cifra generaría dos mensajes.
+        // A second tap while encrypting would generate two messages.
         if (uiState !is CryptoPanelUiState.Unlocked) return
         uiState = CryptoPanelUiState.Loading
         launchWork {
-            // El ratchet ya avanzó al cifrar: aunque el panel se cierre, el texto no debe perderse.
+            // The ratchet already advanced when encrypting: even if the panel closes, the text must not be lost.
             withContext(NonCancellable) {
                 pendingInsertion.put(controller.encrypt(contactId, message, highKey.value), host)
             }
@@ -225,7 +225,7 @@ class CryptoPanelViewModel(
         attachmentError = null
     }
 
-    /** Un fallo vuelve al formulario con lo ya elegido. */
+    /** A failure returns to the form with what was already chosen. */
     fun encryptFile() {
         val contactId = selectedContactId ?: return
         val file = attachment ?: return
@@ -247,7 +247,7 @@ class CryptoPanelViewModel(
         }
     }
 
-    /** Un fallo no quita el mensaje de la pantalla: no se podría volver a abrir. */
+    /** A failure does not remove the message from the screen: it could not be opened again. */
     fun saveToVault(contact: Contact, plaintext: String) {
         if (saveState == SaveState.SAVING || saveState == SaveState.SAVED) return
         saveState = SaveState.SAVING
@@ -290,10 +290,10 @@ class CryptoPanelViewModel(
 
     override fun onCleared() {
         forgetContent()
-        // Low/Medium: la sesión sigue viva con el plazo del teclado en segundo plano.
+        // Low/Medium: the session stays alive with the keyboard's background period.
         if (session.sessionVault.isSessionActive.value) session.sessionGuard.enterImeBackgroundContext()
         else session.sessionGuard.cancel()
-        // High: nada se bloquea al cerrar el panel. Si ya se usa otra app, los datos son de su sesión.
+        // High: nothing locks when the panel closes. If another app is already in use, the data belongs to its session.
         if (!session.sessionVault.isSessionActive.value && session.sessionVault.isHost(hostPackage)) {
             session.mainDataController.clear()
         }

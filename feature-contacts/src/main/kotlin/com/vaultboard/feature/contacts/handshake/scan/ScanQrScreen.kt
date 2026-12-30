@@ -59,18 +59,18 @@ private sealed class ScanQrStep {
     data class EnteringDetails(val payload: QrPayload, val code: ScannedCode.Usable) : ScanQrStep()
     data class Completing(val details: EnteringDetails) : ScanQrStep()
     data class RespondingAsSecondary(val responseQr: Bitmap, @param:StringRes val note: Int?) : ScanQrStep()
-    /** Quien invitó ya terminó, pero conviene que escriba primero. */
+    /** The inviter is done, but it is better if they write first. */
     data class WriteFirst(@param:StringRes val note: Int) : ScanQrStep()
     data class Error(@param:StringRes val message: Int) : ScanQrStep()
 }
 
 /**
- * Lee cualquier QR de vaultBoard y sigue según lo que sea: una respuesta completa el contacto; una
- * invitación lo guarda y genera la respuesta. El código lleva todo lo necesario, así que funciona
- * igual aunque la app se haya bloqueado desde que se envió la invitación.
+ * Reads any vaultBoard QR and continues according to what it is: a response completes the contact; an
+ * invitation saves it and generates the response. The code carries everything needed, so it works the
+ * same even if the app was locked since the invitation was sent.
  *
- * El código es público: se lee antes de autenticar, para no tener ninguna clave en memoria mientras
- * se está en la galería.
+ * The code is public: it is read before authenticating, so as not to have any key in memory while
+ * the user is in the gallery.
  */
 @Composable
 fun ScanQrScreen(
@@ -82,7 +82,7 @@ fun ScanQrScreen(
 ) {
     var step by remember { mutableStateOf<ScanQrStep>(ScanQrStep.ChoosingSource) }
     var contactName by remember { mutableStateOf("") }
-    /** La del desbloqueo (vacía en Low): abre la clave privada propia al completar. */
+    /** The one from the unlock (empty in Low): opens the user's own private key when completing. */
     var passphrase by remember { mutableStateOf("") }
     val highKey = rememberHighKey(onClear = { passphrase = "" })
 
@@ -90,7 +90,7 @@ fun ScanQrScreen(
 
     val resources = LocalResources.current
     val nameValidation = rememberFieldValidation(contactName) { name ->
-        // El nombre repetido se comprueba al completar: si es el mismo contacto, se renueva.
+        // A repeated name is checked when completing: if it is the same contact, it is renewed.
         resources.contactNameError(name, existingNames = emptyList())
     }
 
@@ -98,7 +98,7 @@ fun ScanQrScreen(
         step = ScanQrStep.Error(message)
     }
 
-    /** El código leído no sirve: vuelve a elegir cómo escanear, con el motivo. */
+    /** The scanned code is not usable: returns to choosing how to scan, with the reason. */
     fun scanAgain(@StringRes reason: Int) {
         highKey.clear()
         passphrase = ""
@@ -140,8 +140,8 @@ fun ScanQrScreen(
                         }
                     }
 
-                    // Mientras se lee no se puede abrir otro código, y al salir se cancela: una imagen lenta
-                    // nunca sustituye a lo que se escaneó después.
+                    // While reading, no other code can be opened, and leaving cancels it: a slow image
+                    // never replaces what was scanned later.
                     is ScanQrStep.ReadingImage -> {
                         LoadingBlock(stringResource(R.string.loading))
                         LaunchedEffect(current) { handleScan(readQrFromImage(context, current.uri)) }
@@ -265,7 +265,7 @@ fun ScanQrScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: javax.crypto.AEADBadTagException) {
-                                fail(R.string.qr_error_identity) // la passphrase ya se comprobó
+                                fail(R.string.qr_error_identity) // the passphrase was already checked
                             } catch (e: Exception) {
                                 fail(e.userMessage())
                             }
@@ -294,7 +294,7 @@ fun ScanQrScreen(
     )
 }
 
-/** Qué falta para usar las claves nuevas; null si no hay nada que explicar. */
+/** What is missing to use the new keys; null if there is nothing to explain. */
 @StringRes
 private fun HandshakeResult.Completed.firstMessageNote(mode: RatchetMode): Int? = when {
     renewing -> if (response != null) R.string.qr_response_renewed else R.string.qr_completed_renewed

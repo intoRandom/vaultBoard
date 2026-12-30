@@ -101,7 +101,7 @@ private fun PrivacySection(privacySettings: PrivacySettings) {
                     privacySettings.setStrictKeyboardCapture(enabled)
                 }
             },
-            enabled = strictCapture != null // aún leyendo el valor guardado
+            enabled = strictCapture != null // still reading the stored value
         )
         DescriptionText(stringResource(R.string.privacy_strict_capture_description))
         error?.let { ErrorText(stringResource(it)) }

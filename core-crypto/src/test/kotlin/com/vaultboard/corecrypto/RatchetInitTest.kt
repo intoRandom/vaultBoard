@@ -41,7 +41,7 @@ class RatchetInitTest {
         assertFalse(first.sendTagKey.contentEquals(second.sendTagKey))
     }
 
-    /** Calculados aparte. Si cambian, dos versiones de la app dejarían de entenderse. */
+    /** Computed separately. If they change, two versions of the app would stop understanding each other. */
     @Test
     fun `known inputs give the known keys`() {
         fun run(start: Int) = ByteArray(32) { (start + it).toByte() }

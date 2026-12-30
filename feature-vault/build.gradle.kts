@@ -1,4 +1,4 @@
-// feature-vault/build.gradle.kts — textos y archivos guardados.
+// feature-vault/build.gradle.kts — saved texts and files.
 
 plugins {
     id("vaultboard.android.library")

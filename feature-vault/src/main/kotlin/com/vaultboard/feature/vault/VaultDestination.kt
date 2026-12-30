@@ -15,7 +15,7 @@ import com.vaultboard.coreui.navigation.MainDestination
 
 const val VAULT_DESTINATION_ID = "vault"
 
-/** [requestedSender]: de quién mostrar lo guardado al abrir la vista; null = todo. */
+/** [requestedSender]: whose saved items to show when the view opens; null = everything. */
 fun vaultDestination(
     session: SessionComponents,
     entryController: EntryController,

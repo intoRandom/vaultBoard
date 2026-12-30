@@ -8,14 +8,14 @@ import com.vaultboard.coredomain.model.StoredIdentity
 import com.vaultboard.corestorage.PassphraseEnvelope
 
 /**
- * Cambia la passphrase en los dos sitios donde se usa: el sobre de DB_KEY ([SecurityLevelStore]) y el de
- * la clave propia (DB). No pueden escribirse a la vez, y quedarse a medias dejaría la clave privada
- * inaccesible. Por eso el primero guarda también una copia del nuevo sobre de la DB: esa escritura
- * decide el cambio. Antes de ella no hay nada hecho; después, [finishPending] lo completa al desbloquear.
+ * Changes the passphrase in the two places where it is used: the DB_KEY envelope ([SecurityLevelStore]) and
+ * the own key's envelope (DB). They cannot be written at once, and stopping halfway would leave the private
+ * key inaccessible. That is why the former also stores a copy of the DB's new envelope: that write decides
+ * the change. Before it, nothing has been done; after it, [finishPending] completes it when unlocking.
  */
 internal class SecurityUpdate(private val levelStore: SecurityLevelStore, private val ownKeys: OwnKeyProtection) {
 
-    /** Dentro de una transacción. Tras confirmarse, el caller llama a [SecurityLevelStore.clearPendingIdentity]. */
+    /** Inside a transaction. Once it commits, the caller calls [SecurityLevelStore.clearPendingIdentity]. */
     suspend fun apply(
         transaction: SecureTransaction,
         newDbEnvelope: PassphraseEnvelope,
@@ -28,13 +28,13 @@ internal class SecurityUpdate(private val levelStore: SecurityLevelStore, privat
         identity.save(newIdentity)
         settings.setSecurityLevel(newLevel)
 
-        // Lo último: si algo de lo anterior falla, no cambia nada.
+        // Last: if anything before it fails, nothing changes.
         levelStore.writeSecurity(newLevel, newDbEnvelope, newIdentity.envelope())
     }
 
     /**
-     * Completa en la DB un cambio interrumpido; repetirlo no cambia nada. Va antes de usar la clave o el
-     * nivel de la DB. Devuelve si había algo pendiente: el caller lo borra tras confirmar la transacción.
+     * Completes an interrupted change in the DB; repeating it changes nothing. It goes before using the DB's key
+     * or level. Returns whether something was pending: the caller clears it after the transaction commits.
      */
     suspend fun finishPending(transaction: SecureTransaction): Boolean = with(transaction) {
         val pending = levelStore.readPendingIdentity() ?: return false

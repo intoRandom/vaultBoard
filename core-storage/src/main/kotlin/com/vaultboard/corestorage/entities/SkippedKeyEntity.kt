@@ -5,7 +5,7 @@ package com.vaultboard.corestorage.entities
 import androidx.room.Entity
 import androidx.room.ForeignKey
 
-/** Clave de un mensaje que todavía no llegó (definitions.md §4.1). Se borra al usarse. */
+/** Key of a message that has not arrived yet (definitions.md §4.1). Deleted once used. */
 @Entity(
     tableName = "skipped_keys",
     primaryKeys = ["sessionId", "position"],

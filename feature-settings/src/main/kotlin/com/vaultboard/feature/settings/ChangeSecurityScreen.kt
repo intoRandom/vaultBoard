@@ -34,7 +34,7 @@ private sealed class ChangeSecurityStep {
     data class Error(@param:StringRes val message: Int) : ChangeSecurityStep()
 }
 
-/** Cambia el nivel, la passphrase o ambos en un solo paso. Qué se pide lo decide [SecurityChange]. */
+/** Changes the level, the passphrase or both in a single step. [SecurityChange] decides what is requested. */
 @Composable
 fun ChangeSecurityScreen(
     controller: SecurityController,

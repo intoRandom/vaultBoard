@@ -57,13 +57,13 @@ internal class BiometricGateActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             LockException.revocations.collect {
-                prompt.cancel() // cierra también el aviso del sistema
+                prompt.cancel() // also closes the system prompt
                 finish()
             }
         }
     }
 
-    /** Cerrada sin respuesta (p. ej. por el sistema): libera a quien espera en vez de colgarlo. */
+    /** Closed without an answer (e.g. by the system): releases whoever is waiting instead of hanging them. */
     override fun onDestroy() {
         if (isFinishing && !resolved) BiometricGateChannel.resolve(BiometricUnlockResult.Cancelled)
         super.onDestroy()

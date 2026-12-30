@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Texto que explica una pantalla o una sección. */
+/** Text that explains a screen or a section. */
 @Composable
 fun DescriptionText(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -31,7 +31,7 @@ fun DescriptionText(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Error que no pertenece a un campo concreto. Los lectores de pantalla lo anuncian al aparecer. */
+/** Error that does not belong to a specific field. Screen readers announce it when it appears. */
 @Composable
 fun ErrorText(message: String, modifier: Modifier = Modifier) {
     Text(
@@ -42,7 +42,7 @@ fun ErrorText(message: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Fallo que interrumpe el flujo, siempre con una salida. */
+/** Failure that interrupts the flow, always with a way out. */
 @Composable
 fun ErrorBlock(message: String, actionLabel: String, onAction: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.StateFlow
 data class HostContext(val packageName: String, val timestamp: Long)
 
 /**
- * La sesión se bloqueó mientras se usaba o se abría. Es una cancelación, no un fallo que mostrar: quien
- * bloqueó ya decide qué se ve.
+ * The session was locked while in use or being opened. It is a cancellation, not a failure to show: whoever
+ * locked it already decides what is displayed.
  */
-class LockedException : CancellationException("Sesión bloqueada")
+class LockedException : CancellationException("Session locked")
 
 /**
  * Unified session vault, shared by Main App and IME via SessionComponents. Pure state/
@@ -23,7 +23,7 @@ class LockedException : CancellationException("Sesión bloqueada")
  *
  * level starts unresolved (null) — the vault is constructed once at process start, before entry
  * flow has read level_app. UI reacts to [invalidations] by simply
- * re-running the entry flow, no special-casing. Usar solo en el hilo principal.
+ * re-running the entry flow, no special-casing. Use on the main thread only.
  */
 class SessionVault(private val guard: SessionGuard) {
 
@@ -37,20 +37,20 @@ class SessionVault(private val guard: SessionGuard) {
     private val _invalidations = MutableSharedFlow<LockReason>(extraBufferCapacity = 1)
 
     /**
-     * Un aviso por cada [invalidate]. Para quien conserva una key propia en High (panel cripto):
-     * ahí [isSessionActive] nunca llega a true, así que no sirve como señal.
+     * One notice per [invalidate]. For whoever keeps their own key in High (crypto panel):
+     * there [isSessionActive] never becomes true, so it is no use as a signal.
      */
     val invalidations: SharedFlow<LockReason> = _invalidations
 
     /**
-     * Cuántas veces se ha bloqueado. Quien pide la huella lo anota antes: si al terminar es otro, hubo un
-     * bloqueo entretanto y lo obtenido no vale.
+     * How many times it has been locked. Whoever asks for the fingerprint notes it beforehand: if it differs at
+     * the end, there was a lock in between and what was obtained is not valid.
      */
     @Volatile
     var lockCount = 0
         private set
 
-    /** Borra los datos que comparte todo el proceso. Va dentro de [invalidate]: no espera a ninguna pantalla. */
+    /** Erases the data shared by the whole process. It goes inside [invalidate]: it does not wait for any screen. */
     var onLocked: () -> Unit = {}
 
     init {
@@ -68,7 +68,7 @@ class SessionVault(private val guard: SessionGuard) {
         return displaced
     }
 
-    /** [packageName] es la app a la que pertenece la sesión actual. */
+    /** [packageName] is the app the current session belongs to. */
     fun isHost(packageName: String?): Boolean = packageName != null && activeHostContext?.packageName == packageName
 
     fun setLevel(newLevel: SecurityLevel) {
@@ -76,8 +76,8 @@ class SessionVault(private val guard: SessionGuard) {
     }
 
     /**
-     * Abre la sesión tras autenticarse (configuración inicial o login). [startedAt]: [lockCount] al empezar.
-     * False, con la key borrada, si se bloqueó desde entonces o si el nivel es High, que nunca la conserva.
+     * Opens the session after authenticating (initial setup or login). [startedAt]: [lockCount] at the start.
+     * False, with the key erased, if it was locked since then or if the level is High, which never keeps it.
      */
     fun adoptUnlockedDbKey(rawDbKey: ByteArray, startedAt: Int): Boolean {
         if (level == SecurityLevel.HIGH || startedAt != lockCount) {
@@ -87,7 +87,7 @@ class SessionVault(private val guard: SessionGuard) {
         dbKey?.fill(0)
         dbKey = rawDbKey
         _isSessionActive.value = true
-        guard.enterForegroundContext() // nunca hay una key guardada sin límite de tiempo
+        guard.enterForegroundContext() // there is never a stored key without a time limit
         return true
     }
 
@@ -110,8 +110,8 @@ class SessionVault(private val guard: SessionGuard) {
     }
 
     /**
-     * El bloque corre en otro hilo: recibe una copia propia para que invalidate() (o el caller en
-     * High) pueda zeroizar el original sin corromper una operación ya en curso.
+     * The block runs on another thread: it receives its own copy so that invalidate() (or the caller in
+     * High) can zeroize the original without corrupting an operation already in progress.
      */
     private suspend fun <T> withKeyCopy(key: ByteArray, block: suspend (ByteArray) -> T): T {
         val copy = key.copyOf()
@@ -128,8 +128,8 @@ class SessionVault(private val guard: SessionGuard) {
         lockCount++
         dbKey?.fill(0)
         dbKey = null
-        // activeHostContext se conserva: si se borrara, una sesión nueva abierta tras el timeout
-        // sobreviviría al siguiente cambio de app.
+        // activeHostContext is kept: if it were cleared, a new session opened after the timeout
+        // would survive the next app change.
         guard.cancel()
         _isSessionActive.value = false
         onLocked()
@@ -137,8 +137,8 @@ class SessionVault(private val guard: SessionGuard) {
     }
 
     /**
-     * [packageName] pasó a segundo plano. Android puede avisar tarde: si otra app ya es el host, la
-     * sesión actual es suya y no se toca (la anterior se invalidó en [registerHost]).
+     * [packageName] went to the background. Android may report it late: if another app is already the host,
+     * the current session is theirs and is not touched (the previous one was invalidated in [registerHost]).
      */
     fun releaseHost(packageName: String, reason: LockReason) {
         if (activeHostContext?.packageName == packageName) invalidate(reason)

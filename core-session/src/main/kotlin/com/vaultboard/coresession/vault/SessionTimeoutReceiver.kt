@@ -9,7 +9,7 @@ import com.vaultboard.coresession.sessionComponents
 
 class SessionTimeoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Pudo salir justo antes de renovarse el plazo: solo cuenta si de verdad venció.
+        // It may have fired just before the period was renewed: it only counts if it really expired.
         context.sessionComponents.sessionGuard.expireIfDue()
     }
 }

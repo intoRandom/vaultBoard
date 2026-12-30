@@ -5,35 +5,36 @@ package com.vaultboard.corecrypto
 import java.security.MessageDigest
 
 /**
- * Acuerdo de claves entre quien invita y quien responde (definitions.md §8). Combina las cuatro parejas
- * de claves X25519, la fija y la temporal de cada lado:
- * - las fijas demuestran quién es cada uno;
- * - las temporales se borran al terminar: sin ellas, robar una clave fija no abre lo ya enviado.
+ * Key agreement between the inviter and the responder (definitions.md §8). Combines the four pairs of
+ * X25519 keys, the long-term and the ephemeral one of each side:
+ * - the long-term keys prove who each side is;
+ * - the ephemeral keys are erased at the end: without them, stealing a long-term key does not open what was
+ *   already sent.
  *
- * En un contacto post-cuántico se suma el secreto ML-KEM: hay que romper los dos esquemas.
+ * A post-quantum contact adds the ML-KEM secret: both schemes have to be broken.
  *
- * Los dos códigos completos entran en la derivación. Si alguien cambia un solo byte de cualquiera, ni las
- * claves ni el sello coinciden.
+ * Both complete codes go into the derivation. If someone changes a single byte of either, neither the
+ * keys nor the seal match.
  */
 object QrKeyExchange {
 
     private const val INVITATION_ID_SIZE = 16
     private const val SEAL_SIZE = 16
 
-    /** Claves privadas propias de un intercambio. El caller las zeroiza. */
+    /** This side's private keys for one exchange. The caller zeroizes them. */
     class LocalKeys(val identity: ByteArray, val ephemeral: ByteArray)
 
     class RemoteKeys(val identity: ByteArray, val ephemeral: ByteArray)
 
     class Result(val session: RatchetInit.SessionKeys, val seal: ByteArray)
 
-    /** Identifica una invitación por todo su contenido: si cambia algo, es otra. */
+    /** Identifies an invitation by its entire content: if anything changes, it is another one. */
     fun invitationId(invitation: ByteArray): ByteArray = Hashes.sha256(invitation).copyOf(INVITATION_ID_SIZE)
 
-    /** En tiempo constante. */
+    /** In constant time. */
     fun isSameSeal(a: ByteArray, b: ByteArray): Boolean = MessageDigest.isEqual(a, b)
 
-    /** [unsealedResponse]: la respuesta sin su sello. [kemSecret]: null en un contacto Standard. */
+    /** [unsealedResponse]: the response without its seal. [kemSecret]: null for a Standard contact. */
     fun asInviter(
         local: LocalKeys, localIdentityPublic: ByteArray, remote: RemoteKeys, kemSecret: ByteArray?,
         invitation: ByteArray, unsealedResponse: ByteArray
@@ -47,7 +48,7 @@ object QrKeyExchange {
         kemSecret, localIdentityPublic, remote.identity, invitation, unsealedResponse
     )
 
-    /** Mismos acuerdos y mismo orden que [asInviter], vistos desde el otro lado. */
+    /** Same agreements and same order as [asInviter], seen from the other side. */
     fun asResponder(
         local: LocalKeys, localIdentityPublic: ByteArray, remote: RemoteKeys, kemSecret: ByteArray?,
         invitation: ByteArray, unsealedResponse: ByteArray

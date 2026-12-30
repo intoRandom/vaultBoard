@@ -9,19 +9,19 @@ import com.google.zxing.ResultMetadataType
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 
-/** Imagen en escala de grises (un byte por píxel) de la que ZXing extrae los bytes de un QR. */
+/** Grayscale image (one byte per pixel) from which ZXing extracts the bytes of a QR. */
 internal class QrImage(
     private val luminance: ByteArray,
     private val width: Int,
     private val height: Int,
     private val rowStride: Int = width
 ) {
-    /** Un intento, para fotogramas de la cámara: si falla, llega otro enseguida. */
+    /** One attempt, for camera frames: if it fails, another one arrives right away. */
     fun read(): ByteArray? = decode(DecodeHintType.TRY_HARDER)
 
     /**
-     * Para una imagen fija, que no tiene segunda oportunidad. Con códigos densos, ZXing calcula mal el
-     * número de cuadros en ciertos tamaños de imagen; al cambiarle el tamaño, acierta.
+     * For a still image, which has no second chance. With dense codes, ZXing miscalculates the number of
+     * modules at certain image sizes; changing the size makes it get it right.
      */
     fun readThoroughly(): ByteArray? = SCALES.firstNotNullOfOrNull { scale ->
         when {
@@ -34,7 +34,7 @@ internal class QrImage(
     private fun decode(hint: DecodeHintType): ByteArray? = try {
         val source = PlanarYUVLuminanceSource(luminance, rowStride, height, 0, 0, width, height, false)
         val result = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(hint to true))
-        // Los bytes tal cual: el texto del resultado pasa por una codificación que los alteraría.
+        // The bytes as they are: the result's text goes through an encoding that would alter them.
         (result.resultMetadata?.get(ResultMetadataType.BYTE_SEGMENTS) as? List<*>)
             ?.filterIsInstance<ByteArray>()
             ?.reduceOrNull(ByteArray::plus)
@@ -42,7 +42,7 @@ internal class QrImage(
         null
     }
 
-    /** Interpolación bilineal. */
+    /** Bilinear interpolation. */
     private fun scaled(scale: Float): QrImage {
         val newWidth = (width * scale).toInt().coerceAtLeast(1)
         val newHeight = (height * scale).toInt().coerceAtLeast(1)

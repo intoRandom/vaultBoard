@@ -3,14 +3,14 @@
 package com.vaultboard.corecrypto
 
 /**
- * Código que dos contactos comparan de viva voz para detectar un QR sustituido (definitions.md §4).
- * Depende de las dos identidades X25519 y sale igual en ambos teléfonos. No es secreto. Lo demás que
- * llevan los códigos, incluida la parte ML-KEM, lo protege el sello de la respuesta ([QrKeyExchange]).
+ * Code that two contacts compare out loud to detect a substituted QR (definitions.md §4).
+ * Depends on both X25519 identities and is the same on both phones. It is not secret. Everything else
+ * the codes carry, including the ML-KEM part, is protected by the response seal ([QrKeyExchange]).
  *
- * 60 dígitos: con menos, un atacante podría buscar dos claves falsas que dieran el mismo código.
+ * 60 digits: with fewer, an attacker could search for two fake keys that give the same code.
  *
- * Cambiar el cálculo hace que dos versiones distintas de la app muestren códigos distintos: exige
- * cambiar también su etiqueta.
+ * Changing the calculation makes two different versions of the app show different codes: its label
+ * must be changed too.
  */
 object SafetyNumber {
 
@@ -19,7 +19,7 @@ object SafetyNumber {
     private const val GROUP_MODULUS = 100_000L
     private val DOMAIN = "vaultBoard safety number v2".toByteArray(Charsets.US_ASCII)
 
-    /** [GROUPS] grupos de 5 dígitos. El orden de las claves no importa. */
+    /** [GROUPS] groups of 5 digits. The order of the keys does not matter. */
     fun of(publicKeyA: ByteArray, publicKeyB: ByteArray): List<String> {
         val (first, second) = listOf(publicKeyA, publicKeyB).sortedWith(::compareUnsigned)
         val digest = Hashes.sha512(DOMAIN, first, second)

@@ -48,7 +48,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Single, mode-driven auth block reused across setup, security changes, and critical actions (doc:
- * "siempre se muestran todos los bloques que se requiera, sin pasos"). All applicable fields render
+ * "every required block is always shown, with no steps"). All applicable fields render
  * at once; a single button validates every visible field and then runs, in order: resolve current
  * envelope (if shown) -> biometric gate (cipher-based if Low/Medium+New or High; simple if
  * Low/Medium critical action) -> onReady with whatever was resolved.
@@ -65,8 +65,8 @@ enum class AuthBlockMode {
 
 
 /**
- * Única regla de cuándo se pide la passphrase actual (definitions.md §5.2). El orden es siempre el mismo:
- * passphrase, si toca, y después biometría.
+ * The only rule for when the current passphrase is requested (definitions.md §5.2). The order is always the
+ * same: passphrase, if required, and then biometrics.
  */
 internal fun asksCurrentPassphrase(mode: AuthBlockMode, level: SecurityLevel, usesPrivateKey: Boolean): Boolean =
         when (mode) {
@@ -83,26 +83,26 @@ sealed class AuthBlockResult {
             val authenticatedCipher: javax.crypto.Cipher?,
             val currentInnerWrapped: WrappedKeyMaterial?,
             val freshDbKey: ByteArray?,
-            /** SessionVault.lockCount al pedir la biometría. */
+            /** SessionVault.lockCount when biometrics was requested. */
             val lockCount: Int
     ) : AuthBlockResult()
 }
 
-/** Antes de pedir nada comprueba el dispositivo ([RiskGate]): ninguna pantalla puede olvidarlo. */
+/** Before asking for anything it checks the device ([RiskGate]): no screen can forget to. */
 @Composable
 fun SecurityAuthBlock(
         mode: AuthBlockMode,
         currentLevel: SecurityLevel,
-        /** Solo CHANGE_SECURITY: pedir también una passphrase nueva. */
+        /** CHANGE_SECURITY only: also ask for a new passphrase. */
         askNewPassphrase: Boolean = false,
-        /** Solo CRITICAL_ACTION: la acción abre la clave privada propia, y en Medium eso pide la passphrase. */
+        /** CRITICAL_ACTION only: the action opens the user's own private key, and in Medium that requires the passphrase. */
         usesPrivateKey: Boolean = false,
-        /** Solo LOGIN: explica por qué se bloqueó y no abre la biometría sola, que taparía el texto. */
+        /** LOGIN only: explains why it was locked and does not open biometrics by itself, which would cover the text. */
         lockReason: LockReason? = null,
         entryController: EntryController?=null,
-        /** Validación extra de la pantalla al pulsar el botón; false detiene el envío. */
+        /** Extra validation by the screen when the button is pressed; false stops the submission. */
         beforeSubmit: () -> Boolean = { true },
-        /** true mientras se procesa (incluido el prompt biométrico). */
+        /** true while processing (including the biometric prompt). */
         onProcessing: (Boolean) -> Unit = {},
         onReady: (AuthBlockResult.Ready) -> Unit,
         onCancelled: () -> Unit
@@ -145,7 +145,7 @@ private fun AuthForm(
     var currentPassphrase by remember { mutableStateOf("") }
     var newPassphrase by remember { mutableStateOf("") }
     var newPassphraseConfirmation by remember { mutableStateOf("") }
-    // Fallos que no son de un campo (biometría, Keystore); los de campo van bajo cada input.
+    // Failures that don't belong to a field (biometrics, Keystore); field errors go under each input.
     var failure by remember { mutableStateOf<String?>(null) }
     val currentValidation = rememberFieldValidation(currentPassphrase) {
         if (it.isEmpty()) resources.getString(R.string.passphrase_error_required) else null
@@ -154,8 +154,8 @@ private fun AuthForm(
     val confirmationValidation = rememberFieldValidation(newPassphraseConfirmation) {
         resources.confirmationError(newPassphrase, it)
     }
-    // Sin campos que llenar, la biometría se abre directamente. Cambiar la seguridad es la excepción:
-    // antes hay que elegir el nivel. Tras un bloqueo, primero se lee el motivo.
+    // With no fields to fill in, biometrics opens directly. Changing security is the exception:
+    // the level must be chosen first. After a lock, the reason is read first.
     val autoSubmit = lockReason == null && !showCurrent && !showNew &&
             (mode == AuthBlockMode.LOGIN || mode == AuthBlockMode.CRITICAL_ACTION)
     var submitting by remember { mutableStateOf(autoSubmit) }
@@ -170,8 +170,8 @@ private fun AuthForm(
     var lockCount by remember { mutableIntStateOf(0) }
 
     /**
-     * El prompt no debe aparecer sobre otra app: si el usuario salió mientras se derivaba la key, se
-     * cancela; si iba a abrirse solo (p. ej. el login tras apagar la pantalla), espera a que vuelva.
+     * The prompt must not appear over another app: if the user left while the key was being derived, it is
+     * cancelled; if it was going to open by itself (e.g. login after the screen turned off), it waits for them.
      */
     suspend fun requestBiometrics(cipher: Cipher?): BiometricUnlockResult {
         if (autoSubmit) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
@@ -186,13 +186,13 @@ private fun AuthForm(
             try {
                 val effectiveCurrentPassphrase = if (showCurrent) currentPassphrase else ""
 
-                // SETUP_NEW aún no tiene envelope; las acciones de Low/Medium no abren nada: la DB_KEY ya
-                // está en SessionVault y la biometría solo confirma al dueño.
+                // SETUP_NEW has no envelope yet; Low/Medium actions open nothing: the DB_KEY is already
+                // in SessionVault and biometrics only confirms the owner.
                 val opensEnvelope = useCipherBiometric && mode != AuthBlockMode.SETUP_NEW
                 val controller = if (opensEnvelope || showCurrent) {
                     requireNotNull(entryController) { "entryController is required for mode=$mode" }
                 } else null
-                // Comprueba la passphrase antes de la biometría, en todos los casos en que se pide.
+                // Checks the passphrase before biometrics, in every case where it is requested.
                 val resolved = controller?.resolveInnerWrapped(effectiveCurrentPassphrase)
                 val innerWrapped = if (opensEnvelope) resolved else null
 
@@ -217,7 +217,7 @@ private fun AuthForm(
                                 } else {
                                     null
                                 }
-                        // Se bloqueó tras aceptar la huella: hay que volver a autenticarse.
+                        // It was locked after the fingerprint was accepted: authentication is needed again.
                         if (lockCount != sessionVault.lockCount) {
                             freshDbKey?.fill(0)
                             submitting = false
@@ -239,8 +239,8 @@ private fun AuthForm(
                         submitting = false
                     }
                     is BiometricUnlockResult.Cancelled -> {
-                        // Vuelve al formulario: si el caller se queda en esta pantalla (login), el
-                        // usuario puede reintentar en vez de quedar atrapado en la carga.
+                        // Returns to the form: if the caller stays on this screen (login), the
+                        // user can retry instead of being stuck on loading.
                         submitting = false
                         onCancelled()
                     }
@@ -252,7 +252,7 @@ private fun AuthForm(
                 else failure = resources.getString(R.string.error_generic)
                 submitting = false
             } catch (e: TooManyAttemptsException) {
-                submitting = false // el formulario muestra cuánto falta
+                submitting = false // the form shows how long is left
             } catch (e: Exception) {
                 failure = resources.getString(e.userMessage())
                 submitting = false
@@ -261,7 +261,7 @@ private fun AuthForm(
         return
     }
 
-    // Se relee cada segundo para la cuenta atrás.
+    // Read again every second for the countdown.
     val attempts by produceState(0 to 0L, entryController) {
         while (showCurrent && entryController != null) {
             value = entryController.passphraseAttempts()
@@ -279,7 +279,7 @@ private fun AuthForm(
                     label = stringResource(if (showNew) R.string.passphrase_current else R.string.passphrase),
                     error = currentValidation.error
             )
-            // Avisa al dueño de los intentos que no hizo.
+            // Tells the owner about attempts they did not make.
             if (failedAttempts > 0) {
                 DescriptionText(pluralStringResource(R.plurals.passphrase_failed_attempts, failedAttempts, failedAttempts))
             }

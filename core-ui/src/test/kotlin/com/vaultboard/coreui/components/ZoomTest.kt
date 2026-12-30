@@ -25,7 +25,7 @@ class ZoomTest {
 
     @Test
     fun content_neverLeavesTheView() {
-        // A escala 1 no hay nada oculto: arrastrar no lo mueve.
+        // At scale 1 nothing is hidden: dragging does not move it.
         assertEquals(Zoom(), Zoom().transformed(1f, center, Offset(300f, 300f), view, 1f))
 
         val far = Zoom(4f).transformed(1f, center, Offset(99_999f, -99_999f), view, 1f).contentRect(view, 1f)
@@ -53,7 +53,7 @@ class ZoomTest {
     fun rotating_bringsTheContentBackInside() {
         val rotated = Size(2000f, 1000f)
         val atTheTop = Zoom(2f).transformed(1f, center, Offset(0f, 9_999f), Size(1000f, 1200f), 0.5f)
-        assertEquals(600f, atTheTop.offset.y) // límite en vertical
+        assertEquals(600f, atTheTop.offset.y) // vertical limit
         assertEquals(0f, Zoom(2f, atTheTop.offset).within(rotated, 0.5f).contentRect(rotated, 0.5f).top)
     }
 }

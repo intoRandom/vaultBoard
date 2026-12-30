@@ -51,7 +51,7 @@ internal abstract class SecureDatabase : RoomDatabase() {
         const val VERSION = 10
         const val DB_NAME = "vaultboard.db"
 
-        /** [rawKey] viene de [SqlCipherRawKey]; debe seguir intacta hasta cerrar la DB. */
+        /** [rawKey] comes from [SqlCipherRawKey]; it must stay intact until the DB is closed. */
         fun open(context: Context, rawKey: ByteArray): SecureDatabase {
             System.loadLibrary("sqlcipher")
             val factory = SupportOpenHelperFactory(rawKey, OverwriteOnDelete, false)
@@ -65,7 +65,7 @@ internal abstract class SecureDatabase : RoomDatabase() {
     }
 }
 
-/** Al borrar, SQLite sobrescribe los datos en vez de dejarlos en el espacio libre. Es de cada conexión. */
+/** When deleting, SQLite overwrites the data instead of leaving it in the free space. Set per connection. */
 private object OverwriteOnDelete : SQLiteDatabaseHook {
     override fun preKey(connection: SQLiteConnection) = Unit
     override fun postKey(connection: SQLiteConnection) {
@@ -73,12 +73,12 @@ private object OverwriteOnDelete : SQLiteDatabaseHook {
     }
 }
 
-/** application_id de una DB cuyo espacio libre ya se limpió. */
+/** application_id of a DB whose free space has already been cleaned. */
 internal const val CLEANED_ID = 0x5642_0001
 
 /**
- * Elimina, una sola vez, lo que dejaron los borrados anteriores a [OverwriteOnDelete]. Si falla (p. ej.
- * sin espacio), la DB queda igual y se reintenta al volver a abrirla.
+ * Removes, only once, what was left by deletions made before [OverwriteOnDelete]. If it fails (e.g. no
+ * space), the DB stays the same and it is retried the next time it is opened.
  */
 private object CleanFreeSpaceOnce : RoomDatabase.Callback() {
     override fun onOpen(db: SupportSQLiteDatabase) {
@@ -88,7 +88,7 @@ private object CleanFreeSpaceOnce : RoomDatabase.Callback() {
             db.execSQL("VACUUM")
             db.execSQL("PRAGMA application_id = $CLEANED_ID")
         } catch (e: SQLException) {
-            // Se reintenta en la próxima apertura.
+            // Retried the next time it is opened.
         }
     }
 }

@@ -50,7 +50,7 @@ class EntryController(
 
     /**
      * Step 1 (Medium/High) or the Low no-op ("" passphrase): recover the inner WrappedKeyMaterial.
-     * Único sitio donde se comprueba una passphrase, así que aquí se limitan los intentos.
+     * The only place where a passphrase is checked, so attempts are limited here.
      */
     suspend fun resolveInnerWrapped(passphrase: String): WrappedKeyMaterial {
         val stored: PassphraseEnvelope =
@@ -60,12 +60,12 @@ class EntryController(
             return envelopeCipher.unwrap(stored, passphrase).also { levelStore.clearPassphraseAttempts() }
         }
         if (stored.emptyPassphraseKey != null) return envelopeCipher.unwrap(stored, passphrase)
-        // Low creado con una versión anterior: se deriva por última vez y se guarda si funcionó.
+        // Low created with an earlier version: derived one last time and saved if it worked.
         val completed = envelopeCipher.precomputeEmptyPassphraseKey(stored)
         return envelopeCipher.unwrap(completed, passphrase).also { levelStore.writeDbEnvelope(completed) }
     }
 
-    /** Passphrases incorrectas seguidas y milisegundos hasta poder probar otra. */
+    /** Consecutive incorrect passphrases and milliseconds until another one can be tried. */
     internal suspend fun passphraseAttempts(): Pair<Int, Long> =
             levelStore.readPassphraseAttempts().let { it.failed to it.waitMs(SystemClock.elapsedRealtime()) }
 
@@ -78,7 +78,7 @@ class EntryController(
      * caller should use SecureDataAccess.transaction(null) afterwards. For High, SessionVault never caches anything;
      * this returns the raw key directly so the caller can use it once (e.g. syncLevelWithDb) and
      * is responsible for zeroizing it when done.
-     * [startedAt]: AuthBlockResult.Ready.lockCount. Si se bloqueó desde entonces, lanza [LockedException]. */
+     * [startedAt]: AuthBlockResult.Ready.lockCount. If it was locked since then, throws [LockedException]. */
     suspend fun completeUnlock(
             level: SecurityLevel, authenticatedCipher: Cipher, innerWrapped: WrappedKeyMaterial, startedAt: Int
     ): ByteArray? {
@@ -104,7 +104,7 @@ class EntryController(
             freshKeyForHigh: ByteArray? = null
     ) {
         val finished = dataAccess.transaction(freshKeyForHigh) {
-            // Antes de comparar niveles: tras un cambio interrumpido, el de la DB es el anterior.
+            // Before comparing levels: after an interrupted change, the one in the DB is the previous one.
             val finished = securityUpdate.finishPending(this)
             val dbLevel = settings.getSecurityLevel()
             if (dbLevel != null && levelStore.readAppLevel() != dbLevel) {

@@ -1,4 +1,4 @@
-// feature-contacts/build.gradle.kts — contactos y handshake por QR.
+// feature-contacts/build.gradle.kts — contacts and QR handshake.
 
 plugins {
     id("vaultboard.android.library")
@@ -20,9 +20,9 @@ dependencies {
     implementation(project(":core-format"))
 
     implementation(libs.androidx.activity.compose)
-    // QR: generación y lectura (offline)
+    // QR: generation and reading (offline)
     implementation(libs.zxing.core)
-    // Cámara
+    // Camera
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)

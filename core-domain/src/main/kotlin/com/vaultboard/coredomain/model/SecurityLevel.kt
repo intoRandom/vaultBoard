@@ -3,8 +3,8 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Nivel de seguridad global (definitions.md §4.2). El orden importa: se persiste por ordinal
- * en app_settings y en DataStore — agregar valores solo al final.
+ * Global security level (definitions.md §4.2). Order matters: it is persisted by ordinal
+ * in app_settings and DataStore — only add values at the end.
  */
 enum class SecurityLevel {
     LOW,

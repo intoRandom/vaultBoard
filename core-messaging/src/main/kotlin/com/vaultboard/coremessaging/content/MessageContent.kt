@@ -10,17 +10,17 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 /**
- * Lo que viaja dentro del payload cifrado. Cada tipo tiene su Sk1Header.version, que va autenticada:
- * uno no puede hacerse pasar por otro.
+ * What travels inside the encrypted payload. Each type has its own Sk1Header.version, which is
+ * authenticated: one cannot pass for another.
  */
 sealed interface MessageContent {
     data class Text(val value: String) : MessageContent
 
-    /** Sobre de un `.vltb` (definitions.md §14): los datos del archivo y la clave de su cuerpo. */
+    /** Envelope of a `.vltb` (definitions.md §14): the file's data and the key of its body. */
     class File(val key: ByteArray, val name: String, val mimeType: String) : MessageContent
 }
 
-/** Serializa [MessageContent] a/desde los bytes que se cifran con AEAD. */
+/** Serializes [MessageContent] to/from the bytes encrypted with AEAD. */
 interface MessageContentCodec {
     fun encode(content: MessageContent): ByteArray
     fun decode(bytes: ByteArray): MessageContent
@@ -39,7 +39,7 @@ interface MessageContentCodec {
     }
 }
 
-/** Formato v1 (el actual): el plaintext es texto UTF-8 sin marco. */
+/** Format v1 (the current one): the plaintext is unframed UTF-8 text. */
 object TextContentCodecV1 : MessageContentCodec {
     override fun encode(content: MessageContent): ByteArray =
         (content as MessageContent.Text).value.toByteArray(Charsets.UTF_8)
@@ -48,7 +48,7 @@ object TextContentCodecV1 : MessageContentCodec {
         MessageContent.Text(String(bytes, Charsets.UTF_8))
 }
 
-/** compresión (1 byte, 0 = ninguna) | clave (32) | nombre | tipo MIME; los textos, con su longitud. */
+/** compression (1 byte, 0 = none) | key (32) | name | MIME type; texts, with their length. */
 object FileContentCodec : MessageContentCodec {
     private const val KEY_SIZE_BYTES = 32
     private const val NO_COMPRESSION = 0
@@ -62,7 +62,7 @@ object FileContentCodec : MessageContentCodec {
         DataOutputStream(bytes).apply {
             writeByte(NO_COMPRESSION)
             write(content.key)
-            // Se recorta por la izquierda para conservar la extensión.
+            // Trimmed from the left to keep the extension.
             writeUTF(content.name.takeLast(MAX_NAME_CHARS))
             writeUTF(content.mimeType.take(MAX_MIME_CHARS))
         }
@@ -70,13 +70,13 @@ object FileContentCodec : MessageContentCodec {
     }
 
     /**
-     * Lanza [IOException] si no se puede interpretar. Los límites se aplican también aquí: quien envía
-     * puede usar una app modificada.
+     * Throws [IOException] if it cannot be interpreted. The limits also apply here: the sender may be
+     * using a modified app.
      */
     override fun decode(bytes: ByteArray): MessageContent {
         val input = DataInputStream(ByteArrayInputStream(bytes))
         val compression = input.readUnsignedByte()
-        if (compression != NO_COMPRESSION) throw IOException("Compresión desconocida: $compression")
+        if (compression != NO_COMPRESSION) throw IOException("Unknown compression: $compression")
         val key = ByteArray(KEY_SIZE_BYTES).also(input::readFully)
         return MessageContent.File(
             key, name = input.readUTF().takeLast(MAX_NAME_CHARS), mimeType = input.readUTF().take(MAX_MIME_CHARS)

@@ -16,8 +16,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * Crea la protección de la app (wizard) y la cambia (Settings). Ninguna de las dos se cancela a medias:
- * la DB_KEY y la clave propia deben quedar siempre con la misma passphrase.
+ * Creates the app's protection (wizard) and changes it (Settings). Neither is cancelled halfway:
+ * the DB_KEY and the own key must always end up with the same passphrase.
  */
 class SecurityController(
     private val sessionVault: SessionVault,
@@ -31,8 +31,8 @@ class SecurityController(
     private val update = SecurityUpdate(levelStore, ownKeys)
 
     /**
-     * Devuelve siempre la DB_KEY en claro: el caller la necesita para la primera carga (en High no
-     * queda cacheada en SessionVault) y es responsable de adoptarla o zeroizarla.
+     * Always returns the DB_KEY in the clear: the caller needs it for the first load (in High it is not
+     * cached in SessionVault) and is responsible for adopting or zeroizing it.
      */
     suspend fun setUp(encryptCipher: Cipher, passphrase: String, level: SecurityLevel): ByteArray =
         withContext(NonCancellable) {
@@ -56,9 +56,9 @@ class SecurityController(
         }
 
     /**
-     * Cambia el nivel, la passphrase o ambos. La DB_KEY y la clave propia no cambian, solo su capa de
-     * passphrase. Si se interrumpe, no cambia nada o se completa al desbloquear. Termina invalidando la
-     * sesión: el nuevo esquema se estrena en el siguiente login.
+     * Changes the level, the passphrase or both. The DB_KEY and the own key don't change, only their
+     * passphrase layer. If interrupted, nothing changes or it is completed when unlocking. It ends by
+     * invalidating the session: the new scheme is first used at the next login.
      */
     suspend fun change(
         authenticatedCipher: Cipher,
@@ -78,7 +78,7 @@ class SecurityController(
             }
             levelStore.clearPendingIdentity()
         } catch (e: Exception) {
-            // Ya decidido, la passphrase nueva es la válida: el siguiente desbloqueo completa lo que falte.
+            // Once decided, the new passphrase is the valid one: the next unlock completes whatever is missing.
             if (!decided) throw e
         } finally {
             rawDbKey.fill(0)

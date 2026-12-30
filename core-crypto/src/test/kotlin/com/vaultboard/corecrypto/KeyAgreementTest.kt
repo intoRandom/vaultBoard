@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test
 
 class KeyAgreementTest {
 
-    /** RFC 7748, sección 6.1. */
+    /** RFC 7748, section 6.1. */
     @Test
     fun `matches the official X25519 vector`() {
         fun String.bytes() = chunked(2).map { it.toInt(16).toByte() }.toByteArray()

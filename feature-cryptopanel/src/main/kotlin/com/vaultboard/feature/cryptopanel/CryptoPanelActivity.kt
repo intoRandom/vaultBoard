@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Pantalla completa del panel cripto, independiente del teclado. Se cierra (y olvida todo) al pasar
- * a segundo plano; una rotación no la cierra (ver [SecureActivity]).
+ * Full screen of the crypto panel, independent of the keyboard. It closes (and forgets everything) when
+ * going to the background; a rotation does not close it (see [SecureActivity]).
  */
 class CryptoPanelActivity : SecureActivity() {
 
@@ -42,7 +42,7 @@ class CryptoPanelActivity : SecureActivity() {
         }
         lifecycleScope.launch {
             val file = viewModel.fileToShare.filterNotNull().first()
-            // Si se cerró mientras se cifraba, no debe abrirse otra app por sorpresa.
+            // If it was closed while encrypting, another app must not open by surprise.
             if (viewModel.closed.value) return@launch
             SharedCopies.send(
                 this@CryptoPanelActivity, file, VltbFile.MIME_TYPE,
@@ -72,7 +72,7 @@ class CryptoPanelActivity : SecureActivity() {
         viewModel.hostPackage = intent.getStringExtra(EXTRA_HOST_PACKAGE)
     }
 
-    /** El clipboard solo es legible con la ventana en foco: por eso no se empieza en onCreate. */
+    /** The clipboard can only be read with the window focused: that is why it does not start in onCreate. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) viewModel.start()

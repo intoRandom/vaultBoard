@@ -9,7 +9,7 @@ import com.vaultboard.corei18n.R
 import com.vaultboard.coreui.components.OptionSelector
 import com.vaultboard.coreui.components.SelectorOption
 
-/** Selector de nivel compartido por el wizard y el cambio de seguridad. */
+/** Level selector shared by the wizard and the security change. */
 @Composable
 fun SecurityLevelSelector(
     selected: SecurityLevel?,

@@ -9,8 +9,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 
 /**
- * Android 14+: oculta esta vista y sus hijas a los servicios de accesibilidad que no se declaran
- * como herramienta de ayuda. En versiones anteriores no es posible; el IDS avisa de ellos.
+ * Android 14+: hides this view and its children from accessibility services that don't declare
+ * themselves as an accessibility tool. Not possible on earlier versions; the IDS reports them.
  */
 fun View.restrictToAccessibilityTools(restrict: Boolean) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
@@ -19,7 +19,7 @@ fun View.restrictToAccessibilityTools(restrict: Boolean) {
     )
 }
 
-/** Dentro de un menú: se dibuja en su propia ventana, que no hereda la restricción de la pantalla. */
+/** Inside a menu: it is drawn in its own window, which does not inherit the screen's restriction. */
 @Composable
 internal fun RestrictPopupToAccessibilityTools() {
     val view = LocalView.current

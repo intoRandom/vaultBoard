@@ -13,7 +13,7 @@ import com.vaultboard.coresession.auth.EntryController
 import com.vaultboard.coreui.navigation.MainDestination
 import com.vaultboard.feature.contacts.handshake.HandshakeCompletionController
 
-/** [onViewSaved] abre lo guardado de un contacto; el vault es otra feature y la app los conecta. */
+/** [onViewSaved] opens what was saved from a contact; the vault is another feature and the app connects them. */
 fun contactsDestination(
     session: SessionComponents,
     entryController: EntryController,

@@ -30,7 +30,7 @@ import com.vaultboard.corestorage.entities.SkippedKeyEntity
 import com.vaultboard.corestorage.entities.VaultItemEntity
 
 private fun ratchetModeOf(code: Int): RatchetMode =
-    RatchetMode.fromCode(code) ?: error("ratchetMode desconocido en DB: $code")
+    RatchetMode.fromCode(code) ?: error("Unknown ratchetMode in DB: $code")
 
 internal fun ContactEntity.toDomain() =
     Contact(
@@ -70,7 +70,7 @@ internal fun VaultItemRow.toDomain(): VaultItem = with(item) {
         VaultItemEntity.TYPE_TEXT -> VaultText(id, sender, savedAt, text!!)
         VaultItemEntity.TYPE_FILE ->
             VaultFile(id, sender, savedAt, StoredFile(fileName!!, mimeType!!, size!!, storedName!!, fileKey!!))
-        else -> error("Tipo de elemento desconocido en DB: $type")
+        else -> error("Unknown item type in DB: $type")
     }
 }
 

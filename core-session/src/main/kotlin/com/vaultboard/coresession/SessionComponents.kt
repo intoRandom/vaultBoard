@@ -23,9 +23,9 @@ import com.vaultboard.coresession.vault.SessionGuard
 import com.vaultboard.coresession.vault.SessionVault
 
 /**
- * Instancias de sesión compartidas por Main App e IME, una sola por proceso (definitions.md §4.4).
- * La crea el Application y la expone vía [SessionComponentsOwner]; ningún módulo depende del
- * Application concreto.
+ * Session instances shared by Main App and IME, one per process (definitions.md §4.4).
+ * Created by the Application and exposed through [SessionComponentsOwner]; no module depends on the
+ * concrete Application.
  */
 class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val riskMonitor: RiskMonitor) {
 
@@ -47,11 +47,11 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     fun newSecurityController() =
         SecurityController(sessionVault, secureDataAccess, SecurityLevelStore(appContext))
 
-    /** Se está usando otra app para un paso de vaultBoard (elegir un archivo): no es un host. */
+    /** Another app is being used for a vaultBoard step (picking a file): it is not a host. */
     fun isOwnStep(packageName: String?): Boolean =
         LockException.isActive && packageName == LockException.current.value?.allowedPackage
 
-    /** El teclado se muestra en [packageName], una app ajena: pasa a ser el host y se bloquea lo de las demás. */
+    /** The keyboard is shown in [packageName], another app: it becomes the host and everyone else's session is locked. */
     fun onKeyboardShownIn(packageName: String) {
         if (isOwnStep(packageName)) return
         LockException.revoke()
@@ -59,8 +59,8 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     }
 
     /**
-     * El teclado se ocultó en [packageName]. Solo cambia el plazo si la sesión es de esa app: tras elegir un
-     * archivo se oculta en el selector, y la Main App conserva el suyo.
+     * The keyboard was hidden in [packageName]. The deadline only changes if the session belongs to that app:
+     * after picking a file it hides in the picker, and the Main App keeps its own.
      */
     fun onKeyboardHiddenIn(packageName: String?) {
         if (sessionVault.isSessionActive.value && sessionVault.isHost(packageName)) {
@@ -69,10 +69,10 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     }
 
     /**
-     * Bloqueo real de pantalla invalida la sesión sin importar qué frontend esté activo
-     * (definitions.md §4.7). Se registra una vez, desde Application.onCreate. No se usa
-     * ProcessLifecycleOwner: solo refleja Activities (no sirve para el IME, que es un Service) y
-     * da falsos positivos con el show/finish de BiometricGateActivity.
+     * A real screen lock invalidates the session no matter which frontend is active
+     * (definitions.md §4.7). Registered once, from Application.onCreate. ProcessLifecycleOwner is not
+     * used: it only reflects Activities (useless for the IME, which is a Service) and gives false
+     * positives with the show/finish of BiometricGateActivity.
      */
     fun registerScreenOffInvalidation() {
         appContext.registerReceiver(
@@ -84,11 +84,11 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     }
 }
 
-/** Implementado por el Application. */
+/** Implemented by the Application. */
 interface SessionComponentsOwner {
     val sessionComponents: SessionComponents
 }
 
-/** Acceso a la sesión desde cualquier Context (Activity, Service, Composable, Receiver). */
+/** Access to the session from any Context (Activity, Service, Composable, Receiver). */
 val Context.sessionComponents: SessionComponents
     get() = (applicationContext as SessionComponentsOwner).sessionComponents

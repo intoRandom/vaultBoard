@@ -33,24 +33,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Para comprobar un archivo sin conservar su contenido. */
+/** To check a file without keeping its content. */
 private object Discard : OutputStream() {
     override fun write(b: Int) = Unit
     override fun write(b: ByteArray, off: Int, len: Int) = Unit
 }
 
-/** Resultado de guardar un archivo recibido. */
+/** Result of saving a received file. */
 internal sealed interface ImportResult {
-    /** También si ya se había guardado antes. */
+    /** Also if it had already been saved before. */
     data class Stored(val item: VaultItem) : ImportResult
     data class Rejected(@param:StringRes val reason: Int, val contactName: String? = null) : ImportResult
 }
 
 /**
- * Acceso a lo guardado. En High, la pantalla pasa la key con la que se abrió.
+ * Access to what was saved. In High, the screen passes the key it was opened with.
  *
- * Los archivos se guardan tal como llegaron, cifrados, en almacenamiento interno; su clave está en la
- * DB (definitions.md §15). Lo descifrado nunca se escribe en disco, salvo al exportar.
+ * Files are saved as they arrived, encrypted, in internal storage; their key is in the DB
+ * (definitions.md §15). Decrypted content is never written to disk, except when exporting.
  */
 internal class VaultController(
     context: Context,
@@ -58,7 +58,7 @@ internal class VaultController(
     private val engine: MessageEngine = MessageEngine()
 ) {
     private companion object {
-        /** Limpiar no debe coincidir con un archivo recién movido que aún no está en la DB. */
+        /** Cleaning must not coincide with a file that was just moved and is not in the DB yet. */
         val filesMutex = Mutex()
     }
 
@@ -75,17 +75,17 @@ internal class VaultController(
     }
 
     suspend fun open(itemId: Long, keyForHigh: ByteArray?): VaultItem =
-        dataAccess.transaction(keyForHigh) { vault.getById(itemId) ?: error("Elemento no encontrado") }
+        dataAccess.transaction(keyForHigh) { vault.getById(itemId) ?: error("Item not found") }
 
-    /** Elimina y devuelve la lista actualizada. Primero la fila: un archivo sin ella se limpia solo. */
+    /** Deletes and returns the updated list. The row goes first: a file without one is cleaned up by itself. */
     suspend fun delete(item: VaultItem, keyForHigh: ByteArray?): List<VaultItemSummary> {
         dataAccess.transaction(keyForHigh) { vault.deleteById(item.id) }
         return list(keyForHigh)
     }
 
     /**
-     * Guarda [file] en el vault. El ratchet solo avanza cuando todo el contenido está comprobado y en
-     * su sitio: si algo falla antes, el adjunto original se puede volver a abrir.
+     * Saves [file] in the vault. The ratchet only advances once all the content is checked and in place: if
+     * anything fails before that, the original attachment can be opened again.
      */
     suspend fun import(file: File, keyForHigh: ByteArray?): ImportResult {
         val header = withContext(Dispatchers.IO) { file.inputStream().use(VltbFile::readHeader) }
@@ -103,10 +103,10 @@ internal class VaultController(
             } finally {
                 content.key.fill(0)
             }
-            // A partir de aquí no se interrumpe: mover el archivo y guardar su clave van juntos.
+            // From here on it is not interrupted: moving the file and saving its key go together.
             return withContext(NonCancellable) {
                 filesMutex.withLock { store(file, message, envelope, size, keyForHigh) }
-                    .also { IncomingFile.finish(file) } // aunque la pantalla se cierre: ya no está ahí
+                    .also { IncomingFile.finish(file) } // even if the screen closes: it is no longer there
             }
         } catch (e: AEADBadTagException) {
             return ImportResult.Rejected(R.string.vault_error_damaged)
@@ -117,7 +117,7 @@ internal class VaultController(
         file: File, message: Sk1Message, envelope: String, size: Long, keyForHigh: ByteArray?
     ): ImportResult {
         val stored = File(directory.apply { mkdirs() }, UUID.randomUUID().toString())
-        if (!file.renameTo(stored)) throw IOException("No se pudo mover el archivo")
+        if (!file.renameTo(stored)) throw IOException("Could not move the file")
         var saved = false
         try {
             val result = dataAccess.transaction(keyForHigh) {
@@ -160,7 +160,7 @@ internal class VaultController(
         return when (match) {
             is IncomingMatch.Readable -> try {
                 Located.New(match, engine.decrypt(match))
-            } catch (e: IOException) { // auténtico, pero mal formado: reintentar no serviría
+            } catch (e: IOException) { // authentic, but malformed: retrying would not help
                 rejected(R.string.vault_error_damaged)
             }
             is IncomingMatch.Own -> rejected(R.string.vault_error_own, match.contact.name)
@@ -172,15 +172,15 @@ internal class VaultController(
         }
     }
 
-    /** Descifra el contenido en [output]. */
+    /** Decrypts the content into [output]. */
     suspend fun decrypt(item: VaultFile, output: OutputStream) {
         decrypt(File(directory, item.file.storedName), item.file.key, output)
     }
 
-    /** Devuelve el tamaño del cuerpo cifrado. */
+    /** Returns the size of the encrypted body. */
     private suspend fun decrypt(file: File, key: ByteArray, output: OutputStream): Long = withContext(Dispatchers.IO) {
         file.inputStream().use { input: InputStream ->
-            if (VltbFile.readHeader(input) !is VltbFile.Header.Valid) throw IOException("Cabecera no válida")
+            if (VltbFile.readHeader(input) !is VltbFile.Header.Valid) throw IOException("Invalid header")
             FileCipher.decrypt(key, input, output, onChunk = { ensureActive() })
         }
     }

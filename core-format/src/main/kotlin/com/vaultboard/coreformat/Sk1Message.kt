@@ -27,8 +27,8 @@ data class Sk1Message(
         private val PATTERN = Regex("(?<![A-Za-z0-9_-])$PREFIX(?::[A-Za-z0-9_-]+){3}")
 
         /**
-         * Todos los mensajes que contiene [text], en orden. Las apps de chat pueden copiar un mensaje
-         * con fecha, nombre o texto alrededor, o varios a la vez.
+         * All the messages contained in [text], in order. Chat apps may copy a message with a date,
+         * a name or text around it, or several at once.
          */
         fun findAll(text: String): List<Sk1Message> =
             PATTERN.findAll(text).mapNotNull { parse(it.value) }.toList()

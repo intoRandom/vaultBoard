@@ -18,11 +18,11 @@ import kotlinx.coroutines.withContext
  * it is computed once in wrap and kept in [PassphraseEnvelope.emptyPassphraseKey]: unlocking skips
  * Argon2id. With a real passphrase nothing derived from it is ever kept.
  *
- * Una passphrase real se combina además con [deviceSecret], que no sale del teléfono: con una copia de los
- * datos no se puede probar ninguna en otro equipo.
+ * A real passphrase is also combined with [deviceSecret], which never leaves the phone: with a copy of the
+ * data, no passphrase can be tried on another machine.
  *
- * Argon2id tarda cientos de ms: wrap/unwrap son suspend y siempre corren en Dispatchers.Default, así
- * ningún caller puede bloquear el hilo principal.
+ * Argon2id takes hundreds of ms: wrap/unwrap are suspend and always run on Dispatchers.Default, so no
+ * caller can block the main thread.
  */
 class PassphraseEnvelopeCipher(private val deviceSecret: DeviceSecret = KeystoreDeviceSecret()) {
 
@@ -57,7 +57,7 @@ class PassphraseEnvelopeCipher(private val deviceSecret: DeviceSecret = Keystore
         }
     }
 
-    /** Completa un envelope de Low guardado antes de que existiera la key precalculada. */
+    /** Completes a Low envelope saved before the precomputed key existed. */
     suspend fun precomputeEmptyPassphraseKey(envelope: PassphraseEnvelope): PassphraseEnvelope =
             withContext(Dispatchers.Default) {
         envelope.copy(emptyPassphraseKey = PassphraseKdf.deriveKey("", envelope.salt))
@@ -68,6 +68,6 @@ data class PassphraseEnvelope(
         val ciphertext: ByteArray,
         val iv: ByteArray,
         val salt: ByteArray,
-        /** Argon2id("", salt), solo en Low. Null si el envelope usa una passphrase real. */
+        /** Argon2id("", salt), Low only. Null if the envelope uses a real passphrase. */
         val emptyPassphraseKey: ByteArray? = null
 )

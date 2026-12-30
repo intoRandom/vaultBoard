@@ -16,7 +16,7 @@ import org.junit.Test
 
 class PassphraseEnvelopeCipherTest {
 
-    /** Un teléfono: el Keystore real solo existe en un dispositivo. */
+    /** One phone: the real Keystore only exists on a device. */
     private class Phone : DeviceSecret {
         private var secret: ByteArray? = null
         override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray {
@@ -77,7 +77,7 @@ class PassphraseEnvelopeCipherTest {
     @Test
     fun wrap_withEmptyPassphrase_isNotUsableWithRealPassphrase() = runBlocking<Unit> {
         val inner = fakeInner()
-        envelope.wrap(inner, passphrase = "some passphrase") // el teléfono ya tiene su clave
+        envelope.wrap(inner, passphrase = "some passphrase") // the phone already has its key
         val wrapped = envelope.wrap(inner, passphrase = "")
 
         assertThrows(javax.crypto.AEADBadTagException::class.java) {
@@ -90,7 +90,7 @@ class PassphraseEnvelopeCipherTest {
         val inner = fakeInner()
         val wrapped = envelope.wrap(inner, passphrase = "")
 
-        // Con otro salt, volver a derivar fallaría: solo puede funcionar con la key guardada.
+        // With another salt, deriving again would fail: it can only work with the stored key.
         val unwrapped = envelope.unwrap(wrapped.copy(salt = ByteArray(16)), passphrase = "")
         assertArrayEquals(inner.ciphertext, unwrapped.ciphertext)
     }
@@ -107,7 +107,7 @@ class PassphraseEnvelopeCipherTest {
         assertArrayEquals(wrapped.emptyPassphraseKey, completed.emptyPassphraseKey)
     }
 
-    /** Copiar los datos a otro equipo no sirve ni con la passphrase correcta. */
+    /** Copying the data to another machine is useless even with the correct passphrase. */
     @Test
     fun realPassphrase_onlyOpensOnTheSamePhone() = runBlocking<Unit> {
         val wrapped = envelope.wrap(fakeInner(), passphrase = "correct horse battery staple")
@@ -123,7 +123,7 @@ class PassphraseEnvelopeCipherTest {
     @Test
     fun emptyPassphrase_doesNotUseTheDeviceSecret() = runBlocking<Unit> {
         val unused = PassphraseEnvelopeCipher(object : DeviceSecret {
-            override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray = error("no se usa en Low")
+            override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray = error("not used in Low")
         })
         assertArrayEquals(fakeInner().iv, unused.unwrap(unused.wrap(fakeInner(), ""), "").iv)
     }

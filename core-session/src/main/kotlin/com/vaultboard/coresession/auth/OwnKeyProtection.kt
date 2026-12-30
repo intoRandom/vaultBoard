@@ -9,17 +9,17 @@ import com.vaultboard.corestorage.PassphraseEnvelope
 import com.vaultboard.corestorage.PassphraseEnvelopeCipher
 
 /**
- * Único sitio que protege y abre la clave privada propia (X25519): una capa de Keystore y
- * otra con la passphrase. Una passphrase equivocada lanza AEADBadTagException.
+ * The only place that protects and opens the user's own private key (X25519): one Keystore layer and
+ * another with the passphrase. A wrong passphrase throws AEADBadTagException.
  */
 class OwnKeyProtection(private val envelopeCipher: PassphraseEnvelopeCipher = PassphraseEnvelopeCipher()) {
 
     private val keyProvider by lazy { IdentityKeyProvider() }
 
-    /** Solo el wizard: descarta la clave de Keystore que pudo dejar una instalación anterior. */
+    /** Wizard only: discards the Keystore key that a previous installation may have left. */
     internal fun reset() = keyProvider.ensureFreshWrappingKey()
 
-    /** El caller sigue siendo dueño de [privateKey] y la zeroiza. */
+    /** The caller still owns [privateKey] and zeroizes it. */
     suspend fun protect(publicKey: ByteArray, privateKey: ByteArray, passphrase: String): StoredIdentity {
         val envelope = envelopeCipher.wrap(keyProvider.wrap(privateKey), passphrase)
         return StoredIdentity(
@@ -30,7 +30,7 @@ class OwnKeyProtection(private val envelopeCipher: PassphraseEnvelopeCipher = Pa
         )
     }
 
-    /** Clave privada en claro solo durante [block]. */
+    /** Private key in the clear only during [block]. */
     suspend fun <T> withPrivateKey(stored: StoredIdentity, passphrase: String, block: (ByteArray) -> T): T {
         val privateKey = keyProvider.unwrap(openEnvelope(stored, passphrase))
         try {
@@ -40,7 +40,7 @@ class OwnKeyProtection(private val envelopeCipher: PassphraseEnvelopeCipher = Pa
         }
     }
 
-    /** Cambia solo la capa de passphrase: la clave sigue cifrada por Keystore en todo momento. */
+    /** Changes only the passphrase layer: the key stays encrypted by Keystore at all times. */
     internal suspend fun rewrap(
         stored: StoredIdentity, currentPassphrase: String, newPassphrase: String
     ): StoredIdentity {

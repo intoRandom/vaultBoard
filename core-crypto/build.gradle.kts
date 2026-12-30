@@ -1,11 +1,11 @@
-// core-crypto/build.gradle.kts — primitivas criptográficas, Kotlin puro.
+// core-crypto/build.gradle.kts — cryptographic primitives, pure Kotlin.
 
 plugins {
     id("vaultboard.jvm.library")
 }
 
 dependencies {
-    // Única dependencia de terceros justificada: open source (MIT), auditada, necesaria porque
-    // el soporte de X25519 es inconsistente entre niveles de API de Android.
+    // The only justified third-party dependency: open source (MIT), audited, and needed because
+    // X25519 support is inconsistent across Android API levels.
     implementation(libs.bouncycastle.prov)
 }

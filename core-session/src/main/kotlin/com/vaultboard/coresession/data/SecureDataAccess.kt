@@ -12,14 +12,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Único punto de acceso a los datos cifrados. Abre la DB dentro de una operación autenticada y
- * la cierra al terminar el bloque; ningún componente retiene repositorios ni conexión fuera de él
- * (definitions.md §5.4 — requisito del nivel High).
+ * Single access point to the encrypted data. Opens the DB within an authenticated operation and
+ * closes it when the block ends; no component keeps repositories or a connection outside of it
+ * (definitions.md §5.4 — a High level requirement).
  *
- * El bloque corre en Dispatchers.IO: no debe tocar UI ni InputConnection. Las operaciones se
- * serializan (dos envíos simultáneos no pueden usar el mismo paso del ratchet), así que un bloque
- * no puede abrir otra transacción. Una vez empezada, la operación termina aunque se cancele el
- * caller (pantalla cerrada), y se guarda completa o no se guarda.
+ * The block runs on Dispatchers.IO: it must not touch the UI or InputConnection. Operations are
+ * serialized (two simultaneous sends cannot use the same ratchet step), so a block cannot open
+ * another transaction. Once started, the operation finishes even if the caller is cancelled
+ * (screen closed), and it is saved completely or not at all.
  */
 class SecureDataAccess(
     private val vault: SessionVault,
@@ -30,12 +30,12 @@ class SecureDataAccess(
     @Volatile
     private var startedAt = 0
 
-    /** Dentro de una operación: la sesión se bloqueó desde que se pidió, y lo leído ya no debe conservarse. */
+    /** Inside an operation: the session was locked since it was requested, and what was read must no longer be kept. */
     internal val lockedMeanwhile: Boolean get() = vault.lockCount != startedAt
 
     /**
-     * Operación con la DB_KEY de la sesión. Low/Medium: [freshKeyForHigh] = null, usa la key
-     * cacheada. High: el caller pasa la key derivada para este flujo y la zeroiza al terminarlo.
+     * Operation with the session's DB_KEY. Low/Medium: [freshKeyForHigh] = null, uses the cached
+     * key. High: the caller passes the key derived for this flow and zeroizes it at the end.
      */
     suspend fun <T> transaction(
         freshKeyForHigh: ByteArray? = null,
@@ -43,11 +43,11 @@ class SecureDataAccess(
     ): T = vault.withDbKey(freshKeyForHigh) { dbKey -> withRawKey(dbKey, block) }
 
     /**
-     * Para los flujos que manejan una DB_KEY propia fuera de la sesión (wizard, cambio de
-     * seguridad). El caller es dueño de la key y la zeroiza.
+     * For flows that handle their own DB_KEY outside the session (wizard, security change).
+     * The caller owns the key and zeroizes it.
      */
     suspend fun <T> withRawKey(dbKey: ByteArray, block: suspend SecureTransaction.() -> T): T {
-        val requestedAt = vault.lockCount // antes de esperar turno
+        val requestedAt = vault.lockCount // before waiting for its turn
         return mutex.withLock {
             startedAt = requestedAt
             withContext(NonCancellable + Dispatchers.IO) {

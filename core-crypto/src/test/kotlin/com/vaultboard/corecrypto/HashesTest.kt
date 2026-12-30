@@ -13,7 +13,7 @@ import kotlin.random.Random
 
 class HashesTest {
 
-    /** El ratchet de los contactos existentes se calculó con BouncyCastle. */
+    /** The ratchet of existing contacts was computed with BouncyCastle. */
     @Test
     fun `hmac matches BouncyCastle`() {
         val key = Random.nextBytes(32)

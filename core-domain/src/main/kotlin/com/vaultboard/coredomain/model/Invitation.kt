@@ -5,7 +5,7 @@ package com.vaultboard.coredomain.model
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
 
-/** Cuánto vale una invitación; se elige al crearla (definitions.md §8). Lista cerrada: nunca hay "sin límite". */
+/** How long an invitation is valid; chosen when creating it (definitions.md §8). Closed list: there is never a "no limit". */
 enum class InvitationValidity(val millis: Long) {
     MINUTES_15(15 * MINUTE),
     HOUR_1(HOUR),
@@ -17,17 +17,17 @@ enum class InvitationValidity(val millis: Long) {
     }
 }
 
-/** Intervalo en el que vale una invitación, en milisegundos desde 1970. */
+/** Interval in which an invitation is valid, in milliseconds since 1970. */
 data class InvitationPeriod(val createdAt: Long, val expiresAt: Long) {
 
     enum class Status {
         VALID, EXPIRED,
 
-        /** Creada "en el futuro": uno de los relojes está mal. */
+        /** Created "in the future": one of the clocks is wrong. */
         CLOCK_MISMATCH
     }
 
-    /** [tolerance] compensa la diferencia entre dos relojes; quien invitó usa el suyo y no la necesita al caducar. */
+    /** [tolerance] compensates for the difference between two clocks; the inviter uses their own and needs none for expiry. */
     fun statusAt(now: Long, tolerance: Long = 0): Status = when {
         now >= expiresAt + tolerance -> Status.EXPIRED
         now < createdAt - CLOCK_TOLERANCE -> Status.CLOCK_MISMATCH
@@ -40,23 +40,23 @@ data class InvitationPeriod(val createdAt: Long, val expiresAt: Long) {
 }
 
 /**
- * Invitación propia sin responder. Sirve para una sola respuesta: se borra al usarla, al cancelarla o al
- * caducar, y con ella sus claves temporales.
+ * An own invitation not answered yet. Valid for a single response: it is erased when used, cancelled or
+ * expired, and its ephemeral keys with it.
  */
 class PendingInvitation(
     val id: Long = 0,
-    /** Identifica la invitación dentro de la respuesta. */
+    /** Identifies the invitation inside the response. */
     val code: ByteArray,
     val ratchetMode: RatchetMode,
     val period: InvitationPeriod,
-    /** El contenido exacto del QR: para volver a mostrarlo y para comprobar el sello. */
+    /** The exact content of the QR: to show it again and to check the seal. */
     val payload: ByteArray,
     val ephemeralPrivateKey: ByteArray,
-    /** Solo post-cuántico. */
+    /** Post-quantum only. */
     val kemPrivateKey: ByteArray?
 ) {
     override fun toString(): String = "PendingInvitation(id=$id, ratchetMode=$ratchetMode, period=$period)"
 }
 
-/** Proyección para la lista: sin claves. */
+/** Projection for the list: no keys. */
 data class InvitationSummary(val id: Long, val ratchetMode: RatchetMode, val period: InvitationPeriod)

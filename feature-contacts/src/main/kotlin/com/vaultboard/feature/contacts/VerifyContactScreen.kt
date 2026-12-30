@@ -48,8 +48,8 @@ private sealed class VerifyContactStep {
 }
 
 /**
- * Muestra el código para compararlo de viva voz. La app no puede saber si coincide con el del otro
- * teléfono: quien lo confirma es el usuario.
+ * Shows the code to compare it out loud. The app cannot know whether it matches the one on the other
+ * phone: the user is the one who confirms it.
  */
 @Composable
 fun VerifyContactScreen(

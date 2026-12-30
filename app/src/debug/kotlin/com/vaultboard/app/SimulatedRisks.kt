@@ -13,8 +13,8 @@ import com.vaultboard.coreids.RiskType
 internal fun simulatedRisks(): Set<Risk> = simulated
 
 /**
- * Simula detecciones que no se pueden provocar en un teléfono normal. Solo por adb (exige el permiso
- * DUMP, que las apps no tienen); sin riesgos, las quita. Se olvidan al cerrarse el proceso:
+ * Simulates detections that cannot be triggered on a normal phone. Only through adb (it requires the
+ * DUMP permission, which apps don't have); with no risks, it removes them. Forgotten when the process ends:
  *
  * adb shell am start -n com.vaultboard.app/.RiskSimulationActivity --es risks TAMPERING,EMULATOR
  */

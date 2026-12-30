@@ -7,8 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Invitación propia pendiente (definitions.md §8). Sus claves temporales no llevan capa de passphrase:
- * duran poco y no bastan sin la clave privada de la identidad.
+ * Own pending invitation (definitions.md §8). Its ephemeral keys have no passphrase layer: they are
+ * short-lived and are not enough without the identity's private key.
  */
 @Entity(tableName = "invitations", indices = [Index("code", unique = true)])
 internal class InvitationEntity(

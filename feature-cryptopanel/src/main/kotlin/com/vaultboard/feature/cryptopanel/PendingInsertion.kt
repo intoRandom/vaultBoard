@@ -7,12 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Texto ya cifrado que espera volver a la app de origen. Vive solo en memoria y no pasa por el
- * clipboard del sistema.
+ * Already encrypted text waiting to return to the source app. It lives only in memory and does not go
+ * through the system clipboard.
  *
- * El teclado intenta insertarlo solo durante [AUTO_WINDOW_MS] tras cerrarse el panel; pasado ese
- * plazo únicamente se inserta si el usuario lo pide. Se conserva hasta insertarse o hasta cifrar
- * otro mensaje.
+ * The keyboard tries to insert it on its own during [AUTO_WINDOW_MS] after the panel closes; past that
+ * period it is only inserted if the user asks. It is kept until inserted or until another message is
+ * encrypted.
  */
 class PendingInsertion(private val now: () -> Long = SystemClock::elapsedRealtime) {
 
@@ -25,13 +25,13 @@ class PendingInsertion(private val now: () -> Long = SystemClock::elapsedRealtim
         _pending.value = Pending(text, hostPackage, now())
     }
 
-    /** Solo la app de origen puede recibirlo. */
+    /** Only the source app can receive it. */
     fun forHost(packageName: String?): Pending? = _pending.value?.takeIf { it.hostPackage == packageName }
 
     fun forAutoInsertion(packageName: String?): Pending? =
         forHost(packageName)?.takeIf { now() - it.readyAt <= AUTO_WINDOW_MS }
 
-    /** Descarta [inserted]; no toca un mensaje más nuevo que haya llegado mientras tanto. */
+    /** Discards [inserted]; does not touch a newer message that arrived in the meantime. */
     fun clear(inserted: Pending) {
         _pending.compareAndSet(inserted, null)
     }

@@ -63,7 +63,7 @@ class QrKeyExchangeTest {
         assertFalse(QrKeyExchange.isSameSeal(variants[0].seal, variants[1].seal))
     }
 
-    /** Una clave pública de orden bajo daría un secreto conocido por cualquiera. */
+    /** A low-order public key would give a secret known to anyone. */
     @Test
     fun `a weak public key is refused`() {
         val weak = QrKeyExchange.RemoteKeys(luis.identity.publicKey, ByteArray(32))

@@ -9,17 +9,17 @@ import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SkippedKey
 
 /**
- * Ratchet simétrico (definitions.md §4.1). Lo usan los tipos Standard y Post-quantum, que solo se
- * diferencian en cómo se acordaron las claves iniciales. Identificar un mensaje no depende de la cadena; solo
- * descifrarlo la avanza. Las claves de los mensajes que faltan se guardan por si llegan más tarde.
+ * Symmetric ratchet (definitions.md §4.1). Used by the Standard and Post-quantum types, which only
+ * differ in how the initial keys were agreed. Identifying a message does not depend on the chain; only
+ * decrypting it advances it. The keys of missing messages are kept in case they arrive later.
  */
 class SymmetricRatchetStrategy(override val mode: RatchetMode) : RatchetStrategy {
 
     companion object {
-        /** Mensajes perdidos o sin enviar seguidos que se toleran antes de pedir renovar el contacto. */
+        /** Consecutive lost or unsent messages tolerated before asking to renew the contact. */
         const val MAX_SKIP = 1_000L
 
-        /** Al superarlo se descartan las más antiguas. */
+        /** Beyond this, the oldest ones are discarded. */
         const val MAX_STORED_KEYS = 100
     }
 
@@ -52,7 +52,7 @@ class SymmetricRatchetStrategy(override val mode: RatchetMode) : RatchetStrategy
             val stored = state.skippedKeys.first { it.position == position }
             return ReceiveStep(stored.messageKey.copyOf(), state.copy(skippedKeys = state.skippedKeys - stored))
         }
-        require(position - state.counterReceive <= MAX_SKIP) { "Mensaje fuera de la ventana" }
+        require(position - state.counterReceive <= MAX_SKIP) { "Message outside the window" }
 
         val ratchet = SymmetricRatchet(state.chainKeyReceive)
         val skipped = (state.counterReceive until position).map { SkippedKey(it, ratchet.advance()) }

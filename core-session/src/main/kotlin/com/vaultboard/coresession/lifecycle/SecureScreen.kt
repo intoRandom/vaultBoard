@@ -29,13 +29,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Margen para volver a primer plano tras terminar una [LockException]. */
+/** Margin to return to the foreground after a [LockException] ends. */
 private const val RETURN_MS = 1_000L
 
-/** Tiempo de sobra para que Compose sustituya la pantalla bloqueada. */
+/** More than enough time for Compose to replace the locked screen. */
 private const val REDRAW_MS = 500L
 
-/** Qué hacer cuando una pantalla protegida deja de verse. */
+/** What to do when a protected screen is no longer visible. */
 internal enum class LeaveAction {
     KEEP, WAIT_FOR_RETURN, LOCK;
 
@@ -48,14 +48,14 @@ internal enum class LeaveAction {
     }
 }
 
-/** Impide capturas, grabación y transmisión de esta ventana mientras esté visible. */
+/** Prevents screenshots, recording and casting of this window while it is visible. */
 fun Window.blockCaptures(block: Boolean) {
     setFlags(if (block) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
 }
 
 /**
- * Impide que otras apps dibujen sobre esta ventana mientras se ve. El filtro de toques es un
- * respaldo: por sí solo, un filtro de luz azul dejaría la app sin responder y sin explicación.
+ * Prevents other apps from drawing over this window while it is visible. The touch filter is a
+ * fallback: on its own, a blue-light filter would leave the app unresponsive with no explanation.
  */
 fun Window.blockOverlays() {
     setHideOverlayWindows(true)
@@ -63,18 +63,18 @@ fun Window.blockOverlays() {
 }
 
 /**
- * Regla única de ciclo de vida, aplicada por [SecureActivity] (Main App y panel cripto,
- * definitions.md §5.8): ejecuta [onLock] al pasar a segundo plano, salvo con una [LockException]
- * vigente, y bloquea capturas, ventanas superpuestas, autocompletado y lectura por accesibilidad.
+ * Single lifecycle rule, applied by [SecureActivity] (Main App and crypto panel,
+ * definitions.md §5.8): runs [onLock] when going to the background, except with an active
+ * [LockException], and blocks screenshots, overlay windows, autofill and reading through accessibility.
  *
- * La rotación y demás cambios de configuración no recrean la actividad: cada una los declara en
- * `android:configChanges` y Compose se redibuja solo, sin perder formularios ni operaciones en curso.
+ * Rotation and other configuration changes don't recreate the activity: each one declares them in
+ * `android:configChanges` and Compose redraws itself, without losing forms or operations in progress.
  *
- * Con [Window.blockCaptures], Android tampoco guarda la miniatura de Recientes: la dibuja con el
- * color de fondo del tema. Ese dibujo es del sistema y no admite contenido propio (icono, blur).
+ * With [Window.blockCaptures], Android does not store the Recents thumbnail either: it draws it with the
+ * theme's background color. That drawing belongs to the system and accepts no custom content (icon, blur).
  */
 internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLock: (LockReason) -> Unit) {
-    /** Bloquear incluye siempre cerrar el selector: si no, quedaría encima de una app ya bloqueada. */
+    /** Locking always includes closing the picker: otherwise it would stay on top of an already locked app. */
     fun lock(reason: LockReason) {
         closePicker()
         onLock(reason)
@@ -83,16 +83,16 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
     window.blockCaptures(true)
     window.blockOverlays()
     window.decorView.restrictToAccessibilityTools(true)
-    // El servicio de autocompletado (p. ej. Google) no ve estos campos ni ofrece guardar la passphrase.
+    // The autofill service (e.g. Google) does not see these fields or offer to save the passphrase.
     window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
     enableEdgeToEdge()
-    // Sin recreación, los iconos de las barras no seguirían un cambio de tema claro/oscuro.
+    // Without recreation, the bar icons would not follow a light/dark theme change.
     addOnConfigurationChangedListener { enableEdgeToEdge() }
 
     lifecycle.addObserver(object : DefaultLifecycleObserver {
         private var waitingForReturn: Job? = null
 
-        /** Tras [RETURN_MS], si el usuario no está aquí, se bloquea como en cualquier salida. */
+        /** After [RETURN_MS], if the user is not here, it locks as on any exit. */
         private suspend fun lockUnlessReturned() {
             delay(RETURN_MS)
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) lock(LockReason.LEFT_APP)
@@ -103,16 +103,16 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
                 LockException.revocations.collect { reason ->
                     waitingForReturn?.cancel()
                     lock(reason)
-                    // El panel pide el desbloqueo sin cerrarse: no debe quedar abierto si no se vuelve a él.
+                    // The panel asks for the unlock without closing: it must not stay open if the user does not return to it.
                     waitingForReturn = lifecycleScope.launch { lockUnlessReturned() }
                 }
             }
-            // Ya bloqueada (pantalla apagada, inactividad…): lo que devuelva la otra app no cuenta.
+            // Already locked (screen off, inactivity…): whatever the other app returns does not count.
             lifecycleScope.launch {
                 sessionComponents.sessionVault.invalidations.collect {
                     LockException.end()
                     closePicker()
-                    // Main, no inmediato: después de que onStop haya pausado Compose.
+                    // Main, not immediate: after onStop has paused Compose.
                     launch(Dispatchers.Main) { redrawInBackground() }
                 }
             }
@@ -124,7 +124,7 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
         }
 
         override fun onResume(owner: LifecycleOwner) {
-            // Se volvió sin que el selector respondiera. La biometría termina por su cuenta.
+            // The user returned without the picker answering. Biometrics ends on its own.
             if (LockException.current.value?.reason == LockException.Reason.PICKER) LockException.end()
         }
 
@@ -132,7 +132,7 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
             when (LeaveAction.resolve(isChangingConfigurations, LockException.isActive)) {
                 LeaveAction.KEEP -> Unit
                 LeaveAction.LOCK -> lock(LockReason.LEFT_APP)
-                // Si al terminar la excepción el usuario no está aquí, se bloquea igual.
+                // If the user is not here when the exception ends, it locks anyway.
                 LeaveAction.WAIT_FOR_RETURN -> waitingForReturn = lifecycleScope.launch {
                     LockException.current.first { it == null }
                     lockUnlessReturned()
@@ -143,19 +143,20 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
 }
 
 /**
- * En segundo plano Compose no redibuja, y la pantalla anterior conservaría en memoria lo descifrado hasta que
- * el usuario volviera. Tras un bloqueo se le deja hacerlo un momento: así descarta esa pantalla, sea cual sea.
+ * In the background Compose does not redraw, and the previous screen would keep decrypted content in memory
+ * until the user returned. After a lock it is allowed to redraw for a moment: it then discards that screen,
+ * whichever it is.
  */
 private suspend fun ComponentActivity.redrawInBackground() {
-    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return // ya redibuja, o lo hará onStop
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return // already redrawing, or onStop will do it
     val content = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
     val recomposer = content?.findViewTreeCompositionContext() as? Recomposer ?: return
     recomposer.resumeCompositionFrameClock()
     delay(REDRAW_MS)
     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
     recomposer.pauseCompositionFrameClock()
-    if (!content.isLaidOut) return // nunca llegó a dibujarse
-    // Hasta que se dibuja otra vez, Compose conserva lo último dibujado. No se muestra en ningún sitio.
+    if (!content.isLaidOut) return // it was never drawn
+    // Until it is drawn again, Compose keeps the last thing it drew. This is not shown anywhere.
     RenderNode("locked").run {
         content.draw(beginRecording(content.width, content.height))
         endRecording()
@@ -164,8 +165,8 @@ private suspend fun ComponentActivity.redrawInBackground() {
 }
 
 /**
- * Reacciona a cualquier invalidación (segundo plano, pantalla apagada, timer, cambio de host) en
- * los tres niveles, también con la app en segundo plano, cuando Compose no se redibuja.
+ * Reacts to any invalidation (background, screen off, timer, host change) at all three levels, also
+ * with the app in the background, when Compose does not redraw.
  */
 @Composable
 fun OnSessionInvalidated(action: (LockReason) -> Unit) {

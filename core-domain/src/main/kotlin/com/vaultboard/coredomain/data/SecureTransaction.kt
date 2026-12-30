@@ -10,9 +10,9 @@ import com.vaultboard.coredomain.repository.SettingsRepository
 import com.vaultboard.coredomain.repository.VaultRepository
 
 /**
- * Vista de los datos cifrados durante UNA operación autenticada. Se obtiene solo vía
- * SecureDataAccess.transaction { … } (core-session), que abre la DB con DB_KEY y la cierra al
- * terminar — nadie retiene repositorios ni conexión fuera del bloque (requisito del nivel High).
+ * View of the encrypted data during ONE authenticated operation. Obtained only through
+ * SecureDataAccess.transaction { … } (core-session), which opens the DB with DB_KEY and closes it at
+ * the end — nobody keeps repositories or a connection outside the block (a High level requirement).
  */
 interface SecureTransaction {
     val contacts: ContactRepository
@@ -23,13 +23,13 @@ interface SecureTransaction {
     val vault: VaultRepository
 }
 
-/** Abre la DB cifrada con una DB_KEY en claro. Implementado por core-storage. */
+/** Opens the encrypted DB with a DB_KEY in the clear. Implemented by core-storage. */
 fun interface SecureStoreOpener {
     fun open(dbKey: ByteArray): SecureStoreSession
 }
 
-/** Una [SecureTransaction] abierta; debe cerrarse siempre (use { }). */
+/** An open [SecureTransaction]; it must always be closed (use { }). */
 interface SecureStoreSession : SecureTransaction, AutoCloseable {
-    /** Todo o nada: si [block] falla o el proceso muere a medias, no queda ningún cambio. */
+    /** All or nothing: if [block] fails or the process dies halfway, no change remains. */
     suspend fun <T> atomically(block: suspend SecureTransaction.() -> T): T
 }

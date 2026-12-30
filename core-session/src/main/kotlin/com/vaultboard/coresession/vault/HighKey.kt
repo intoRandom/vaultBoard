@@ -10,15 +10,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.vaultboard.coresession.lifecycle.OnSessionInvalidated
 
 /**
- * DB_KEY de High mientras dura una pantalla (definitions.md §5.4). En Low y Medium queda vacía: la
- * key la tiene [SessionVault]. Único sitio donde una pantalla puede conservarla.
+ * High's DB_KEY for as long as a screen lasts (definitions.md §5.4). In Low and Medium it stays empty: the
+ * key is held by [SessionVault]. The only place where a screen may keep it.
  */
 class HighKey {
 
     var value: ByteArray? = null
         private set
 
-    /** Pasa a ser dueño de [key] y borra la anterior. */
+    /** Takes ownership of [key] and erases the previous one. */
     fun replace(key: ByteArray?) {
         if (key === value) return
         value?.fill(0)
@@ -29,8 +29,8 @@ class HighKey {
 }
 
 /**
- * [HighKey] que se borra sola al salir de la pantalla y al invalidarse la sesión, también en segundo
- * plano. [onClear] borra a la vez los demás datos sensibles de la pantalla.
+ * [HighKey] that erases itself when leaving the screen and when the session is invalidated, also in the
+ * background. [onClear] erases the screen's other sensitive data at the same time.
  */
 @Composable
 fun rememberHighKey(onClear: () -> Unit = {}): HighKey {
@@ -40,7 +40,7 @@ fun rememberHighKey(onClear: () -> Unit = {}): HighKey {
         key.clear()
         currentOnClear()
     }
-    // En segundo plano Compose no se redibuja: no basta con onDispose.
+    // In the background Compose does not redraw: onDispose is not enough.
     OnSessionInvalidated { clearAll() }
     DisposableEffect(key) { onDispose { clearAll() } }
     return key

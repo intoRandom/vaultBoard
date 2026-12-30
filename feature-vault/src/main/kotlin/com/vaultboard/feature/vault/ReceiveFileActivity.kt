@@ -27,8 +27,8 @@ import com.vaultboard.coreui.components.MenuScreen
 import com.vaultboard.coreui.theme.VaultBoardTheme
 
 /**
- * Entrada de archivos desde otras apps. Cualquiera puede abrirla, así que no muestra ni toca datos
- * privados: copia el archivo cifrado ([IncomingFile]) y abre la Main App, que pide desbloquear.
+ * Entry point for files from other apps. Anyone can open it, so it neither shows nor touches private
+ * data: it copies the encrypted file ([IncomingFile]) and opens the Main App, which asks for the unlock.
  */
 class ReceiveFileActivity : ComponentActivity() {
 

@@ -4,9 +4,9 @@
 
     <application>
 
-        <!-- Recibe archivos .vltb de otras apps (definitions.md §14). Los chats no suelen conservar el
-             tipo ni la extensión, así que también se ofrece para archivos sin tipo conocido; los que no
-             sean .vltb se rechazan. -->
+        <!-- Receives .vltb files from other apps (definitions.md §14). Chats don't usually keep the type or
+             the extension, so it is also offered for files of unknown type; those that are not .vltb are
+             rejected. -->
         <activity
             android:name="com.vaultboard.feature.vault.ReceiveFileActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|uiMode|colorMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc"

@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Nada de lo escrito en vaultBoard se sugiere, se corrige ni se aprende, declare lo que declare el campo. */
+/** Nothing typed in vaultBoard is suggested, corrected or learned, whatever the field declares. */
 class InputAttributesTest {
 
     private val own = "com.vaultboard.app"

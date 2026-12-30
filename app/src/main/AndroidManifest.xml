@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- app/src/main/AndroidManifest.xml — shell. Cada módulo declara sus propios componentes y
-     permisos (core-session: biometría y timeout; feature-ime: el servicio IME; feature-contacts:
-     cámara) y se fusionan aquí. -->
+<!-- app/src/main/AndroidManifest.xml — shell. Each module declares its own components and
+     permissions (core-session: biometrics and timeout; feature-ime: the IME service; feature-contacts:
+     camera) and they are merged here. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- La app no usa red (definitions.md §1). Ninguna librería actual pide estos permisos; se
-         eliminan por si alguna lo hiciera al añadirla o actualizarla. -->
+    <!-- The app does not use the network (definitions.md §1). No current library asks for these permissions;
+         they are removed in case one does when it is added or updated. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
@@ -18,7 +18,7 @@
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.VaultBoard">
 
-        <!-- singleTask: una sola copia, la abra quien la abra. Con dos, cada una tendría su propio login. -->
+        <!-- singleTask: a single copy, whoever opens it. With two, each would have its own login. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|fontWeightAdjustment|uiMode|colorMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc"
@@ -31,7 +31,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Comparte QR generados (feature-contacts usa la autoridad ${applicationId}.fileprovider). -->
+        <!-- Shares generated QR codes (feature-contacts uses the ${applicationId}.fileprovider authority). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

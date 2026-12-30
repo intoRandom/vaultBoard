@@ -4,11 +4,11 @@ package com.vaultboard.feature.ime.service
 
 import com.vaultboard.feature.cryptopanel.PendingInsertion
 
-/** Botones de vaultBoard en la franja de sugerencias. Ninguno aparece en las pantallas propias. */
+/** vaultBoard's buttons in the suggestion strip. None of them appears on our own screens. */
 internal data class StripKeys(val panel: Boolean, val pasteEncrypted: Boolean) {
 
     companion object {
-        /** [ownStep]: se está eligiendo un archivo para vaultBoard; esa app no es un host. */
+        /** [ownStep]: a file is being picked for vaultBoard; that app is not a host. */
         fun resolve(
             editorPackage: String?,
             ownPackage: String,

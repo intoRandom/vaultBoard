@@ -1,4 +1,4 @@
-// feature-ime/build.gradle.kts — conecta LatinIME (keyboard-latin) con vaultBoard. El panel cripto es otro módulo.
+// feature-ime/build.gradle.kts — connects LatinIME (keyboard-latin) with vaultBoard. The crypto panel is another module.
 
 plugins {
     id("vaultboard.android.library")

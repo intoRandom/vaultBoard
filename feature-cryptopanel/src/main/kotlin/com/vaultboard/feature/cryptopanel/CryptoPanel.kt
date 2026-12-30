@@ -6,14 +6,14 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Conector entre el panel y cualquier teclado (definitions.md §7.1). El teclado solo necesita un
- * botón que llame a [open] y revisar [pendingInsertion] cuando la app de origen recupera el campo.
+ * Connector between the panel and any keyboard (definitions.md §7.1). The keyboard only needs a
+ * button that calls [open] and to check [pendingInsertion] when the source app gets the field back.
  */
 object CryptoPanel {
 
     val pendingInsertion = PendingInsertion()
 
-    /** El panel está en pantalla: la sesión la gobierna él, no el teclado. */
+    /** The panel is on screen: it governs the session, not the keyboard. */
     @Volatile
     var isOpen = false
         internal set

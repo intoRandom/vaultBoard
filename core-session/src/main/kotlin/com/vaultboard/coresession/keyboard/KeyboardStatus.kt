@@ -20,14 +20,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 
 enum class KeyboardStatus {
-    /** No está activado en los ajustes del sistema. */
+    /** Not enabled in the system settings. */
     DISABLED,
-    /** Activado, pero el teclado en uso es otro. */
+    /** Enabled, but the keyboard in use is another one. */
     NOT_SELECTED,
     ACTIVE;
 
     companion object {
-        /** Se compara por paquete: el Service concreto cambia si se reemplaza el teclado base. */
+        /** Compared by package: the concrete Service changes if the base keyboard is replaced. */
         fun resolve(ownPackage: String, enabledPackages: List<String>, selectedPackage: String?): KeyboardStatus =
             when {
                 ownPackage !in enabledPackages -> DISABLED
@@ -47,7 +47,7 @@ enum class KeyboardStatus {
     }
 }
 
-/** Estado en vivo: observa el teclado seleccionado y vuelve a leer al recuperar el foco. */
+/** Live status: observes the selected keyboard and reads it again when focus returns. */
 @Composable
 internal fun rememberKeyboardStatus(): KeyboardStatus {
     val context = LocalContext.current

@@ -52,14 +52,14 @@ class PassphraseAttemptsTest {
         assertEquals(0L, last.waitMs(at(900)))
     }
 
-    /** Recién encendido, el reloj puede superar el del último intento sin que se note el reinicio. */
+    /** Right after turning on, the clock may pass that of the last attempt without the restart being noticed. */
     @Test
     fun anUnnoticedReboot_neverShortensTheWait() {
         val last = PassphraseAttempts(failed = 8, lastElapsed = at(600))
         for (sinceBoot in 0L..1_500L) {
             assertTrue(last.waitMs(at(sinceBoot)) >= at((900 - sinceBoot).coerceAtLeast(0)))
         }
-        assertEquals(0L, last.waitMs(at(1_500))) // como mucho, el doble de la espera más larga
+        assertEquals(0L, last.waitMs(at(1_500))) // at most, twice the longest wait
     }
 
     @Test
@@ -71,7 +71,7 @@ class PassphraseAttemptsTest {
             runBlocking { store.beginPassphraseAttempt(at(110)) }
         }
         assertEquals(20_000L, blocked.waitMs)
-        assertEquals(3, store.readPassphraseAttempts().failed) // insistir no alarga la espera
+        assertEquals(3, store.readPassphraseAttempts().failed) // insisting does not extend the wait
 
         store.beginPassphraseAttempt(at(130))
         assertEquals(60_000L, store.readPassphraseAttempts().waitMs(at(130)))

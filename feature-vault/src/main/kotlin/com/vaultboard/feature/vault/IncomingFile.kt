@@ -18,15 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /**
- * Archivos `.vltb` recibidos que esperan a que se abra el vault. Se copian al llegar porque el permiso para
- * leerlos es temporal, y vaultBoard suele estar bloqueada. Siguen cifrados: no hace falta desbloquear para
- * copiarlos. Se abren por orden de llegada.
+ * Received `.vltb` files waiting for the vault to open. They are copied on arrival because the permission to
+ * read them is temporary, and vaultBoard is usually locked. They stay encrypted: no unlock is needed to copy
+ * them. They are opened in order of arrival.
  */
 object IncomingFile {
 
     private val queue = FileQueue()
 
-    /** El siguiente que hay que abrir. */
+    /** The next one to open. */
     val pending: StateFlow<File?> = queue.next
 
     internal enum class Result(@param:StringRes val error: Int?) {
@@ -40,12 +40,12 @@ object IncomingFile {
 
     internal suspend fun receive(context: Context, uri: Uri): Result = withContext(Dispatchers.IO) {
         if (!isForeignContent(uri.scheme, uri.authority, context.packageName)) return@withContext Result.UNREADABLE
-        if (queue.isFull) return@withContext Result.TOO_MANY // sin copiarlo
+        if (queue.isFull) return@withContext Result.TOO_MANY // without copying it
         val directory = directory(context).apply { mkdirs() }
         val file = File.createTempFile("incoming", null, directory)
         var result = Result.UNREADABLE
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No se pudo abrir")
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Could not open")
             val fits = input.use { source ->
                 FileOutputStream(file).use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -54,7 +54,7 @@ object IncomingFile {
                         ensureActive()
                         val read = source.read(buffer)
                         if (read < 0) break
-                        // Lo ajeno se rechaza sin copiarlo entero.
+                        // Anything that is not ours is rejected without copying it all.
                         if (total == 0L && read >= 4 && !VltbFile.hasMagic(buffer)) return@withContext Result.NOT_VLTB
                         output.write(buffer, 0, read)
                         total += read
@@ -69,7 +69,7 @@ object IncomingFile {
             }
         } catch (e: IOException) {
             result = Result.UNREADABLE
-        } catch (e: SecurityException) { // permiso caducado
+        } catch (e: SecurityException) { // expired permission
             result = Result.UNREADABLE
         } finally {
             if (result == Result.READY && !queue.add(file)) result = Result.TOO_MANY
@@ -78,13 +78,13 @@ object IncomingFile {
         result
     }
 
-    /** Ya se guardó o no se puede guardar. */
+    /** Already saved, or cannot be saved. */
     internal fun finish(file: File) {
         queue.remove(file)
         file.delete()
     }
 
-    /** Copias de una ejecución anterior, que ya nadie espera. */
+    /** Copies from a previous run, which nobody is waiting for anymore. */
     internal fun deleteLeftovers(context: Context) {
         directory(context).listFiles { file -> file !in queue }?.forEach { it.delete() }
     }
@@ -93,8 +93,8 @@ object IncomingFile {
 }
 
 /**
- * Archivos en espera. Cualquier app puede enviar uno: el nuevo nunca quita a los anteriores, y hay un
- * máximo para que no llenen el teléfono.
+ * Waiting files. Any app can send one: a new one never removes the earlier ones, and there is a maximum so
+ * that they don't fill up the phone.
  */
 internal class FileQueue {
     private val files = ArrayDeque<File>()
@@ -103,7 +103,7 @@ internal class FileQueue {
 
     val isFull: Boolean @Synchronized get() = files.size >= MAX_FILES
 
-    /** False si no cabe. */
+    /** False if it does not fit. */
     @Synchronized
     fun add(file: File): Boolean {
         if (isFull) return false
@@ -127,8 +127,8 @@ internal class FileQueue {
 }
 
 /**
- * Otra app elige el [Uri]: no debe poder hacer que vaultBoard lea sus propios archivos. La autoridad
- * puede llevar delante un usuario ("10@autoridad").
+ * Another app chooses the [Uri]: it must not be able to make vaultBoard read its own files. The authority
+ * may be prefixed with a user ("10@authority").
  */
 internal fun isForeignContent(scheme: String?, authority: String?, ownPackage: String): Boolean =
     scheme == ContentResolver.SCHEME_CONTENT && authority != null &&

@@ -59,7 +59,7 @@ private sealed class VaultStep {
     data class ConfirmingDelete(val item: VaultItem) : VaultStep()
     data class ConfirmingExport(val item: VaultFile) : VaultStep()
 
-    /** El archivo recibido no se pudo guardar. */
+    /** The received file could not be saved. */
     data class Rejected(val result: ImportResult.Rejected) : VaultStep()
     data class Error(@param:StringRes val message: Int) : VaultStep()
 }
@@ -91,7 +91,7 @@ internal fun VaultScreen(
         VaultStep.Listing
     }
 
-    /** Un fallo inesperado conserva el archivo: Retry vuelve a intentarlo. */
+    /** An unexpected failure keeps the file: Retry tries again. */
     fun import(file: File) = run {
         when (val result = controller.import(file, key.value)) {
             is ImportResult.Stored -> {
@@ -113,7 +113,7 @@ internal fun VaultScreen(
 
     LaunchedEffect(Unit) {
         if (level != SecurityLevel.HIGH) start()
-        // Los que lleguen de otra app con la lista a la vista; en otro caso, esperan a volver a ella.
+        // Those arriving from another app while the list is visible; otherwise, they wait until it is shown again.
         IncomingFile.pending.drop(1).filterNotNull().collect { if (step is VaultStep.Listing) start() }
     }
 
@@ -185,7 +185,7 @@ internal fun VaultScreen(
             failureMessage = R.string.vault_export_failed
         ) {
             val file = current.item.file
-            // A partir de aquí, vaultBoard ya no protege esa copia.
+            // From here on, vaultBoard no longer protects that copy.
             saveToDownloads(context, file.name) { controller.decrypt(current.item, it) }
             Toast.makeText(context, R.string.qr_saved, Toast.LENGTH_SHORT).show()
             step = VaultStep.Viewing(current.item)
@@ -238,7 +238,7 @@ private fun VaultList(
     onOpen: (VaultItemSummary) -> Unit
 ) {
     val everyone = stringResource(R.string.vault_all_contacts)
-    // El elegido se incluye aunque no tenga nada guardado: se puede llegar desde sus datos.
+    // The chosen one is included even if it has nothing saved: it can be reached from its details.
     val senders = (items.map { it.sender } + listOfNotNull(sender))
         .fold(emptyList<VaultSender>()) { found, next -> if (found.any(next::isSame)) found else found + next }
         .sortedBy { it.name.lowercase() }
@@ -291,7 +291,7 @@ private fun VaultList(
     )
 }
 
-/** Nunca el nombre solo si no se ha verificado o el contacto ya no existe: podría ser otra persona. */
+/** Never the name alone if unverified or if the contact no longer exists: it could be another person. */
 private fun Resources.senderText(sender: VaultSender): String = when {
     sender.contactId == null -> getString(R.string.vault_sender_deleted, sender.name)
     !sender.verified -> getString(R.string.vault_sender_not_verified, sender.name)

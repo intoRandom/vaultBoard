@@ -8,51 +8,51 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
-/** Une el escáner con el historial. Una sola instancia por proceso. */
+/** Joins the scanner with the history. A single instance per process. */
 class RiskMonitor(
     context: Context,
     debugBuild: Boolean,
-    /** SHA-256 (hex) del certificado oficial, o null mientras no exista: no se comprueba. */
+    /** SHA-256 (hex) of the official certificate, or null while there is none: it is not checked. */
     officialSignature: String?,
-    /** Riesgos añadidos a los detectados; solo para pruebas manuales. */
+    /** Risks added to the detected ones; for manual testing only. */
     simulatedRisks: () -> Set<Risk> = { emptySet() }
 ) {
     private val scanner = RiskScanner(context.applicationContext, debugBuild, officialSignature, simulatedRisks)
     private val store = AlertStore(context.applicationContext)
 
-    // En desarrollo son normales: se listan, pero no piden confirmación.
+    // Normal during development: they are listed, but don't ask for confirmation.
     private val mutedAtFirst =
         if (debugBuild) setOf(RiskType.DEBUGGER, RiskType.EMULATOR, RiskType.SIGNATURE) else emptySet()
 
     private val present = MutableStateFlow<Set<Risk>>(emptySet())
 
-    /** Lo que el usuario ya vio en este desbloqueo. Solo en memoria. */
+    /** What the user already saw in this unlock. In memory only. */
     private val accepted = MutableStateFlow<Set<Risk>>(emptySet())
 
-    /** Todo lo detectado alguna vez, con lo presente primero. */
+    /** Everything ever detected, with what is present first. */
     val alerts: Flow<List<Alert>> = combine(store.log, present) { log, now ->
         log.map { it.copy(active = it.risk in now) }.sortedByDescending { it.active }
     }
 
-    /** Escanea y devuelve las alertas presentes sin silenciar. */
+    /** Scans and returns the alerts that are present and not muted. */
     suspend fun scan(): List<Alert> {
         val risks = scanner.scan()
         val now = System.currentTimeMillis()
         store.update { AlertLog.record(it, risks, now, mutedAtFirst) }
         present.value = risks
-        // Sobre lo guardado y no solo lo guardado: si el disco falló, el riesgo debe avisar igual.
+        // Based on what was detected and not only on what was stored: if the disk failed, the risk must still alert.
         return AlertLog.record(store.log.first(), risks, now, mutedAtFirst)
             .filter { it.risk in risks && !it.muted }
             .map { it.copy(active = true) }
     }
 
-    /** Escaneo de un desbloqueo nuevo: lo visto en los anteriores deja de contar. */
+    /** Scan for a new unlock: what was seen in previous ones no longer counts. */
     suspend fun scanForUnlock(): List<Alert> {
         accepted.value = emptySet()
         return scan()
     }
 
-    /** Con una sesión abierta: ¿apareció algo que el usuario no ha visto? */
+    /** With an open session: did something appear that the user has not seen? */
     suspend fun hasUnseenAlerts(): Boolean = scan().any { it.risk !in accepted.value }
 
     fun accept(alerts: List<Alert>) {
@@ -60,7 +60,7 @@ class RiskMonitor(
     }
 
     suspend fun setMuted(alert: Alert, muted: Boolean) {
-        accept(listOf(alert)) // se está viendo en la lista: volver a activarla no debe cerrar la sesión
+        accept(listOf(alert)) // it is being viewed in the list: turning it back on must not close the session
         store.update { AlertLog.setMuted(it, alert.risk, muted) }
     }
 }

@@ -6,17 +6,17 @@ import com.vaultboard.corecrypto.SafetyNumber
 import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
 
-/** Verificación de un contacto comparando el código de seguridad (definitions.md §4). */
+/** Verification of a contact by comparing the security code (definitions.md §4). */
 class ContactVerificationController(
     private val dataAccess: SecureDataAccess,
     private val mainDataController: MainDataController
 ) {
 
-    /** Grupos de dígitos que deben verse iguales en los dos teléfonos. */
+    /** Groups of digits that must look the same on both phones. */
     suspend fun safetyNumber(contactId: Long, freshDbKeyForHigh: ByteArray? = null): List<String> =
         dataAccess.transaction(freshDbKeyForHigh) {
             val local = identity.get() ?: error("No identity found")
-            val contact = contacts.getById(contactId) ?: error("Contacto no encontrado: $contactId")
+            val contact = contacts.getById(contactId) ?: error("Contact not found: $contactId")
             SafetyNumber.of(local.publicKey, contact.publicKey)
         }
 

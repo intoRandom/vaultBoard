@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RoomSecureStoreOpenerTest {
 
-    // Contexto del APK de test (com.vaultboard.corestorage.test): nunca toca los datos de la app.
+    // Context of the test APK (com.vaultboard.corestorage.test): never touches the app's data.
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val opener = RoomSecureStoreOpener(context)
     private val dbKey = ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -63,7 +63,7 @@ class RoomSecureStoreOpenerTest {
 
         val result = runCatching { opener.open(wrongKey).use { it.contacts.getAll() } }
 
-        assertTrue("Una key incorrecta no debe devolver datos", result.isFailure)
+        assertTrue("A wrong key must not return data", result.isFailure)
     }
 
     private fun state(contactId: Long, skipped: List<Long>) = RatchetState(
@@ -115,7 +115,7 @@ class RoomSecureStoreOpenerTest {
     @Test
     fun atomically_rollsBackEverythingOnFailure() = runBlocking<Unit> {
         opener.open(dbKey).use { session ->
-            val result = runCatching { session.atomically<Unit> { contacts.insert(contact); error("fallo") } }
+            val result = runCatching { session.atomically<Unit> { contacts.insert(contact); error("failure") } }
             assertTrue(result.isFailure)
             assertTrue(session.contacts.getAll().isEmpty())
             session.atomically { contacts.insert(contact) }
@@ -226,11 +226,11 @@ class RoomSecureStoreOpenerTest {
     fun freeSpace_isCleanedOnce_keepingTheData() = runBlocking<Unit> {
         opener.open(dbKey).use { it.contacts.insert(contact) }
         saveAndDeleteLongText()
-        // Ya limpia: no se repite, y el espacio libre sigue ahí.
+        // Already clean: it is not repeated, and the free space is still there.
         withDatabase {
             assertEquals(CLEANED_ID, it.pragma("application_id"))
             assertTrue(it.pragma("freelist_count") > 0)
-            it.execSQL("PRAGMA application_id = 0") // como una DB anterior a este cambio
+            it.execSQL("PRAGMA application_id = 0") // like a DB from before this change
         }
         withDatabase {
             assertEquals(0, it.pragma("freelist_count"))

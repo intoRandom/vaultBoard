@@ -7,7 +7,7 @@ import java.nio.charset.CharacterCodingException
 
 internal enum class FileKind { IMAGE, PDF, OTHER }
 
-/** Decide por los primeros bytes: el nombre y el tipo los declara quien lo envía. */
+/** Decides by the first bytes: the name and the type are declared by the sender. */
 internal fun fileKindOf(head: ByteArray): FileKind {
     fun has(offset: Int, text: String) = head.size >= offset + text.length &&
         text.indices.all { head[offset + it] == text[it].code.toByte() }
@@ -22,7 +22,7 @@ internal fun fileKindOf(head: ByteArray): FileKind {
     }
 }
 
-/** El texto, o null si [bytes] no es UTF-8 legible. */
+/** The text, or null if [bytes] is not readable UTF-8. */
 internal fun textOf(bytes: ByteArray): String? = try {
     Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
         .takeUnless { text -> text.any { it < ' ' && it !in "\n\r\t\u000C" } }
@@ -31,8 +31,8 @@ internal fun textOf(bytes: ByteArray): String? = try {
 }
 
 /**
- * Nombre que se puede mostrar y usar al exportar. Lo elige quien envía el archivo: sin rutas ni
- * caracteres invisibles, que pueden disfrazar la extensión ("fotoexe.jpg" con el orden invertido).
+ * Name that can be shown and used when exporting. It is chosen by the file's sender: no paths and no
+ * invisible characters, which can disguise the extension ("photoexe.jpg" with reversed order).
  */
 internal fun safeFileName(name: String): String =
     name.map { if (it in "/\\:*?\"<>|") '_' else it }
@@ -42,7 +42,7 @@ internal fun safeFileName(name: String): String =
 private const val MAX_SHOWN_NAME_CHARS = 40
 private const val SHOWN_NAME_END_CHARS = 15
 
-/** Nombre para mostrar. Si es largo se corta por el medio: el final, con la extensión, siempre se ve. */
+/** Name for display. If long, it is cut in the middle: the end, with the extension, is always visible. */
 internal fun shownFileName(name: String): String =
     if (name.length <= MAX_SHOWN_NAME_CHARS) name
     else name.take(MAX_SHOWN_NAME_CHARS - SHOWN_NAME_END_CHARS - 1) + "…" + name.takeLast(SHOWN_NAME_END_CHARS)
@@ -51,8 +51,8 @@ private const val PAGE_CHARS = 10_000
 private const val PAGE_LINES = 200
 
 /**
- * Divide [text] en páginas, si puede al final de una línea: mostrar de una vez un texto con muchísimas
- * líneas bloquearía la app y el teclado. Las páginas juntas son el texto completo.
+ * Splits [text] into pages, at the end of a line if possible: showing a text with a huge number of lines
+ * at once would freeze the app and the keyboard. The pages together are the full text.
  */
 internal fun textPages(text: String): List<String> = buildList {
     var start = 0

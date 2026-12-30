@@ -39,8 +39,8 @@ class KeyEncapsulationTest {
     }
 
     /**
-     * Vector acumulado de C2SP/CCTV para ML-KEM-768 (100 iteraciones), el mismo que comprueban otras
-     * bibliotecas: claves, cifrados, secretos y rechazo implícito resumidos en un hash.
+     * C2SP/CCTV accumulated vector for ML-KEM-768 (100 iterations), the same one other libraries check:
+     * keys, ciphertexts, secrets and implicit rejection summarized in one hash.
      */
     @Test
     fun `matches the accumulated test vector`() {

@@ -23,13 +23,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Parte de cada versión anterior, creada con su esquema de `schemas/` y cifrada como en la app. Un
- * fallo aquí dejaría a los usuarios sin poder entrar tras actualizar.
+ * Starts from each previous version, created with its schema from `schemas/` and encrypted as in the app. A
+ * failure here would leave users unable to get in after updating.
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
 
-    // Contexto del APK de test (com.vaultboard.corestorage.test): nunca toca los datos de la app.
+    // Context of the test APK (com.vaultboard.corestorage.test): never touches the app's data.
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val dbKey = ByteArray(32) { it.toByte() }
@@ -52,7 +52,7 @@ class MigrationTest {
     private fun createDatabase(version: Int, vararg inserts: String) =
         helper.createDatabase(SecureDatabase.DB_NAME, version).use { db -> inserts.forEach(db::execSQL) }
 
-    /** Abre con el mismo código que usa la app. */
+    /** Opens with the same code the app uses. */
     private fun openMigrated(block: suspend SecureStoreSession.() -> Unit) = runBlocking<Unit> {
         RoomSecureStoreOpener(context).open(dbKey).use { it.block() }
     }
@@ -123,7 +123,7 @@ class MigrationTest {
             assertFalse(contact.verified)
             val state = ratchetStates.getByContactId(1)!!.all.single()
             assertEquals(5L, state.counterSend)
-            assertNull(state.answered) // del formato de QR anterior
+            assertNull(state.answered) // from the previous QR format
         }
     }
 
@@ -161,7 +161,7 @@ class MigrationTest {
         }
     }
 
-    /** Lo que se abría sin la passphrase desaparece también del espacio libre. */
+    /** What could be opened without the passphrase also disappears from the free space. */
     @Test
     fun from6_removesTheCopyOutsideTheEnvelope() {
         createDatabase(

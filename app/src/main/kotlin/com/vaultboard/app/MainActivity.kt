@@ -65,9 +65,9 @@ private sealed class MainState {
     data class Error(@param:StringRes val message: Int) : MainState()
 }
 
-/** Sección visible. Conecta features que no se conocen entre sí (contactos → vault). */
+/** Visible section. Connects features that don't know each other (contacts → vault). */
 private class MainNavigation {
-    /** null = la primera. */
+    /** null = the first one. */
     var selectedId by mutableStateOf<String?>(null)
         private set
     var vaultSender by mutableStateOf<VaultSender?>(null)
@@ -85,9 +85,8 @@ private class MainNavigation {
 }
 
 /**
- * Shell de la Main App: resuelve el flujo de entrada (wizard / login) y, ya desbloqueada, muestra
- * los destinos que aportan las features. Para agregar una sección nueva basta con sumar su
- * MainDestination a [destinations].
+ * Main App shell: resolves the entry flow (wizard / login) and, once unlocked, shows the destinations
+ * contributed by the features. To add a new section, just add its MainDestination to [destinations].
  */
 class MainActivity : SecureActivity() {
 
@@ -141,9 +140,9 @@ private fun MainScreen(
     val mainDataController = session.mainDataController
     var state by remember { mutableStateOf<MainState>(MainState.Loading) }
     val scope = rememberCoroutineScope()
-    // Identifica cada paso por la entrada: lo que termine tras una invalidación ya no cuenta.
+    // Identifies each step by its entry: whatever finishes after an invalidation no longer counts.
     var entryAttempt by remember { mutableIntStateOf(0) }
-    /** Motivo del último bloqueo estando desbloqueada; null hasta entonces. */
+    /** Reason for the last lock while unlocked; null until then. */
     var lockReason by remember { mutableStateOf<LockReason?>(null) }
     var settingUp by remember { mutableStateOf(false) }
     var entryJob by remember { mutableStateOf<Job?>(null) }
@@ -154,12 +153,12 @@ private fun MainScreen(
 
     fun resolveEntry() {
         entryJob?.cancel()
-        // Si ya se pide el desbloqueo, se queda a la vista mientras se comprueba.
+        // If the unlock is already being requested, it stays in view during the check.
         if (state !is MainState.NeedsPassphraseThenBiometric) state = MainState.Loading
         entryJob = scope.launchCatching(onError = ::showError) {
             session.sessionGuard.expireIfDue()
             state = if (sessionVault.isSessionActive.value) {
-                MainState.Ready // la actividad se recreó con la sesión de la Main App aún abierta
+                MainState.Ready // the activity was recreated with the Main App session still open
             } else when (val decision = entryController.evaluateEntry()) {
                 is AppEntryDecision.NeedsWizard -> MainState.Wizard
                 is AppEntryDecision.NeedsPassphrase -> MainState.NeedsPassphraseThenBiometric(decision.level)
@@ -175,17 +174,17 @@ private fun MainScreen(
     // no special-casing, no attempt to preserve prior context.
     OnSessionInvalidated { reason ->
         entryAttempt++
-        // Ya bloqueada, otro aviso (p. ej. apagar la pantalla) no cambia por qué se bloqueó.
+        // Once locked, another event (e.g. turning the screen off) does not change why it was locked.
         if (state is MainState.Ready) {
             lockReason = reason
-            // Directo al desbloqueo, sin pasar por la carga. Tras cambiar la seguridad, el nivel puede ser otro.
+            // Straight to the unlock, without going through loading. After a security change, the level may differ.
             val level = sessionVault.currentLevel
             if (level != null && reason != LockReason.SECURITY_CHANGED) {
                 state = MainState.NeedsPassphraseThenBiometric(level)
             }
         }
         navigation.select(null)
-        // Con la configuración inicial a medias, el wizard volvería a empezar sobre ella.
+        // With the initial setup half done, the wizard would start over on top of it.
         if (!settingUp) resolveEntry()
     }
 
@@ -197,7 +196,7 @@ private fun MainScreen(
         onDispose {}
     }
 
-    // En Ready, el Scaffold reparte los insets (la barra inferior dibuja bajo la de navegación).
+    // In Ready, the Scaffold distributes the insets (the bottom bar draws under the navigation bar).
     val insetsModifier = if (state is MainState.Ready) Modifier else Modifier.safeDrawingPadding()
 
     Box(modifier = Modifier.fillMaxSize().then(insetsModifier), contentAlignment = Alignment.Center) {
@@ -229,7 +228,7 @@ private fun MainScreen(
                                 if (unlocked) entryController.syncLevelAndLoadMainData(mainDataController, null)
                             }
                             settingUp = false
-                            // Se salió de la app durante la configuración: queda hecha, pero bloqueada.
+                            // The user left the app during setup: it is complete, but locked.
                             if (unlocked && attempt == entryAttempt) state = MainState.Ready
                             else sessionVault.invalidate(LockReason.LEFT_APP)
                         }
@@ -237,7 +236,7 @@ private fun MainScreen(
                 )
             is MainState.NeedsPassphraseThenBiometric -> {
                 val attempt = entryAttempt
-                key(attempt) { // formulario vacío en cada intento
+                key(attempt) { // empty form on every attempt
                     LoginScreen(
                         level = current.level,
                         lockReason = lockReason,

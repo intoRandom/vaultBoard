@@ -4,5 +4,5 @@ package com.vaultboard.corecrypto
 
 import java.security.SecureRandom
 
-/** Único origen de claves, nonces y salts aleatorios. */
+/** The only source of random keys, nonces and salts. */
 fun secureRandomBytes(size: Int): ByteArray = ByteArray(size).also { SecureRandom().nextBytes(it) }

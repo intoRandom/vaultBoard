@@ -4,13 +4,13 @@ package com.vaultboard.feature.settings
 
 import com.vaultboard.coredomain.model.SecurityLevel
 
-/** Qué pide la pantalla según el nivel actual, el elegido y la casilla "Use a new passphrase". */
+/** What the screen asks for, given the current level, the chosen one and the "Use a new passphrase" checkbox. */
 data class SecurityChange(
     val current: SecurityLevel,
     val target: SecurityLevel,
     val newPassphraseChecked: Boolean
 ) {
-    /** Solo hay elección si ya existe una passphrase y el nivel elegido también la usa. */
+    /** There is only a choice if a passphrase already exists and the chosen level also uses it. */
     val offersNewPassphrase: Boolean
         get() = current != SecurityLevel.LOW && target != SecurityLevel.LOW
 
@@ -20,7 +20,7 @@ data class SecurityChange(
     val hasChanges: Boolean
         get() = current != target || asksNewPassphrase
 
-    /** Passphrase con la que se vuelve a envolver todo. */
+    /** Passphrase everything is wrapped with again. */
     fun resultingPassphrase(currentPassphrase: String, newPassphrase: String?): String = when {
         target == SecurityLevel.LOW -> ""
         asksNewPassphrase -> requireNotNull(newPassphrase)

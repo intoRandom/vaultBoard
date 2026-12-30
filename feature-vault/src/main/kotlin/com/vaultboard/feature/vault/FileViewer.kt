@@ -65,7 +65,7 @@ private const val PDF_PAGE_WIDTH = 1600
 private const val MAX_TEXT_BYTES = 1024 * 1024
 private const val HEAD_BYTES = 16
 
-/** Contenido listo para mostrar. */
+/** Content ready to show. */
 internal sealed interface FilePreview : AutoCloseable {
     override fun close() = Unit
 
@@ -75,11 +75,11 @@ internal sealed interface FilePreview : AutoCloseable {
         override fun close() = document.close()
     }
 
-    /** La app no lo sabe mostrar, o el archivo está mal hecho. */
+    /** The app does not know how to show it, or the file is malformed. */
     data object None : FilePreview
 }
 
-/** Las páginas se dibujan de una en una: PdfRenderer no admite varias abiertas ni varios hilos. */
+/** Pages are drawn one at a time: PdfRenderer supports neither several open pages nor several threads. */
 internal class PdfDocument(descriptor: ParcelFileDescriptor) : AutoCloseable {
     private val renderer = PdfRenderer(descriptor)
     private val mutex = Mutex()
@@ -89,14 +89,14 @@ internal class PdfDocument(descriptor: ParcelFileDescriptor) : AutoCloseable {
     @Volatile
     private var closeRequested = false
 
-    /** La página entera; null si ya se cerró. */
+    /** The whole page; null if it was already closed. */
     suspend fun render(index: Int): Bitmap? = drawing(index) { page ->
         val height = (PDF_PAGE_WIDTH.toLong() * page.height / page.width.coerceAtLeast(1))
             .coerceIn(1, PDF_PAGE_WIDTH * 4L).toInt()
         draw(page, PDF_PAGE_WIDTH, height, transform = null)
     }
 
-    /** Solo [area] (fracciones de la página, de 0 a 1), a [width] × [height] píxeles; null si ya se cerró. */
+    /** Only [area] (fractions of the page, from 0 to 1), at [width] × [height] pixels; null if it was already closed. */
     suspend fun render(index: Int, area: Rect, width: Int, height: Int): Bitmap? = drawing(index) { page ->
         draw(page, width, height, Matrix().apply {
             setTranslate(-area.left * page.width, -area.top * page.height)
@@ -107,16 +107,16 @@ internal class PdfDocument(descriptor: ParcelFileDescriptor) : AutoCloseable {
     private suspend fun drawing(index: Int, draw: (PdfRenderer.Page) -> Bitmap): Bitmap? = try {
         withContext(Dispatchers.IO) { mutex.withLock { if (closed) null else renderer.openPage(index).use(draw) } }
     } finally {
-        closeIfPending() // también si se canceló
+        closeIfPending() // also if it was cancelled
     }
 
     private fun draw(page: PdfRenderer.Page, width: Int, height: Int, transform: Matrix?): Bitmap =
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            it.eraseColor(Color.WHITE) // el papel no forma parte del PDF
+            it.eraseColor(Color.WHITE) // the paper is not part of the PDF
             page.render(it, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         }
 
-    /** Si se está dibujando una página, se cierra al terminar. */
+    /** If a page is being drawn, it closes when that ends. */
     override fun close() {
         closeRequested = true
         closeIfPending()
@@ -135,11 +135,11 @@ internal class PdfDocument(descriptor: ParcelFileDescriptor) : AutoCloseable {
     }
 }
 
-/** Descifra [item] en un archivo que solo existe en memoria: nada llega al disco. */
+/** Decrypts [item] into a file that only exists in memory: nothing reaches the disk. */
 internal suspend fun loadPreview(controller: VaultController, item: VaultFile): FilePreview = withContext(Dispatchers.IO) {
     val memory = Os.memfd_create("vault", 0)
     try {
-        // Duplicado: cerrar el flujo no debe cerrar el original.
+        // Duplicated: closing the stream must not close the original.
         ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(memory)).use {
             controller.decrypt(item, it)
         }
@@ -150,7 +150,7 @@ internal suspend fun loadPreview(controller: VaultController, item: VaultFile): 
             var filled = 0
             while (filled < count) {
                 val read = Os.read(memory, bytes, filled, count - filled)
-                if (read <= 0) throw IOException("Lectura incompleta")
+                if (read <= 0) throw IOException("Incomplete read")
                 filled += read
             }
             Os.lseek(memory, 0, OsConstants.SEEK_SET)
@@ -167,7 +167,7 @@ internal suspend fun loadPreview(controller: VaultController, item: VaultFile): 
                 val descriptor = ParcelFileDescriptor.dup(memory)
                 try {
                     FilePreview.Pdf(PdfDocument(descriptor))
-                } catch (e: Exception) { // dañado o con contraseña
+                } catch (e: Exception) { // damaged or password-protected
                     descriptor.close()
                     throw e
                 }
@@ -200,25 +200,25 @@ internal fun FilePreviewBlock(preview: FilePreview) {
     }
 }
 
-/** Los controles van encima: al pasar de página se empieza a leer desde arriba. */
+/** The controls go on top: when turning the page, reading starts from the top. */
 @Composable
 internal fun TextPages(pages: List<String>) {
     var index by remember(pages) { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (pages.size > 1) PageControls(index, pages.size, onChange = { index = it })
-        Text(pages[index]) // sin selección: copiarlo lo sacaría sin cifrar
+        Text(pages[index]) // no selection: copying it would take it out unencrypted
     }
 }
 
-/** Proporción de una hoja A4 vertical: hueco que se reserva antes de conocer el contenido. */
+/** Proportion of a portrait A4 sheet: space reserved before the content is known. */
 private const val UNKNOWN_RATIO = 210f / 297f
 
-/** Una imagen más alargada queda entera dentro del marco: sin límite, su alto cerraría la app. */
+/** A longer image fits entirely inside the frame: without a limit, its height would crash the app. */
 private const val MAX_FRAME_RATIO = 4f
 
 /**
- * Marco único del visor: ocupa su sitio desde el principio para que nada salte al cargar. [bitmap] es lo
- * último que se pudo mostrar; [onOpen], tocarlo; [overlay] se dibuja encima (carga o error).
+ * The viewer's only frame: it takes its place from the start so that nothing jumps when loading. [bitmap] is
+ * the last thing that could be shown; [onOpen], tapping it; [overlay] is drawn on top (loading or error).
  */
 @Composable
 internal fun PreviewFrame(
@@ -261,7 +261,7 @@ private fun ImageView(bitmap: Bitmap) {
     }
 }
 
-/** Contenido ampliable y, debajo, [controls] y Cerrar. */
+/** Zoomable content and, below it, [controls] and Close. */
 @Composable
 private fun FullScreenPreview(
     onClose: () -> Unit,
@@ -281,14 +281,14 @@ private val Bitmap.ratio get() = width.toFloat() / height
 
 private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
 
-/** Con decimales: redondear a píxeles movería la zona nítida respecto a la página. */
+/** With decimals: rounding to pixels would shift the sharp area relative to the page. */
 private fun DrawScope.drawBitmap(bitmap: Bitmap, place: Rect) =
     drawContext.canvas.nativeCanvas.drawBitmap(bitmap, null, place.toAndroidRectF(), smooth)
 
-/** [index]: página a la que corresponde [bitmap]; null si no se pudo dibujar. */
+/** [index]: page that [bitmap] corresponds to; null if it could not be drawn. */
 private class ShownPage(val index: Int, val bitmap: Bitmap?)
 
-/** [area] de la página (fracciones), dibujada a la resolución de la pantalla. */
+/** [area] of the page (fractions), drawn at screen resolution. */
 private class SharpArea(val area: Rect, val bitmap: Bitmap)
 
 private suspend fun orNull(draw: suspend () -> Bitmap?): Bitmap? = try {
@@ -303,7 +303,7 @@ private suspend fun orNull(draw: suspend () -> Bitmap?): Bitmap? = try {
 private fun PdfPages(document: PdfDocument) {
     var index by remember(document) { mutableIntStateOf(0) }
     var fullScreen by remember(document) { mutableStateOf(false) }
-    // La página anterior sigue a la vista hasta que la nueva está dibujada.
+    // The previous page stays visible until the new one is drawn.
     var shown by remember(document) { mutableStateOf<ShownPage?>(null) }
     LaunchedEffect(document, index) { shown = ShownPage(index, orNull { document.render(index) }) }
 
@@ -347,7 +347,7 @@ private fun PageControls(index: Int, count: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** Al parar de ampliar, dibuja encima lo que se ve con más detalle que [bitmap], la página entera. */
+/** When zooming stops, draws what is visible on top, in more detail than [bitmap], the whole page. */
 @Composable
 private fun ZoomablePage(document: PdfDocument, index: Int, bitmap: Bitmap) {
     var sharp by remember(bitmap) { mutableStateOf<SharpArea?>(null) }

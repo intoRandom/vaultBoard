@@ -20,7 +20,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Los nombres de contactos y las invitaciones no sobreviven a la sesión. */
+/** Contact names and invitations don't outlive the session. */
 class MainDataControllerTest {
 
     private val alarm = object : TimeoutAlarm {
@@ -32,7 +32,7 @@ class MainDataControllerTest {
     private val controller = MainDataController(access).also { vault.onLocked = it::clear }
     private val key = ByteArray(32)
 
-    /** Solo sabe devolver una invitación: basta para distinguir cargado de vacío. */
+    /** It can only return one invitation: enough to tell loaded from empty. */
     private class FakeSession : SecureStoreSession {
         private inline fun <reified T> returning(value: Any): T =
             Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> value } as T
@@ -41,10 +41,10 @@ class MainDataControllerTest {
         override val invitations = returning<InvitationRepository>(
             listOf(InvitationSummary(1, RatchetMode.entries.first(), InvitationPeriod(0, 1)))
         )
-        override val ratchetStates get() = error("no se usa")
-        override val identity get() = error("no se usa")
-        override val settings get() = error("no se usa")
-        override val vault get() = error("no se usa")
+        override val ratchetStates get() = error("not used")
+        override val identity get() = error("not used")
+        override val settings get() = error("not used")
+        override val vault get() = error("not used")
         override suspend fun <T> atomically(block: suspend SecureTransaction.() -> T): T = block()
         override fun close() = Unit
     }
@@ -67,12 +67,12 @@ class MainDataControllerTest {
         }
     }
 
-    /** La operación termina aunque se bloquee: no debe volver a dejar los datos en memoria. */
+    /** The operation finishes even if it is locked: it must not leave the data in memory again. */
     @Test
     fun lockDuringAnOperation_doesNotBringTheDataBack() = runBlocking<Unit> {
         load(before = { vault.invalidate(LockReason.LEFT_APP) })
         assertLoaded(false)
-        load() // la siguiente sesión sí los carga
+        load() // the next session does load them
         assertLoaded(true)
     }
 
@@ -83,7 +83,7 @@ class MainDataControllerTest {
         val first = launch { access.transaction(key) { firstStarted.complete(Unit); release.await() } }
         firstStarted.await()
         val waiting = launch { load() }
-        kotlinx.coroutines.yield() // llega a pedir turno
+        kotlinx.coroutines.yield() // it gets to ask for its turn
         vault.invalidate(LockReason.LEFT_APP)
         release.complete(Unit)
         first.join()

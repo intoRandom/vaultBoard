@@ -8,10 +8,10 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Único AES-256-GCM con claves en memoria: mensajes, archivos ([FileCipher]) y claves protegidas con
- * passphrase. Lo que cifra Android Keystore va aparte, porque su clave nunca sale del sistema.
+ * The only AES-256-GCM with in-memory keys: messages, files ([FileCipher]) and keys protected with a
+ * passphrase. What Android Keystore encrypts is separate, because its key never leaves the system.
  *
- * El nonce es aleatorio y no un contador: cada mensaje se basta solo, sin estado que sincronizar.
+ * The nonce is random, not a counter: each message is self-sufficient, with no state to synchronize.
  */
 object AeadCipher {
 
@@ -25,8 +25,8 @@ object AeadCipher {
     fun newNonce(): ByteArray = secureRandomBytes(NONCE_SIZE_BYTES)
 
     /**
-     * [associatedData] viaja en claro pero queda autenticado: alterarlo hace fallar el descifrado.
-     * [nonce] solo se pasa cuando esos datos dependen de él; siempre debe venir de [newNonce].
+     * [associatedData] travels in the clear but is authenticated: altering it makes decryption fail.
+     * [nonce] is only passed when that data depends on it; it must always come from [newNonce].
      */
     fun encrypt(
         key: ByteArray,
@@ -39,7 +39,7 @@ object AeadCipher {
         return Encrypted(nonce, output)
     }
 
-    /** Lanza AEADBadTagException si la clave no es la correcta o algo fue alterado. */
+    /** Throws AEADBadTagException if the key is wrong or something was altered. */
     fun decrypt(
         key: ByteArray,
         nonce: ByteArray,
@@ -51,17 +51,17 @@ object AeadCipher {
         return output
     }
 
-    /** Varias operaciones seguidas con la misma clave, reutilizando los buffers del caller. */
+    /** Several consecutive operations with the same key, reusing the caller's buffers. */
     internal class Session(private val mode: Int, key: ByteArray) {
 
         private val keySpec = SecretKeySpec(key, "AES")
         private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
-        /** Procesa los primeros [size] bytes de [input] y devuelve cuántos escribió en [output]. */
+        /** Processes the first [size] bytes of [input] and returns how many it wrote to [output]. */
         fun process(
             nonce: ByteArray, input: ByteArray, size: Int, output: ByteArray, associatedData: ByteArray = NO_DATA
         ): Int {
-            if (mode == Cipher.DECRYPT_MODE && size < TAG_SIZE_BYTES) throw AEADBadTagException("Cifrado incompleto")
+            if (mode == Cipher.DECRYPT_MODE && size < TAG_SIZE_BYTES) throw AEADBadTagException("Incomplete ciphertext")
             cipher.init(mode, keySpec, GCMParameterSpec(TAG_SIZE_BYTES * 8, nonce))
             if (associatedData.isNotEmpty()) cipher.updateAAD(associatedData)
             return cipher.doFinal(input, 0, size, output, 0)

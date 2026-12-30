@@ -66,7 +66,7 @@ fun QrCameraPreview(
                             ResolutionSelector.Builder()
                                 .setResolutionStrategy(
                                     ResolutionStrategy(
-                                        // Un código post-cuántico tiene 117 cuadros por lado.
+                                        // A post-quantum code has 117 modules per side.
                                         Size(1920, 1080),
                                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                                     )
@@ -78,7 +78,7 @@ fun QrCameraPreview(
                         .also {
                             it.setAnalyzer(analysisExecutor) { imageProxy ->
                                 handleFrame(imageProxy, alreadyEmitted = hasEmittedResult) { result ->
-                                    // Al hilo principal, y solo si la pantalla sigue abierta.
+                                    // On the main thread, and only if the screen is still open.
                                     coroutineScope.launch {
                                         if (!hasEmittedResult) {
                                             hasEmittedResult = true
@@ -109,9 +109,9 @@ fun QrCameraPreview(
     }
 }
 
-/** Un fotograma en el que no se lee nada no se informa: el siguiente lo reintenta. */
+/** A frame in which nothing can be read is not reported: the next one tries again. */
 private fun handleFrame(frame: ImageProxy, alreadyEmitted: Boolean, onResult: (QrScanResult) -> Unit) {
-    // Sin close() CameraX deja de entregar frames.
+    // Without close(), CameraX stops delivering frames.
     frame.use {
         if (alreadyEmitted) return
         val result = QrCodeReader.decodeFrame(it)

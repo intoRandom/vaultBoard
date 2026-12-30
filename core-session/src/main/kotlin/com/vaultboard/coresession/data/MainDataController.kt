@@ -17,20 +17,20 @@ class MainDataController(private val dataAccess: SecureDataAccess) {
     val data: StateFlow<MainAppData> = _data
 
     /**
-     * Único sitio que carga los datos generales. Se llama con la DB ya abierta en la operación que los
-     * cambió: nunca abre otra conexión, así que nunca necesita otra key.
+     * The only place that loads the general data. Called with the DB already open in the operation that
+     * changed it: it never opens another connection, so it never needs another key.
      */
     suspend fun refresh(transaction: SecureTransaction) {
         _data.value = MainAppData(
             contacts = transaction.contacts.getAllSummaries(),
             invitations = transaction.invitations.getAllSummaries()
         )
-        // La operación termina aunque se bloquee la sesión. Se mira después de escribir: si el bloqueo
-        // llega más tarde, ya borra él.
+        // The operation finishes even if the session is locked. Checked after writing: if the lock
+        // comes later, the lock itself clears it.
         if (dataAccess.lockedMeanwhile) clear()
     }
 
-    /** Al cerrar la sesión: los nombres no deben seguir en memoria. */
+    /** When the session closes: names must not stay in memory. */
     fun clear() {
         _data.value = MainAppData()
     }

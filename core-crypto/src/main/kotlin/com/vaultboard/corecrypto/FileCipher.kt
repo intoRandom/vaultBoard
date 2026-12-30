@@ -10,11 +10,11 @@ import javax.crypto.Cipher
 class FileTooLargeException : Exception()
 
 /**
- * Cifrado de archivos por bloques con AES-256-GCM (definitions.md §14), sin cargarlos enteros en
- * memoria. El nonce de cada bloque lleva su posición y si es el último: quitar, mover o repetir
- * bloques, o cortar el archivo, hace fallar el descifrado.
+ * Chunked file encryption with AES-256-GCM (definitions.md §14), without loading whole files into
+ * memory. Each chunk's nonce carries its position and whether it is the last one: removing, moving or
+ * repeating chunks, or truncating the file, makes decryption fail.
  *
- * Los nonces se repiten entre archivos, así que cada clave cifra UN solo archivo: siempre de [newKey].
+ * Nonces repeat across files, so each key encrypts ONE single file: always from [newKey].
  */
 object FileCipher {
 
@@ -25,21 +25,21 @@ object FileCipher {
     fun newKey(): ByteArray = secureRandomBytes(KEY_SIZE_BYTES)
 
     /**
-     * Cifra [input] hasta su final y devuelve cuántos bytes leyó. Lanza [FileTooLargeException] si
-     * supera [maxBytes]. [onChunk] se llama antes de cada bloque y puede lanzar para cancelar.
-     * No cierra los flujos.
+     * Encrypts [input] to its end and returns how many bytes it read. Throws [FileTooLargeException] if it
+     * exceeds [maxBytes]. [onChunk] is called before each chunk and may throw to cancel.
+     * Does not close the streams.
      */
     fun encrypt(key: ByteArray, input: InputStream, output: OutputStream, maxBytes: Long, onChunk: () -> Unit = {}): Long =
         process(Cipher.ENCRYPT_MODE, key, input, output, CHUNK_SIZE_BYTES, maxBytes, onChunk)
 
     /**
-     * Descifra lo que produjo [encrypt] y devuelve cuántos bytes leyó. Lanza AEADBadTagException si
-     * algo fue alterado; lo ya escrito en [output] debe descartarse entonces.
+     * Decrypts what [encrypt] produced and returns how many bytes it read. Throws AEADBadTagException if
+     * something was altered; whatever was already written to [output] must then be discarded.
      */
     fun decrypt(key: ByteArray, input: InputStream, output: OutputStream, onChunk: () -> Unit = {}): Long =
         process(Cipher.DECRYPT_MODE, key, input, output, CHUNK_SIZE_BYTES + TAG_SIZE_BYTES, Long.MAX_VALUE, onChunk)
 
-    /** Tamaño del original a partir del cuerpo cifrado. */
+    /** Size of the original, from the encrypted body. */
     fun plainSize(encryptedSize: Long): Long {
         val sealedChunk = CHUNK_SIZE_BYTES + TAG_SIZE_BYTES
         val chunks = (encryptedSize + sealedChunk - 1) / sealedChunk
@@ -60,7 +60,7 @@ object FileCipher {
             while (true) {
                 onChunk()
                 if (total > maxBytes) throw FileTooLargeException()
-                // Solo se sabe que un bloque es el último al no encontrar otro detrás.
+                // A chunk is only known to be the last one when no other is found after it.
                 val nextSize = if (size == chunkSize) input.readChunk(next) else 0
                 val last = nextSize == 0
                 output.write(result, 0, session.process(nonce(index, last), current, size, result))
@@ -83,7 +83,7 @@ object FileCipher {
     private fun nonce(index: Long, last: Boolean): ByteArray =
         ByteBuffer.allocate(AeadCipher.NONCE_SIZE_BYTES).putLong(index).put(if (last) 1 else 0).array()
 
-    /** Llena [buffer] salvo que se acabe el flujo: read() puede devolver menos de lo pedido. */
+    /** Fills [buffer] unless the stream ends: read() may return less than requested. */
     private fun InputStream.readChunk(buffer: ByteArray): Int {
         var filled = 0
         while (filled < buffer.size) {

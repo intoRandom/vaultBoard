@@ -6,8 +6,8 @@ import org.junit.Test
 class PassphraseKdfTest {
 
     /**
-     * Calculado con BouncyCastle 1.78.1. Si una actualización lo cambia, nadie podría volver a entrar:
-     * la passphrase correcta daría otra clave.
+     * Computed with BouncyCastle 1.78.1. If an update changes it, nobody could get in again:
+     * the correct passphrase would give another key.
      */
     @Test
     fun derivedKey_neverChanges() {

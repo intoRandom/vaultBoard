@@ -31,10 +31,10 @@ import com.vaultboard.coreui.components.ErrorText
 import com.vaultboard.coreui.components.SecondaryButton
 
 /**
- * Único sitio que abre archivos e imágenes del teléfono. Usa siempre el selector de Android: al saber qué
- * app es, vaultBoard se bloquea si se escribe en cualquier otra. El tiempo es [LockTime.PICKER].
+ * The only place that opens files and images from the phone. Always uses Android's picker: since it knows
+ * which app that is, vaultBoard locks if the user types in any other. The time is [LockTime.PICKER].
  *
- * [onPicked] no se llama si se canceló o si vaultBoard se bloqueó mientras tanto.
+ * [onPicked] is not called if it was cancelled or if vaultBoard was locked in the meantime.
  */
 @Composable
 fun PickFileButton(label: String, mimeType: String, onOpen: () -> Unit = {}, onPicked: (Uri) -> Unit) {

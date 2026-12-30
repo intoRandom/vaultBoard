@@ -20,8 +20,8 @@ import kotlinx.coroutines.withContext
 private const val MAX_LABEL_CHARS = 60
 
 /**
- * Comprobaciones locales (definitions.md §11). Elevan el coste de un ataque, no garantizan la
- * detección. No se buscan los puertos de Frida: exigiría el permiso INTERNET.
+ * Local checks (definitions.md §11). They raise the cost of an attack; they don't guarantee detection.
+ * Frida's ports are not probed: that would require the INTERNET permission.
  */
 internal class RiskScanner(
     private val context: Context,
@@ -43,7 +43,7 @@ internal class RiskScanner(
         }
     }
 
-    /** Una comprobación que falla no es una detección ni detiene a las demás. */
+    /** A check that fails is not a detection and does not stop the others. */
     private inline fun check(block: () -> Set<Risk>): Set<Risk> = try {
         block()
     } catch (e: CancellationException) {
@@ -72,7 +72,7 @@ internal class RiskScanner(
 
     private fun threadNames(): List<String> =
         File("/proc/self/task").listFiles().orEmpty().mapNotNull {
-            // Un hilo puede terminar entre el listado y la lectura.
+            // A thread may end between the listing and the read.
             runCatching { File(it, "comm").readText().trim() }.getOrNull()
         }
 
@@ -93,19 +93,19 @@ internal class RiskScanner(
         return !isOfficial(expected, signersOf(context.packageName))
     }
 
-    /** SHA-256 (hex) de los certificados con que está firmada una app. */
+    /** SHA-256 (hex) of the certificates an app is signed with. */
     private fun signersOf(packageName: String): List<String> = packageManager
         .getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         .signingInfo?.apkContentsSigners.orEmpty().map { sha256(it.toByteArray()) }
 
-    /** Si no se puede leer la firma, el servicio se avisa igual. */
+    /** If the signature cannot be read, the service is still reported. */
     private fun signersOrNone(packageName: String): List<String> = try {
         signersOf(packageName)
     } catch (_: PackageManager.NameNotFoundException) {
         emptyList()
     }
 
-    /** Solo los de terceros: los preinstalados (TalkBack) forman parte del sistema. */
+    /** Third-party ones only: preinstalled ones (TalkBack) are part of the system. */
     private fun accessibilityServices(): Set<Risk> =
         context.getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
@@ -119,19 +119,19 @@ internal class RiskScanner(
 }
 
 /**
- * El nombre del paquete y de la clase los elige quien hace la app: sin la firma, otra app con los mismos
- * heredaría la alerta silenciada de la original.
+ * The package and class names are chosen by whoever makes the app: without the signature, another app with
+ * the same names would inherit the original's muted alert.
  */
 internal fun serviceIdentity(component: String, signers: List<String>): String =
     "$component ${signers.sorted().joinToString("+")}"
 
-/** Aíslan el nombre: su sentido de escritura no afecta a lo que va detrás. */
+/** They isolate the name: its writing direction does not affect what comes after it. */
 private const val ISOLATE_START = '\u2068'
 private const val ISOLATE_END = '\u2069'
 
 /**
- * El nombre lo elige la otra app: en una línea, acotado, sin caracteres invisibles, que podrían reordenar
- * el texto, y siempre junto a su paquete.
+ * The name is chosen by the other app: on one line, bounded, without invisible characters, which could
+ * reorder the text, and always next to its package.
  */
 internal fun visibleLabel(label: CharSequence, packageName: String): String {
     val name = label.filterNot { Character.getType(it) == Character.FORMAT.toInt() }

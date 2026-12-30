@@ -11,8 +11,8 @@ import com.vaultboard.coresession.auth.PassphraseIssue
 import com.vaultboard.coresession.auth.PassphraseValidator
 
 /**
- * Único lugar que convierte excepciones en texto para el usuario. Nunca se muestra e.message: es
- * técnico, no se traduce y podría contener datos.
+ * The only place that turns exceptions into text for the user. e.message is never shown: it is
+ * technical, untranslated and could contain data.
  */
 @StringRes
 fun Throwable.userMessage(): Int = when (this) {

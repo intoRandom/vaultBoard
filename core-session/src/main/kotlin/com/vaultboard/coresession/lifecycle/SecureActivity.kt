@@ -8,18 +8,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import com.vaultboard.coresession.vault.LockReason
 
-/** Fuera del rango que usa ActivityResultRegistry (desde 65536). */
+/** Outside the range used by ActivityResultRegistry (from 65536). */
 private const val PICKER_REQUEST = 1
 
 /**
- * Base obligatoria de toda pantalla con datos sensibles (definitions.md §5.8, comprobado por
- * ArchitectureTest): aplica las protecciones y une en una sola acción bloquear y cerrar el selector.
+ * Mandatory base for every screen with sensitive data (definitions.md §5.8, checked by
+ * ArchitectureTest): applies the protections and joins locking and closing the picker in a single action.
  */
 abstract class SecureActivity : ComponentActivity() {
 
     private var onPicked: ((Uri?) -> Unit)? = null
 
-    /** Olvida o invalida lo que se estaba mostrando. */
+    /** Forgets or invalidates what was being shown. */
     protected abstract fun onLock(reason: LockReason)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,8 +28,8 @@ abstract class SecureActivity : ComponentActivity() {
     }
 
     /**
-     * Solo para PickFileButton. No usa rememberLauncherForActivityResult porque no da el código que hace
-     * falta para cerrar después esa ventana.
+     * For PickFileButton only. It does not use rememberLauncherForActivityResult because that does not give
+     * the code needed to close that window later.
      */
     @Suppress("DEPRECATION")
     internal fun openPicker(intent: Intent, onResult: (Uri?) -> Unit) {
@@ -39,7 +39,7 @@ abstract class SecureActivity : ComponentActivity() {
 
     private fun closePicker() {
         onPicked = null
-        finishActivity(PICKER_REQUEST) // también en segundo plano; no hace nada si no está abierto
+        finishActivity(PICKER_REQUEST) // also in the background; does nothing if it is not open
     }
 
     @Deprecated("Deprecated in Java")

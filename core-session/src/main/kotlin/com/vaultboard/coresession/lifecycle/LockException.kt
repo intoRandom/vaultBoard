@@ -20,19 +20,19 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Límite de la biometría: no es configurable. */
+/** Biometrics limit: not configurable. */
 private const val BIOMETRICS_MS = 60_000L
 
-/** Dibuja el aviso de biometría y, si se usa la contraseña del teléfono, su campo de texto. */
+/** Draws the biometric prompt and, if the phone's password is used, its text field. */
 private const val SYSTEM_UI = "com.android.systemui"
 
-/** Motivos con los que Android avisa de que se salió con Inicio o Recientes (botones o gestos). */
+/** Reasons with which Android reports that the user left through Home or Recents (buttons or gestures). */
 private val LEAVE_REASONS = setOf("homekey", "recentapps", "fs_gesture")
 
-/** Excepción vigente y su límite. Lógica pura, separada de Android para poder probarla. */
+/** Current exception and its limit. Pure logic, separated from Android so it can be tested. */
 internal class LockExceptionState(private val now: () -> Long) {
 
-    /** Identifica una sola salida: un resultado solo vale con el suyo y a tiempo. */
+    /** Identifies a single exit: a result is only valid with its own ticket and in time. */
     class Ticket(val reason: LockException.Reason, val endsAt: Long, val allowedPackage: String?)
 
     private val _current = MutableStateFlow<Ticket?>(null)
@@ -54,37 +54,37 @@ internal class LockExceptionState(private val now: () -> Long) {
 }
 
 /**
- * ÚNICA forma de que una pantalla protegida no se bloquee al salir (definitions.md §5.8). No añadir otra:
- * `internal` impide usarla fuera de este módulo y ArchitectureTest comprueba quién la usa dentro.
+ * The ONLY way for a protected screen not to lock when leaving it (definitions.md §5.8). Do not add another:
+ * `internal` prevents its use outside this module and ArchitectureTest checks who uses it inside.
  *
- * Termina con el resultado ([finish]) o se retira ([revoke]) y bloquea: al vencer su tiempo, con Inicio o
- * Recientes, y al escribir en otra app. Cualquier invalidación de la sesión, como apagar la pantalla,
- * también la termina. Mientras dura, su límite sustituye al de inactividad. Usar solo en el hilo principal.
+ * It ends with the result ([finish]) or is revoked ([revoke]) and locks: when its time runs out, on Home or
+ * Recents, and when typing in another app. Any session invalidation, such as turning the screen off, also
+ * ends it. While it lasts, its limit replaces the inactivity one. Use on the main thread only.
  */
 internal object LockException {
 
     enum class Reason {
-        /** Elegir un archivo o una imagen ([com.vaultboard.coresession.files.PickFileButton]). */
+        /** Picking a file or an image ([com.vaultboard.coresession.files.PickFileButton]). */
         PICKER,
-        /** Aviso de huella o PIN del teléfono. */
+        /** Fingerprint or phone PIN prompt. */
         BIOMETRICS
     }
 
     private val state = LockExceptionState { SystemClock.elapsedRealtime() }
     private val scope = MainScope()
     private var limit: Job? = null
-    /** Deshace lo que [begin] cambió fuera de aquí. */
+    /** Undoes what [begin] changed outside of here. */
     private var release: () -> Unit = {}
 
     private val _revocations = MutableSharedFlow<LockReason>(extraBufferCapacity = 1)
-    /** Se retiró sin resultado: las pantallas cierran el selector y se bloquean. */
+    /** Revoked without a result: screens close the picker and lock. */
     val revocations: SharedFlow<LockReason> = _revocations
 
     val current: StateFlow<LockExceptionState.Ticket?> = state.current
     val isActive: Boolean
         get() = state.isActive
 
-    /** [allowedPackage]: app en la que se puede escribir mientras tanto. */
+    /** [allowedPackage]: app in which typing is allowed meanwhile. */
     fun begin(context: Context, reason: Reason, allowedPackage: String = SYSTEM_UI): LockExceptionState.Ticket {
         end()
         val appContext = context.applicationContext
@@ -98,7 +98,7 @@ internal object LockException {
                 if (intent.getStringExtra("reason") in LEAVE_REASONS) revoke()
             }
         }
-        // Exportado: en algunos teléfonos lo envía el launcher. Falsificarlo solo consigue bloquear.
+        // Exported: on some phones the launcher sends it. Forging it only achieves a lock.
         @Suppress("DEPRECATION")
         ContextCompat.registerReceiver(
             appContext, leaveReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
@@ -116,21 +116,21 @@ internal object LockException {
         return ticket
     }
 
-    /** Llegó el resultado de [ticket]. false: se bloqueó antes, y el resultado se descarta. */
+    /** The result of [ticket] arrived. false: it was locked before, and the result is discarded. */
     fun finish(ticket: LockExceptionState.Ticket): Boolean {
         val accepted = state.accepts(ticket)
         if (state.current.value === ticket) end()
         return accepted
     }
 
-    /** Retira la excepción y bloquea. */
+    /** Revokes the exception and locks. */
     fun revoke(reason: LockReason = LockReason.LEFT_APP) {
         if (state.current.value == null) return
         end()
         _revocations.tryEmit(reason)
     }
 
-    /** Con el proceso suspendido, el límite pudo vencer sin ejecutarse. */
+    /** With the process suspended, the limit may have expired without running. */
     fun revokeIfExpired() {
         if (state.isExpired) expire()
     }
@@ -139,7 +139,7 @@ internal object LockException {
         if (state.current.value?.reason == Reason.PICKER) LockReason.PICKER_TIMEOUT else LockReason.BIOMETRICS_TIMEOUT
     )
 
-    /** Termina sin bloquear: ya se volvió, o ya está bloqueado. */
+    /** Ends without locking: the user already returned, or it is already locked. */
     fun end() {
         limit?.cancel()
         limit = null

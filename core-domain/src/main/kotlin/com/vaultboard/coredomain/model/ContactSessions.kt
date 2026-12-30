@@ -5,29 +5,29 @@ package com.vaultboard.coredomain.model
 import com.vaultboard.coredomain.repository.RatchetStateRepository
 
 /**
- * Sesiones con un contacto, de la más antigua a la más nueva. Son dos mientras se renueva: la anterior se
- * conserva hasta que llega un mensaje con la nueva, por si la invitación era falsa o el intercambio no se
- * terminó (definitions.md §4.1). Se puede leer con cualquiera de ellas.
+ * Sessions with a contact, from oldest to newest. There are two during a renewal: the previous one is kept
+ * until a message arrives with the new one, in case the invitation was fake or the exchange was not
+ * finished (definitions.md §4.1). Messages can be read with either of them.
  */
 class ContactSessions(val all: List<RatchetState>) {
     init {
-        require(all.isNotEmpty()) { "Contacto sin sesión" }
+        require(all.isNotEmpty()) { "Contact without a session" }
     }
 
-    /** La más nueva que se sabe que tiene también el contacto. */
+    /** The newest one the contact is known to have too. */
     internal val confirmed: RatchetState? get() = all.lastOrNull { !it.unconfirmed }
 
-    /** Con la que se escribe. */
+    /** The one used for writing. */
     val sending: RatchetState get() = confirmed ?: all.last()
 
-    /** Hay una renovación sin terminar: se conserva la sesión anterior. */
+    /** There is an unfinished renewal: the previous session is kept. */
     val renewing: Boolean get() = all.size > 1
 
-    /** La respuesta ya dada a la invitación [code], o null si no se respondió. */
+    /** The response already given to the invitation [code], or null if it was not answered. */
     fun responseTo(code: ByteArray): ByteArray? = all.firstNotNullOfOrNull { it.answered?.responseTo(code) }
 }
 
-/** Guarda una sesión nueva. De las que había solo conserva la confirmada. */
+/** Saves a new session. Of the existing ones, it keeps only the confirmed one. */
 suspend fun RatchetStateRepository.renew(state: RatchetState) {
     getByContactId(state.contactId)?.let { sessions ->
         val kept = sessions.confirmed
@@ -36,7 +36,7 @@ suspend fun RatchetStateRepository.renew(state: RatchetState) {
     save(state)
 }
 
-/** Guarda el avance tras leer un mensaje. Si llegó con la sesión más nueva, las anteriores ya no hacen falta. */
+/** Saves the progress after reading a message. If it came with the newest session, the previous ones are no longer needed. */
 suspend fun RatchetStateRepository.saveReceived(state: RatchetState) {
     save(state)
     val sessions = getByContactId(state.contactId)?.all ?: return

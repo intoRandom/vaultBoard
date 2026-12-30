@@ -54,8 +54,8 @@ private sealed class CreateQrStep {
 }
 
 /**
- * Crea una invitación para una sola persona. Queda pendiente en la DB, así que si el flujo se interrumpe
- * (p. ej. al compartir) se termina después con Scan QR, y su código se puede volver a ver en Contacts.
+ * Creates an invitation for a single person. It stays pending in the DB, so if the flow is interrupted
+ * (e.g. when sharing) it is finished later with Scan QR, and its code can be seen again in Contacts.
  */
 @Composable
 fun CreateQrScreen(
@@ -82,7 +82,7 @@ fun CreateQrScreen(
     fun createQr() = launchStep {
         val invitation = handshakeController.createInvitation(mode, validity, highKey.value)
         qrBitmap = QrCodeGenerator.generateBitmap(invitation)
-        highKey.clear() // el código puede quedar visible un buen rato
+        highKey.clear() // the code may stay visible for quite a while
         step = CreateQrStep.ShowingQr(invitation.period().expiresAt)
     }
 

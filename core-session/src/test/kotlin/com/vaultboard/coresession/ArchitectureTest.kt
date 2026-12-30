@@ -6,15 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Reglas de bloqueo que el compilador no puede exigir (definitions.md §5.8). Si falla, no ampliar la
- * lista sin acordarlo antes: cada excepción deja vaultBoard abierta mientras se usa otra app.
+ * Locking rules the compiler cannot enforce (definitions.md §5.8). If it fails, do not extend the
+ * list without agreeing on it first: each exception leaves vaultBoard open while another app is used.
  */
 class ArchitectureTest {
 
     private val root = generateSequence(File("").absoluteFile) { it.parentFile }
         .first { File(it, "settings.gradle.kts").exists() }
 
-    /** Código de la app por nombre de archivo, sin comentarios ni imports. */
+    /** App code by file name, without comments or imports. */
     private val sources: Map<String, String> = root.listFiles().orEmpty()
         .map { File(it, "src/main") }.filter { it.isDirectory }
         .flatMap { it.walkTopDown().filter { file -> file.extension == "kt" || file.extension == "java" } }
@@ -33,7 +33,7 @@ class ArchitectureTest {
     @Test
     fun onlyThePickerWaitsForAnotherApp() {
         assertEquals(
-            setOf("SecureActivity.kt", "CameraPermissionGate.kt"), // el permiso solo pausa la pantalla
+            setOf("SecureActivity.kt", "CameraPermissionGate.kt"), // the permission only pauses the screen
             filesWith("""rememberLauncherForActivityResult|registerForActivityResult|startActivityForResult|ACTION_GET_CONTENT|ACTION_PICK""")
         )
         assertTrue("RequestPermission()" in sources.getValue("CameraPermissionGate.kt"))
@@ -58,13 +58,13 @@ class ArchitectureTest {
         assertEquals(setOf("SecureActivity.kt", "SecureScreen.kt"), filesWith("""\binstallSecureScreen\("""))
     }
 
-    /** Lo descifrado se podría copiar, y otra app leería el portapapeles (§10). */
+    /** Decrypted content could be copied, and another app would read the clipboard (§10). */
     @Test
     fun shownTextCannotBeSelected() {
         assertEquals(emptySet<String>(), filesWith("""\bSelectionContainer\b|textIsSelectable|setTextIsSelectable"""))
     }
 
-    /** Con dos copias de una pantalla protegida habría dos logins, uno encima del otro. */
+    /** With two copies of a protected screen there would be two logins, one on top of the other. */
     @Test
     fun everySecureActivity_hasASingleCopy() {
         val manifests = root.listFiles().orEmpty().map { File(it, "src/main/AndroidManifest.xml") }.filter { it.exists() }

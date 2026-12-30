@@ -3,10 +3,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- Oculta las ventanas de otras apps sobre las nuestras. Se concede sin preguntar. -->
+    <!-- Hides other apps' windows over ours. Granted without asking. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
-    <!-- Permite saber qué app de sistema es el selector de archivos (FilePicker). -->
+    <!-- Lets us know which system app is the file picker (FilePicker). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT" />

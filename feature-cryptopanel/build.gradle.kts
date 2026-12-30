@@ -1,5 +1,5 @@
-// feature-cryptopanel/build.gradle.kts — panel cripto de pantalla completa. No conoce al teclado:
-// este lo abre con CryptoPanel.open y recoge el resultado de CryptoPanel.pendingInsertion.
+// feature-cryptopanel/build.gradle.kts — full-screen crypto panel. It does not know the keyboard:
+// the keyboard opens it with CryptoPanel.open and collects the result from CryptoPanel.pendingInsertion.
 
 plugins {
     id("vaultboard.android.library")

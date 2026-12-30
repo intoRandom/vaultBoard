@@ -10,8 +10,8 @@ import com.vaultboard.coresession.SessionComponentsOwner
 import com.vaultboard.corestorage.RoomSecureStoreOpener
 
 /**
- * Raíz de composición del proceso: crea las instancias compartidas y las expone a los módulos
- * por interfaces (SessionComponentsOwner), sin que ninguno dependa de esta clase.
+ * Composition root of the process: creates the shared instances and exposes them to the modules
+ * through interfaces (SessionComponentsOwner), so that none of them depends on this class.
  */
 class VaultBoardApplication : Application(), SessionComponentsOwner {
 
@@ -22,7 +22,7 @@ class VaultBoardApplication : Application(), SessionComponentsOwner {
             RiskMonitor(
                 this,
                 debugBuild = BuildConfig.DEBUG,
-                officialSignature = null, // pendiente de la clave de release (definitions.md §18.7)
+                officialSignature = null, // waiting for the release key (definitions.md §18.7)
                 simulatedRisks = ::simulatedRisks
             )
         )
@@ -34,7 +34,7 @@ class VaultBoardApplication : Application(), SessionComponentsOwner {
         sessionComponents.registerScreenOffInvalidation()
     }
 
-    /** Solo debug: avisa en logcat (tag StrictMode) de E/S en el hilo principal y recursos sin cerrar. */
+    /** Debug only: reports main-thread I/O and unclosed resources in logcat (tag StrictMode). */
     private fun enableStrictMode() {
         StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
         StrictMode.setVmPolicy(

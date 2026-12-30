@@ -3,17 +3,17 @@
 package com.vaultboard.coredomain.model
 
 /**
- * Quién envió algo guardado en el vault. [contactId] es null si el contacto se eliminó: lo guardado se
- * conserva con el último [name] que tuvo. [verified]: si ahora se ha comparado su código de seguridad.
+ * Who sent something saved in the vault. [contactId] is null if the contact was deleted: what was saved is
+ * kept with the last [name] it had. [verified]: whether its security code has been compared as of now.
  */
 data class VaultSender(val contactId: Long?, val name: String, val verified: Boolean) {
 
-    /** El mismo remitente aunque cambie de nombre o de verificación, y distinto de otro con igual nombre. */
+    /** The same sender even if the name or verification changes, and different from another with the same name. */
     fun isSame(other: VaultSender): Boolean =
         contactId == other.contactId && (contactId != null || name == other.name)
 }
 
-/** Algo recibido y guardado en el vault (definitions.md §15). */
+/** Something received and saved in the vault (definitions.md §15). */
 sealed interface VaultItem {
     val id: Long
     val sender: VaultSender
@@ -29,12 +29,12 @@ class VaultFile(
 ) : VaultItem
 
 /**
- * Datos de un archivo guardado. Su contenido sigue cifrado en disco, como [storedName], y se abre con
- * [key]. [size] es el tamaño del original.
+ * Data of a saved file. Its content stays encrypted on disk, as [storedName], and is opened with
+ * [key]. [size] is the size of the original.
  */
 class StoredFile(val name: String, val mimeType: String, val size: Long, val storedName: String, val key: ByteArray)
 
-/** Proyección para la lista. [title]: nombre del archivo o principio del texto. [fileSize] es null en textos. */
+/** Projection for the list. [title]: file name or beginning of the text. [fileSize] is null for texts. */
 data class VaultItemSummary(
     val id: Long, val sender: VaultSender, val savedAt: Long, val title: String, val fileSize: Long?
 )

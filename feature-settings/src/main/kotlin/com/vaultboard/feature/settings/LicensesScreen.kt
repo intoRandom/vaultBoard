@@ -17,7 +17,7 @@ import com.vaultboard.coreui.components.MenuScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Los avisos legales, copiados del repositorio al compilar (`copyLicenses`). */
+/** The legal notices, copied from the repository at build time (`copyLicenses`). */
 @Composable
 internal fun LicensesScreen(onBack: () -> Unit) {
     val context = LocalContext.current

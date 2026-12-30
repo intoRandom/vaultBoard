@@ -13,10 +13,10 @@ class QrImageTest {
 
     private val random = Random(7)
 
-    /** Bytes al azar con todos los valores posibles, como los de un código real. */
+    /** Random bytes with every possible value, like those of a real code. */
     private fun content(size: Int) = random.nextBytes(size).also { it[0] = 0 }
 
-    /** El código de [bytes] ocupando [side] píxeles, con bordes suavizados como al reescalar una imagen. */
+    /** The code of [bytes] taking up [side] pixels, with edges smoothed as when an image is rescaled. */
     private fun render(bytes: ByteArray, side: Int): ByteArray {
         val modules = Encoder.encode(String(bytes, Charsets.ISO_8859_1), ErrorCorrectionLevel.L).matrix
         val total = modules.width + 8
@@ -39,7 +39,7 @@ class QrImageTest {
         assertArrayEquals(bytes, QrImage(render(bytes, 512), 512, 512).read())
     }
 
-    /** El tamaño probado entre teléfonos: un código con más cuadros costaría más de leer. */
+    /** The size tested between phones: a code with more modules would be harder to read. */
     @Test
     fun largestCode_keeps117ModulesPerSide() {
         val text = String(content(1259), Charsets.ISO_8859_1)
@@ -53,10 +53,10 @@ class QrImageTest {
             val bytes = content(1259)
             QrImage(render(bytes, side), side, side).readThoroughly()?.contentEquals(bytes) == true
         }
-        assertTrue("Leídos $read de ${sizes.count()}", read >= sizes.count() - 1)
+        assertTrue("Read $read of ${sizes.count()}", read >= sizes.count() - 1)
     }
 
-    /** Los fotogramas de la cámara pueden traer relleno al final de cada fila. */
+    /** Camera frames may have padding at the end of each row. */
     @Test
     fun rowPadding_isIgnored() {
         val bytes = content(51)

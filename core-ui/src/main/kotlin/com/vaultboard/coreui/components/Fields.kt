@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.vaultboard.corei18n.R
 
-/** Campo de texto único de la app. Bajo el campo se muestra [error] o, si no hay, [description]. */
+/** The app's only text field. [error] is shown under the field or, if there is none, [description]. */
 @Composable
 fun VaultTextField(
     value: String,
@@ -60,7 +60,7 @@ fun VaultTextField(
     )
 }
 
-/** Passphrase enmascarada con botón mostrar/ocultar. Única implementación para toda la app. */
+/** Masked passphrase with a show/hide button. The only implementation in the whole app. */
 @Composable
 fun PassphraseField(
     value: String,
@@ -93,7 +93,7 @@ fun PassphraseField(
     )
 }
 
-/** Select nativo de una opción. Cerrado se ve como un campo más; el error va debajo. */
+/** Native single-option select. Closed, it looks like any other field; the error goes under it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> SelectField(
@@ -104,7 +104,7 @@ fun <T> SelectField(
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     error: String? = null,
-    /** Texto mientras [selected] es null. */
+    /** Text while [selected] is null. */
     placeholder: String = ""
 ) {
     var expanded by remember { mutableStateOf(false) }

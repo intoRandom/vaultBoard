@@ -19,7 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal object BiometricGateChannel {
 
-    /** Texto propio del aviso, en lugar del general. */
+    /** The prompt's own text, instead of the general one. */
     class Text(val title: String, val description: String)
 
     class Request(val cipher: Cipher?, val text: Text?)
@@ -30,8 +30,8 @@ internal object BiometricGateChannel {
     private var ticket: LockExceptionState.Ticket? = null
 
     /**
-     * Muestra el aviso y espera la respuesta. Tapar la pantalla con él no cuenta como salir de la app,
-     * durante un tiempo limitado.
+     * Shows the prompt and waits for the answer. Covering the screen with it does not count as leaving the
+     * app, for a limited time.
      */
     suspend fun request(context: Context, cipher: Cipher?, text: Text? = null): BiometricUnlockResult {
         val deferred = CompletableDeferred<BiometricUnlockResult>()
@@ -46,7 +46,7 @@ internal object BiometricGateChannel {
 
     fun currentRequest(): Request? = pendingRequest
 
-    /** Si ya se bloqueó, una huella que llega tarde no abre nada. */
+    /** If it was already locked, a fingerprint that arrives late opens nothing. */
     fun resolve(outcome: BiometricUnlockResult) {
         val onTime = ticket?.let(LockException::finish) ?: false
         pendingResult?.complete(if (onTime) outcome else BiometricUnlockResult.Cancelled)

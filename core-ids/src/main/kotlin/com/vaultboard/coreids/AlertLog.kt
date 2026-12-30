@@ -2,13 +2,13 @@
 
 package com.vaultboard.coreids
 
-/** Reglas del historial de alertas, sin Android. */
+/** Rules of the alert history, without Android. */
 internal object AlertLog {
 
     private const val MAX_ENTRIES = 50
     private const val SEPARATOR = '\u001F'
 
-    /** Apunta lo detectado. Lo ya conocido conserva su interruptor, también si había desaparecido. */
+    /** Records what was detected. What is already known keeps its switch, even if it had disappeared. */
     fun record(log: List<Alert>, risks: Set<Risk>, now: Long, mutedAtFirst: Set<RiskType>): List<Alert> {
         val known = log.associateBy { it.risk }
         val seen = risks.map { risk ->
@@ -26,7 +26,7 @@ internal object AlertLog {
         alert.risk.detail.clean(), alert.risk.label.clean()
     ).joinToString(SEPARATOR.toString())
 
-    /** null si la entrada no se entiende: se descarta, y el riesgo volverá a avisar. */
+    /** null if the entry cannot be understood: it is discarded, and the risk will alert again. */
     fun decode(entry: String): Alert? {
         val parts = entry.split(SEPARATOR)
         if (parts.size != 6) return null

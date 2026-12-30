@@ -19,7 +19,7 @@ internal fun VersionCatalog.version(alias: String): String =
 internal fun VersionCatalog.library(alias: String) =
     findLibrary(alias).get()
 
-/** SDK y toolchain comunes a todos los módulos Android. AGP 9 trae Kotlin incorporado. */
+/** SDK and toolchain common to all Android modules. AGP 9 has Kotlin built in. */
 internal fun Project.configureAndroidCommon(extension: CommonExtension) {
     extension.apply {
         compileSdk = libs.version("compileSdk").toInt()

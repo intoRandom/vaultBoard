@@ -5,10 +5,10 @@ package com.vaultboard.coresession.files
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 
-/** Un lado mayor gastaría memoria sin verse ni leerse mejor. */
+/** A larger side would use memory without looking or reading any better. */
 private const val MAX_IMAGE_SIDE = 2400
 
-/** Abre una imagen, reducida si es muy grande. [readablePixels]: el código va a leer sus píxeles. */
+/** Opens an image, reduced if it is very large. [readablePixels]: the code is going to read its pixels. */
 fun decodeReducedImage(source: ImageDecoder.Source, readablePixels: Boolean = false): Bitmap =
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         if (readablePixels) decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

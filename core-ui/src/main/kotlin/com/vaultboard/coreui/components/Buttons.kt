@@ -11,7 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** Acción principal de la pantalla. Dentro de un Row, pasar Modifier.weight(1f). */
+/** Main action of the screen. Inside a Row, pass Modifier.weight(1f). */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -22,7 +22,7 @@ fun PrimaryButton(
     Button(onClick = onClick, modifier = modifier, enabled = enabled) { Text(text) }
 }
 
-/** Acción alternativa o de salida. */
+/** Alternative or exit action. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -33,7 +33,7 @@ fun SecondaryButton(
     OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled) { Text(text) }
 }
 
-/** Acción irreversible. */
+/** Irreversible action. */
 @Composable
 fun DestructiveButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
     Button(

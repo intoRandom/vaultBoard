@@ -9,32 +9,32 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Principio de un archivo `.vltb` (definitions.md §14):
+ * Beginning of a `.vltb` file (definitions.md §14):
  *
- *   "VLTB" | versión (1 byte) | longitud del sobre (2 bytes) | sobre | cuerpo cifrado
+ *   "VLTB" | version (1 byte) | envelope length (2 bytes) | envelope | encrypted body
  *
- * El sobre es un mensaje SK1 ([Sk1Header.FILE_VERSION]) con la clave del cuerpo. Este módulo no
- * interpreta ninguno de los dos.
+ * The envelope is an SK1 message ([Sk1Header.FILE_VERSION]) with the key of the body. This module does
+ * not interpret either of them.
  */
 object VltbFile {
 
     const val EXTENSION = "vltb"
 
-    /** Los chats no conocen la extensión: viaja como un archivo cualquiera. */
+    /** Chats don't know the extension: it travels as any other file. */
     const val MIME_TYPE = "application/octet-stream"
     const val CURRENT_VERSION = 1
 
-    /** Tamaño máximo del original. */
+    /** Maximum size of the original. */
     const val MAX_CONTENT_BYTES = 100L * 1024 * 1024
 
-    /** Para mostrarlo: 100 MiB se verían como "105 MB". */
+    /** For display: 100 MiB would be shown as "105 MB". */
     const val MAX_CONTENT_LABEL = "${MAX_CONTENT_BYTES / (1024 * 1024)} MB"
 
-    /** Tamaño máximo del `.vltb`: el original más lo que añaden el cifrado y la cabecera. */
+    /** Maximum size of the `.vltb`: the original plus what encryption and the header add. */
     const val MAX_FILE_BYTES = MAX_CONTENT_BYTES + 1024 * 1024
     private val MAGIC = "VLTB".toByteArray(Charsets.US_ASCII)
 
-    /** Muy por encima de un sobre real; evita reservar memoria por un archivo malicioso. */
+    /** Far above a real envelope; avoids allocating memory because of a malicious file. */
     private const val MAX_ENVELOPE_BYTES = 8 * 1024
 
     sealed interface Header {
@@ -43,10 +43,10 @@ object VltbFile {
         data object UnsupportedVersion : Header
     }
 
-    /** Escribe el principio; a continuación va el cuerpo. */
+    /** Writes the beginning; the body goes next. */
     fun writeHeader(output: OutputStream, envelope: String) {
         val bytes = envelope.toByteArray(Charsets.US_ASCII)
-        require(bytes.size in 1..MAX_ENVELOPE_BYTES) { "Sobre de ${bytes.size} bytes" }
+        require(bytes.size in 1..MAX_ENVELOPE_BYTES) { "Envelope of ${bytes.size} bytes" }
         DataOutputStream(output).apply {
             write(MAGIC)
             writeByte(CURRENT_VERSION)
@@ -58,7 +58,7 @@ object VltbFile {
 
     fun hasMagic(start: ByteArray): Boolean = start.size >= MAGIC.size && MAGIC.indices.all { start[it] == MAGIC[it] }
 
-    /** Si es válido, deja [input] al comienzo del cuerpo. */
+    /** If valid, leaves [input] at the start of the body. */
     fun readHeader(input: InputStream): Header {
         val data = DataInputStream(input)
         return try {

@@ -31,7 +31,7 @@ private sealed class LoginStep {
 @Composable
 fun LoginScreen(
         level: SecurityLevel,
-        /** null: se acaba de abrir la app. */
+        /** null: the app was just opened. */
         lockReason: LockReason?,
         entryController: EntryController,
         mainDataController: MainDataController,

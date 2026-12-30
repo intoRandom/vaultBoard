@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- core-ids/src/main/AndroidManifest.xml — qué puede consultar el IDS, sin QUERY_ALL_PACKAGES. -->
+<!-- core-ids/src/main/AndroidManifest.xml — what the IDS may query, without QUERY_ALL_PACKAGES. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <queries>
-        <!-- Gestores de root e inyección: la misma lista que RootChecks.PACKAGES. -->
+        <!-- Root and injection managers: the same list as RootChecks.PACKAGES. -->
         <package android:name="com.topjohnwu.magisk" />
         <package android:name="io.github.vvb2060.magisk" />
         <package android:name="io.github.huskydg.magisk" />
@@ -14,7 +14,7 @@
         <package android:name="com.koushikdutta.superuser" />
         <package android:name="org.lsposed.manager" />
 
-        <!-- Para saber qué servicio de accesibilidad está activo y si es del sistema. -->
+        <!-- To know which accessibility service is active and whether it belongs to the system. -->
         <intent>
             <action android:name="android.accessibilityservice.AccessibilityService" />
         </intent>

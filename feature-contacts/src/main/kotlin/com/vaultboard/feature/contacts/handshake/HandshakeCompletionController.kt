@@ -11,7 +11,7 @@ import com.vaultboard.coresession.data.MainDataController
 import com.vaultboard.coresession.data.SecureDataAccess
 
 /**
- * Une las reglas del intercambio ([QrHandshake]) con la DB y la clave privada protegida. Never touches
+ * Joins the exchange rules ([QrHandshake]) with the DB and the protected private key. Never touches
  * biometrics directly — the caller (CreateQrScreen / ScanQrScreen) already ran the critical-action gate
  * and hands over a DB_KEY access path plus the passphrase for the identity envelope.
  */
@@ -33,7 +33,7 @@ class HandshakeCompletionController(
         handshake.invite(this, mode, validity).also { mainDataController.refresh(this) }
     }
 
-    /** El QR de una invitación pendiente, para mostrarlo otra vez. null si ya no existe. */
+    /** The QR of a pending invitation, to show it again. null if it no longer exists. */
     suspend fun pendingInvitation(invitationId: Long, freshDbKeyForHigh: ByteArray? = null): QrPayload.Init? =
         dataAccess.transaction(freshDbKeyForHigh) {
             invitations.getById(invitationId)?.let { QrPayload.decode(it.payload) as QrPayload.Init }

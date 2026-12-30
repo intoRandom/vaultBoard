@@ -15,12 +15,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Archivo elegido para enviar. [size] es null si la app que lo ofrece no lo dice. */
+/** File chosen to be sent. [size] is null if the app offering it does not say. */
 data class Attachment(val uri: Uri, val name: String, val mimeType: String, val size: Long?)
 
 /**
- * Lee el archivo elegido y deja su versión cifrada lista para compartir (definitions.md §14). El
- * original nunca se copia: se cifra según se lee, y en disco solo queda el resultado.
+ * Reads the chosen file and leaves its encrypted version ready to share (definitions.md §14). The
+ * original is never copied: it is encrypted as it is read, and only the result stays on disk.
  */
 class OutgoingFiles(context: Context) {
 
@@ -41,11 +41,11 @@ class OutgoingFiles(context: Context) {
         Attachment(uri, name?.takeIf { it.isNotBlank() } ?: "file", resolver.getType(uri) ?: VltbFile.MIME_TYPE, size)
     }
 
-    /** El nombre real solo viaja cifrado: el del archivo compartido es aleatorio. */
+    /** The real name only travels encrypted: the shared file's name is random. */
     suspend fun encrypt(attachment: Attachment, key: ByteArray, envelope: String): Uri =
         SharedCopies.create(appContext, "${UUID.randomUUID()}.${VltbFile.EXTENSION}") { output ->
             val job = currentCoroutineContext()
-            val input = resolver.openInputStream(attachment.uri) ?: throw IOException("No se pudo abrir el archivo")
+            val input = resolver.openInputStream(attachment.uri) ?: throw IOException("Could not open the file")
             input.use {
                 VltbFile.writeHeader(output, envelope)
                 FileCipher.encrypt(key, it, output, VltbFile.MAX_CONTENT_BYTES, onChunk = { job.ensureActive() })

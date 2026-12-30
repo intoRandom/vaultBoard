@@ -8,22 +8,22 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 
-/** Ata una clave derivada de la passphrase a este teléfono: sin él no se puede comprobar ninguna. */
+/** Binds a key derived from the passphrase to this phone: without it, no passphrase can be checked. */
 interface DeviceSecret {
-    /** [createIfMissing]: solo al proteger algo nuevo. Si falta al abrir, lanza: otra clave no serviría. */
+    /** [createIfMissing]: only when protecting something new. If missing when opening, it throws: another key would be useless. */
     fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray
 }
 
 /**
- * Clave HMAC de Android Keystore, que no se puede extraer. No pide autenticación: la passphrase se comprueba
- * antes de la huella. Nunca se reemplaza ni se borra, porque lo ya protegido con ella no se podría abrir.
+ * Android Keystore HMAC key, which cannot be extracted. It does not require authentication: the passphrase is
+ * checked before the fingerprint. It is never replaced or deleted, because what it protects could not be opened.
  */
 class KeystoreDeviceSecret(private val keyAlias: String = PASSPHRASE_KEY_ALIAS) : DeviceSecret {
 
     override fun bind(key: ByteArray, createIfMissing: Boolean): ByteArray = synchronized(lock) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (createIfMissing && !keyStore.containsAlias(keyAlias)) create()
-        val secret = checkNotNull(keyStore.getKey(keyAlias, null)) { "Falta la clave '$keyAlias'" }
+        val secret = checkNotNull(keyStore.getKey(keyAlias, null)) { "Missing key '$keyAlias'" }
         Mac.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256).run {
             init(secret)
             doFinal(key)
@@ -41,7 +41,7 @@ class KeystoreDeviceSecret(private val keyAlias: String = PASSPHRASE_KEY_ALIAS) 
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val PASSPHRASE_KEY_ALIAS = "vaultboard_passphrase_key"
 
-        /** Crearla dos veces a la vez dejaría inservible la primera. */
+        /** Creating it twice at the same time would make the first one useless. */
         val lock = Any()
     }
 }

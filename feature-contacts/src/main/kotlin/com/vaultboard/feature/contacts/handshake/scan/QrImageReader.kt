@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Lee el QR de una imagen ya elegida, con el mismo [QrCodeReader] que la cámara. */
+/** Reads the QR of an already chosen image, with the same [QrCodeReader] as the camera. */
 internal suspend fun readQrFromImage(context: Context, uri: Uri): QrScanResult = try {
     val bitmap = withContext(Dispatchers.IO) {
         decodeReducedImage(ImageDecoder.createSource(context.contentResolver, uri), readablePixels = true)

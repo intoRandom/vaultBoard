@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-/** Resúmenes y HMAC del protocolo. Varias partes equivalen a sus bytes seguidos. */
+/** The protocol's digests and HMAC. Several parts are equivalent to their bytes concatenated. */
 internal object Hashes {
 
     fun sha256(vararg parts: ByteArray): ByteArray = digest("SHA-256", parts)
@@ -27,9 +27,9 @@ internal object Hashes {
         }
 }
 
-/** Orden byte a byte sin signo: fija el mismo orden de claves en los dos teléfonos. */
+/** Unsigned byte-by-byte order: fixes the same key order on both phones. */
 internal fun compareUnsigned(a: ByteArray, b: ByteArray): Int {
-    require(a.size == b.size) { "Claves de distinto tamaño" }
+    require(a.size == b.size) { "Keys of different sizes" }
     for (i in a.indices) {
         val difference = (a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF)
         if (difference != 0) return difference

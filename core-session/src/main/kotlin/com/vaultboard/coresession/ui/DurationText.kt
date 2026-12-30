@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.vaultboard.corei18n.R
 
-/** "30 seconds", "1 minute", "24 hours"… en la unidad más grande que dé un número entero. */
+/** "30 seconds", "1 minute", "24 hours"… in the largest unit that gives a whole number. */
 fun Resources.durationText(ms: Long): String {
     fun text(@PluralsRes unit: Int, amount: Long) = getQuantityString(unit, amount.toInt(), amount.toInt())
     val seconds = ms / 1_000
@@ -21,13 +21,13 @@ fun Resources.durationText(ms: Long): String {
     }
 }
 
-/** Tiempo que falta, redondeado hacia arriba: en segundos el último minuto y en minutos antes. */
+/** Time left, rounded up: in seconds during the last minute and in minutes before that. */
 internal fun Resources.waitText(ms: Long): String {
     val unit = if (ms > 60_000) 60_000 else 1_000
     return durationText((ms + unit - 1) / unit * unit)
 }
 
-/** Fecha y hora cortas, con el formato del teléfono. */
+/** Short date and time, in the phone's format. */
 @Composable
 fun dateTimeText(time: Long): String = DateUtils.formatDateTime(
     LocalContext.current, time,

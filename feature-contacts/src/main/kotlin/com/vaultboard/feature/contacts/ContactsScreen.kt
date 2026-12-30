@@ -99,7 +99,7 @@ fun ContactsScreen(
         return
     }
 
-    // Por id: tras editarlo se ven los datos nuevos, y si se elimina vuelve a la lista.
+    // By id: after editing it the new data is shown, and if it is deleted it returns to the list.
     mainData.contacts.firstOrNull { it.id == selectedContactId }?.let { contact ->
         ContactDetailsScreen(
                 contact = contact,
@@ -115,11 +115,11 @@ fun ContactsScreen(
         return
     }
 
-    // Las que caducaron desde la última carga ya no sirven: se borran al crear otra o al desbloquear.
+    // Those that expired since the last load are no longer valid: they are deleted when creating another or unlocking.
     val now = System.currentTimeMillis()
     val invitations = mainData.invitations.filter { now < it.period.expiresAt }
 
-    // Por id: si se usa, se cancela o caduca, vuelve a la lista.
+    // By id: if it is used, cancelled or expires, it returns to the list.
     invitations.firstOrNull { it.id == selectedInvitationId }?.let { invitation ->
         PendingInvitationScreen(
                 invitation = invitation,
@@ -174,7 +174,7 @@ fun ContactsScreen(
                                     }
                                 }
                             },
-                            // Sin invitaciones, la lista de contactos no necesita separarse de nada.
+                            // Without invitations, the contact list does not need to be separated from anything.
                             if (invitations.isEmpty()) null else {
                                 {
                                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

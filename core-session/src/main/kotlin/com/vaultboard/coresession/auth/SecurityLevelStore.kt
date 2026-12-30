@@ -27,15 +27,15 @@ private const val STORE_NAME = "security_level"
 private val Context.securityLevelDataStore by preferencesDataStore(name = STORE_NAME)
 
 /**
- * Persists the only things the app is allowed to know before unlocking the DB (doc: "lo unico
- * que deberia saber la app es el level_app"):
+ * Persists the only things the app is allowed to know before unlocking the DB (doc: "the only
+ * thing the app should know is level_app"):
  * - level_app: which login UI to show.
  * - the DB_KEY's PassphraseEnvelope: needed to even begin deriving DB_KEY (chicken-and-egg —
  *   it can't live inside the DB it unlocks). Base64-encoded, plain storage; the envelope's own
  *   AEAD is what protects it, not this store.
- * - el sobre nuevo de la clave propia, que la DB quizá no llegó a guardar: solo mientras dura un cambio
- *   de seguridad ([SecurityUpdate]).
- * - las passphrases incorrectas seguidas ([PassphraseAttempts]).
+ * - the own key's new envelope, which the DB may not have saved yet: only while a security change
+ *   lasts ([SecurityUpdate]).
+ * - the consecutive incorrect passphrases ([PassphraseAttempts]).
  */
 class SecurityLevelStore internal constructor(private val store: DataStore<Preferences>, private val directory: File) {
 
@@ -66,8 +66,8 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
         store.data.firstOrNull()?.let(::attempts) ?: PassphraseAttempts(0, 0)
 
     /**
-     * Cuenta el intento antes de comprobarlo, para que cerrar la app a mitad no lo oculte; si acierta, se
-     * borra con [clearPassphraseAttempts]. Si aún toca esperar, lanza [TooManyAttemptsException].
+     * Counts the attempt before checking it, so that closing the app halfway does not hide it; if correct, it
+     * is cleared with [clearPassphraseAttempts]. If still waiting, throws [TooManyAttemptsException].
      */
     internal suspend fun beginPassphraseAttempt(elapsed: Long) {
         store.edit {
@@ -89,7 +89,7 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     private fun attempts(prefs: Preferences) =
         PassphraseAttempts(prefs[failedKey] ?: 0, prefs[failedElapsedKey] ?: 0)
 
-    /** Todo en una sola escritura: o queda completo o no queda nada. */
+    /** All in a single write: either it is complete or nothing remains. */
     internal suspend fun writeSecurity(level: SecurityLevel, envelope: PassphraseEnvelope, pendingIdentity: PassphraseEnvelope?) {
         store.edit {
             it[levelKey] = level.ordinal
@@ -107,14 +107,14 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     }
 
     /**
-     * DataStore reemplaza el archivo sin asegurar el cambio de nombre: si el teléfono se apagara, la DB
-     * podría conservar un cambio que aquí se perdió.
+     * DataStore replaces the file without making the rename durable: if the phone lost power, the DB
+     * could keep a change that was lost here.
      */
     private suspend fun flushDirectory() = withContext(Dispatchers.IO) {
         try {
             FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
         } catch (e: IOException) {
-            // El sistema de archivos no lo admite: el archivo ya está escrito igualmente.
+            // The file system does not support it: the file is already written anyway.
         }
     }
 }
@@ -135,7 +135,7 @@ private class EnvelopeKeys(name: String) {
         )
     }
 
-    /** null lo borra. Al pasar a Medium/High se descarta la clave precalculada de Low. */
+    /** null deletes it. When moving to Medium/High, Low's precomputed key is discarded. */
     fun write(prefs: MutablePreferences, envelope: PassphraseEnvelope?) {
         fun put(key: Preferences.Key<String>, value: ByteArray?) {
             if (value == null) prefs.remove(key) else prefs[key] = Base64.getEncoder().encodeToString(value)

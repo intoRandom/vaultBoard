@@ -3,14 +3,14 @@
 package com.vaultboard.coresession.auth
 
 /**
- * Passphrases incorrectas desde la última correcta, y cuándo se probó la última, en milisegundos desde que se
- * encendió el teléfono (SystemClock.elapsedRealtime): la hora y los ajustes del sistema se pueden cambiar.
+ * Incorrect passphrases since the last correct one, and when the last one was tried, in milliseconds since the
+ * phone was turned on (SystemClock.elapsedRealtime): the system's time and settings can be changed.
  */
 data class PassphraseAttempts internal constructor(val failed: Int, internal val lastElapsed: Long) {
 
     /**
-     * Cuánto falta para poder probar otra. Si el reloj retrocedió, el teléfono se reinició y la espera empieza de
-     * nuevo. Un reinicio que no se note porque el reloj ya superó [lastElapsed] solo puede alargarla.
+     * How long until another one can be tried. If the clock went backwards, the phone was restarted and the wait
+     * starts over. A restart that goes unnoticed because the clock already passed [lastElapsed] can only extend it.
      */
     internal fun waitMs(elapsed: Long): Long {
         if (failed < FREE) return 0
@@ -25,5 +25,5 @@ data class PassphraseAttempts internal constructor(val failed: Int, internal val
     }
 }
 
-/** Hay que esperar [waitMs] para probar otra passphrase. */
+/** [waitMs] must pass before trying another passphrase. */
 class TooManyAttemptsException(val waitMs: Long) : Exception()

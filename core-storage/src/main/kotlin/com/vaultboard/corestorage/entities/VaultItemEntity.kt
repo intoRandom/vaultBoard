@@ -8,11 +8,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Elemento del vault (definitions.md §15). Un texto solo usa [text]; un archivo, las columnas que le
- * siguen: su contenido cifrado está en disco como [storedName] y se abre con [fileKey]. [sourceTag]
- * identifica el mensaje con el que llegó.
+ * Vault item (definitions.md §15). A text only uses [text]; a file, the columns that follow it: its
+ * encrypted content is on disk as [storedName] and is opened with [fileKey]. [sourceTag] identifies the
+ * message it came with.
  *
- * [contactName] solo se usa cuando el contacto ya no existe.
+ * [contactName] is only used when the contact no longer exists.
  */
 @Entity(
     tableName = "vault_items",
@@ -41,7 +41,7 @@ internal class VaultItemEntity(
     val sourceTag: ByteArray? = null
 ) {
     companion object {
-        /** Valores persistidos: no reutilizar. */
+        /** Persisted values: do not reuse. */
         const val TYPE_TEXT = 0
         const val TYPE_FILE = 1
     }

@@ -38,7 +38,7 @@ import java.io.OutputStream
 
 private const val PNG = "image/png"
 
-/** Los dos códigos del intercambio; ambos pueden mostrarse en persona o enviarse a distancia. */
+/** The two codes of the exchange; both can be shown in person or sent remotely. */
 internal enum class QrKind(
     @param:StringRes val image: Int,
     @param:StringRes val description: Int,
@@ -50,8 +50,8 @@ internal enum class QrKind(
 }
 
 /**
- * QR con sus instrucciones y las opciones de compartir y descargar. Compartir lleva a otra app y por
- * tanto bloquea esta: ningún paso posterior depende de que el código siga en pantalla.
+ * QR with its instructions and the share and download options. Sharing leads to another app and therefore
+ * locks this one: no later step depends on the code still being on screen.
  */
 @Composable
 internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) {
@@ -61,7 +61,7 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) 
     var exporting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
 
-    /** E/S fuera del hilo principal; un fallo se muestra aquí sin perder el código. */
+    /** I/O off the main thread; a failure is shown here without losing the code. */
     fun export(@StringRes failure: Int?, action: suspend () -> Unit) {
         exporting = true
         error = null
@@ -78,7 +78,7 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) 
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(kind.image),
-            // A todo el ancho: un código denso necesita los cuadros lo más grandes posible.
+            // Full width: a dense code needs its modules as large as possible.
             modifier = Modifier.fillMaxWidth()
         )
         expiresAt?.let {
@@ -117,5 +117,5 @@ internal fun ShareableQr(bitmap: Bitmap, kind: QrKind, expiresAt: Long? = null) 
 private fun QrKind.fileName() = "vaultboard_${filePrefix}_${System.currentTimeMillis()}.png"
 
 private fun Bitmap.writePng(output: OutputStream) {
-    if (!compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("No se pudo escribir la imagen")
+    if (!compress(Bitmap.CompressFormat.PNG, 100, output)) throw IOException("Could not write the image")
 }

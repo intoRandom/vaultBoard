@@ -33,7 +33,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Ana invita y Luis responde, cada uno con sus propios datos. Los códigos viajan como bytes, igual que en un QR. */
+/** Ana invites and Luis answers, each with their own data. The codes travel as bytes, just like in a QR. */
 class QrHandshakeTest {
 
     private var clock = 1_798_000_000_000L
@@ -61,7 +61,7 @@ class QrHandshakeTest {
         suspend fun reply(code: ByteArray): ByteArray =
             QrPayload.encode((scan(code) as HandshakeResult.Completed).response!!)
 
-        /** La más nueva. */
+        /** The newest one. */
         fun session(): RatchetState = db.sessions.values.last()
 
         fun renewing() = db.sessions.size > 1
@@ -74,7 +74,7 @@ class QrHandshakeTest {
             sent.wireText
         }
 
-        /** null si no se puede leer. */
+        /** null if it cannot be read. */
         suspend fun read(wire: String): String? = with(db) {
             val matches = engine.identifyAll(wire, contacts.getAll(), sessionsOf = ratchetStates.getAll()::get)
             val opened = engine.decryptFirst(matches) ?: return null
@@ -117,7 +117,7 @@ class QrHandshakeTest {
         assertTrue(ana.db.pending.isEmpty())
     }
 
-    /** F1: una respuesta vieja no devuelve a una sesión anterior, ni siquiera tras borrar al contacto. */
+    /** F1: an old response does not bring back an earlier session, not even after deleting the contact. */
     @Test
     fun usedReply_isRejected_andKeepsTheCurrentSession() = forEachMode { mode, ana, luis ->
         val oldReply = luis.reply(ana.invite(mode))
@@ -176,13 +176,13 @@ class QrHandshakeTest {
 
         clock = start + 15 * minute
         assertEquals(CodeRejection.EXPIRED, rejected(ana.scan(reply)))
-        // Quien responde admite 5 minutos de diferencia entre los relojes.
+        // The responder allows a 5-minute difference between the clocks.
         assertTrue(Phone().inspect(invitation) is ScannedCode.Usable)
         clock = start + 20 * minute
         assertEquals(CodeRejection.EXPIRED, rejected(Phone().inspect(invitation)))
         assertEquals(CodeRejection.EXPIRED, rejected(Phone().scan(invitation)))
 
-        ana.invite(mode) // al crear otra se borra la caducada, no la de 7 días
+        ana.invite(mode) // creating another one deletes the expired one, not the 7-day one
         assertEquals(2, ana.db.pending.size)
         clock = start + InvitationValidity.DAYS_7.millis - 1
         assertTrue(ana.scan(longReply) is HandshakeResult.Completed)
@@ -198,13 +198,13 @@ class QrHandshakeTest {
     }
 
     /**
-     * F6, F10, F12 y F26: se cambia cada parte de la invitación. Si Luis aún puede responder, Ana no
-     * encuentra a qué invitación corresponde. La suya sigue sirviendo.
+     * F6, F10, F12 and F26: each part of the invitation is changed. If Luis can still answer, Ana cannot find
+     * which invitation it corresponds to. Hers is still valid.
      */
     @Test
     fun alteredInvitation_neverCompletes() = forEachMode { mode, ana, luis ->
         val invitation = ana.invite(mode)
-        // clave, clave temporal, fecha, duración y clave ML-KEM
+        // key, ephemeral key, date, duration and ML-KEM key
         val positions = listOf(10, 40, 70, 74) + if (mode == RatchetMode.POST_QUANTUM) listOf(80, 1000) else emptyList()
         for (position in positions) {
             val result = Phone().scan(invitation.changed(position))
@@ -215,7 +215,7 @@ class QrHandshakeTest {
         assertTrue(ana.scan(luis.reply(invitation)) is HandshakeResult.Completed)
     }
 
-    /** El atacante corrige además la referencia a la invitación, que es pública. */
+    /** The attacker also fixes the reference to the invitation, which is public. */
     @Test
     fun alteredInvitation_withItsReferenceFixed_failsTheSeal() = forEachMode { mode, ana, luis ->
         val invitation = ana.invite(mode)
@@ -229,7 +229,7 @@ class QrHandshakeTest {
         assertEquals(1, ana.db.pending.size)
     }
 
-    /** Quien responde no puede notarlo: su sesión queda sin confirmar, y quien invitó rechaza la respuesta. */
+    /** The responder cannot notice it: their session stays unconfirmed, and the inviter rejects the response. */
     @Test
     fun swappedKemKey_leavesTheResponderUnconfirmed() = runBlocking<Unit> {
         val invitation = QrPayload.decode(ana.invite(RatchetMode.POST_QUANTUM)) as QrPayload.Init
@@ -267,7 +267,7 @@ class QrHandshakeTest {
     @Test
     fun alteredReply_isRejected_withoutUsingUpTheInvitation() = forEachMode { mode, ana, luis ->
         val reply = luis.reply(ana.invite(mode))
-        // clave, clave temporal, cifrado ML-KEM y sello
+        // key, ephemeral key, ML-KEM ciphertext and seal
         for (position in listOf(10, 60, reply.size - 20, reply.size - 1)) {
             assertEquals("$mode $position", CodeRejection.ALTERED, rejected(ana.scan(reply.changed(position))))
         }
@@ -313,7 +313,7 @@ class QrHandshakeTest {
         assertSameSession(ana.session(), luis.session())
     }
 
-    /** Ana y Luis ya se escriben. */
+    /** Ana and Luis are already writing to each other. */
     private suspend fun connect(mode: RatchetMode, ana: Phone, luis: Phone) {
         ana.scan(luis.reply(ana.invite(mode)))
         assertEquals("1", luis.read(ana.write("1")))
@@ -321,7 +321,7 @@ class QrHandshakeTest {
         assertFalse(ana.renewing() || luis.renewing())
     }
 
-    /** F1: cualquiera que tenga la clave pública de Ana puede hacer una invitación en su nombre. */
+    /** F1: anyone who has Ana's public key can make an invitation in her name. */
     @Test
     fun forgedInvitation_doesNotCutTheConversation() = forEachMode { mode, ana, luis ->
         connect(mode, ana, luis)
@@ -355,7 +355,7 @@ class QrHandshakeTest {
         ana.scan(reply)
         assertTrue(ana.renewing() && luis.renewing())
 
-        // Cruzados: Luis aún escribe con la anterior y Ana ya con la nueva.
+        // Crossed: Luis still writes with the previous one and Ana already with the new one.
         val fromLuis = luis.write("con la anterior")
         val fromAna = ana.write("con la nueva")
         assertEquals("con la anterior", ana.read(fromLuis))
@@ -369,7 +369,7 @@ class QrHandshakeTest {
         assertSameSession(ana.session(), luis.session())
     }
 
-    /** Sin nada confirmado que conservar, la última respuesta sustituye a la anterior. */
+    /** With nothing confirmed to keep, the last response replaces the previous one. */
     @Test
     fun answeringAgain_beforeTheFirstMessage_usesTheLastAnswer() = forEachMode { mode, ana, luis ->
         luis.reply(ana.invite(mode))
@@ -388,7 +388,7 @@ class QrHandshakeTest {
         assertTrue(luis.scan(invitation, "x") is HandshakeResult.NameTaken)
         val reply = QrPayload.encode((luis.scan(invitation, "Ana PQ") as HandshakeResult.Completed).response!!)
         assertTrue(ana.scan(reply, "luis") is HandshakeResult.NameTaken)
-        assertEquals(1, ana.db.pending.size) // corregir el nombre no gasta la invitación
+        assertEquals(1, ana.db.pending.size) // correcting the name does not use up the invitation
         ana.scan(reply, "Luis PQ")
         assertEquals(2, ana.db.people.size)
     }
@@ -405,23 +405,23 @@ class QrHandshakeTest {
     }
 }
 
-/** DB en memoria. Copia lo que se guarda y lo que se lee, como la real: el código zeroiza sus claves. */
+/** In-memory DB. It copies what is saved and what is read, like the real one: the code zeroizes its keys. */
 private class FakeDb(own: StoredIdentity) : SecureTransaction {
     val people = linkedMapOf<Long, Contact>()
     val sessions = sortedMapOf<Long, RatchetState>()
     val pending = linkedMapOf<Long, PendingInvitation>()
     private var nextId = 1L
 
-    override val vault: VaultRepository get() = error("no se usa")
+    override val vault: VaultRepository get() = error("not used")
 
     override val identity = object : IdentityRepository {
         override suspend fun get() = own
-        override suspend fun save(identity: StoredIdentity) = error("no se usa")
+        override suspend fun save(identity: StoredIdentity) = error("not used")
     }
 
     override val settings = object : SettingsRepository {
         override suspend fun getSecurityLevel() = SecurityLevel.LOW
-        override suspend fun setSecurityLevel(level: SecurityLevel) = error("no se usa")
+        override suspend fun setSecurityLevel(level: SecurityLevel) = error("not used")
     }
 
     override val contacts = object : ContactRepository {
@@ -434,10 +434,10 @@ private class FakeDb(own: StoredIdentity) : SecureTransaction {
             people[id] = with(contact) { Contact(id, name, publicKey, fingerprint, ratchetMode, verified) }
             return id
         }
-        override suspend fun update(contact: Contact) = error("no se usa")
+        override suspend fun update(contact: Contact) = error("not used")
         override suspend fun rename(contactId: Long, name: String) = change(contactId, name = name)
         override suspend fun setVerified(contactId: Long, verified: Boolean) = change(contactId, verified = verified)
-        override suspend fun deleteById(contactId: Long) = error("no se usa")
+        override suspend fun deleteById(contactId: Long) = error("not used")
         override suspend fun getById(contactId: Long) = people[contactId]
         override suspend fun getAll() = people.values.toList()
         override suspend fun getAllSummaries() = people.values.map { it.summary() }

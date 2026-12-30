@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
 private const val REQUEST_CODE = 1001
 
 /**
- * Dos avisos para la misma hora: uno propio, puntual mientras el teléfono está despierto, y una alarma del
- * sistema por si se suspende. La alarma puede llegar minutos tarde (no se pide permiso de alarmas exactas).
+ * Two notices for the same time: our own, punctual while the phone is awake, and a system alarm in case it
+ * is suspended. The alarm may arrive minutes late (the exact alarm permission is not requested).
  */
 internal class SessionAlarm(private val context: Context) : TimeoutAlarm {
 

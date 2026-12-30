@@ -33,9 +33,9 @@ import com.vaultboard.coreui.components.LoadingBlock
 import com.vaultboard.coreui.components.PrimaryButton
 
 /**
- * Escanea antes de mostrar [content] (definitions.md §11). Al desbloquear o configurar, las alertas
- * se confirman con la huella. Con la sesión ya abierta, una alerta que el usuario no ha
- * visto la cierra: el siguiente desbloqueo la mostrará.
+ * Scans before showing [content] (definitions.md §11). When unlocking or setting up, alerts are
+ * confirmed with the fingerprint. With the session already open, an alert the user has not
+ * seen closes it: the next unlock will show it.
  */
 @Composable
 internal fun RiskGate(mode: AuthBlockMode, content: @Composable () -> Unit) {
@@ -66,9 +66,9 @@ internal fun RiskGate(mode: AuthBlockMode, content: @Composable () -> Unit) {
 }
 
 /**
- * Se confirma con huella o PIN del teléfono: un servicio de accesibilidad, que puede ser lo detectado, sabe
- * leer esta pantalla y pulsar sus botones, pero no responder al aviso del sistema. Ese aviso repite qué se
- * ha detectado, para que nadie lo confunda con el desbloqueo normal.
+ * Confirmed with the fingerprint or phone PIN: an accessibility service, which may be what was detected, can
+ * read this screen and press its buttons, but not answer the system prompt. That prompt repeats what was
+ * detected, so that nobody mistakes it for the normal unlock.
  */
 @Composable
 private fun RiskWarning(alerts: List<Alert>, onConfirmed: () -> Unit) {
@@ -84,7 +84,7 @@ private fun RiskWarning(alerts: List<Alert>, onConfirmed: () -> Unit) {
     )
 
     fun confirm() {
-        // Otra app podría pulsar el botón: el aviso no debe salir sobre ella.
+        // Another app could press the button: the prompt must not appear over it.
         if (confirming || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         confirming = true
         error = null

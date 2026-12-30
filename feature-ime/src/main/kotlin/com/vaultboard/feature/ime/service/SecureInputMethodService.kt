@@ -27,16 +27,16 @@ import kotlinx.coroutines.withContext
 private const val INSERTION_CHECK_CHARS = 64
 
 /**
- * Teclado de vaultBoard: LatinIME (módulo keyboard-latin) más el cableado propio. El panel cripto
- * es una pantalla aparte: aquí solo se abre ([CryptoPanel.open]) y se inserta su resultado al
- * volver a la app de origen.
+ * vaultBoard's keyboard: LatinIME (keyboard-latin module) plus our own wiring. The crypto panel is a
+ * separate screen: here it is only opened ([CryptoPanel.open]) and its result inserted when returning
+ * to the source app.
  *
- * El nombre de la clase no debe cambiar: Android lo guarda como teclado activado por el usuario.
+ * The class name must not change: Android stores it as the keyboard the user enabled.
  */
 class SecureInputMethodService : LatinIME() {
 
-    // Red de seguridad: un fallo no previsto no cierra el teclado ni cancela el resto del trabajo.
-    // Solo se registra el tipo: el mensaje de la excepción podría contener datos del usuario.
+    // Safety net: an unexpected failure does not close the keyboard or cancel the rest of the work.
+    // Only the type is logged: the exception message could contain user data.
     private val serviceScope =
         CoroutineScope(
             SupervisorJob() +
@@ -46,7 +46,7 @@ class SecureInputMethodService : LatinIME() {
 
     private lateinit var session: SessionComponents
 
-    /** Paquete dueño del campo activo. */
+    /** Package that owns the active field. */
     private var editorPackage: String? = null
     private val inOwnUi: Boolean
         get() = editorPackage == packageName
@@ -57,7 +57,7 @@ class SecureInputMethodService : LatinIME() {
     private var pasteEncryptedKey: View? = null
 
     private var insertionJob: Job? = null
-    /** Enviado a un campo que no permite comprobarlo: repetirlo solo podría duplicarlo. */
+    /** Sent to a field that does not allow checking it: repeating it could only duplicate it. */
     private var unverifiedInsertion: PendingInsertion.Pending? = null
 
     override fun onCreate() {
@@ -70,11 +70,11 @@ class SecureInputMethodService : LatinIME() {
             }
         }
         serviceScope.launch { CryptoPanel.pendingInsertion.pending.collect { updateStripKeys() } }
-        // Al ocultarse ya lo olvida. En otra app sigue haciendo falta: se está escribiendo ahí.
+        // It already forgets it when hidden. In another app it is still needed: the user is typing there.
         serviceScope.launch { session.sessionVault.invalidations.collect { if (inOwnUi) forgetTypedText() } }
     }
 
-    /** LatinIME recrea la vista al cambiar de tema: los botones se añaden cada vez. */
+    /** LatinIME recreates the view when the theme changes: the buttons are added every time. */
     override fun setInputView(view: View) {
         super.setInputView(view)
         val strip = suggestionStripView ?: return
@@ -106,16 +106,16 @@ class SecureInputMethodService : LatinIME() {
     }
 
     /**
-     * Inserta el texto cifrado y solo lo descarta si consta que llegó: commitText puede devolver
-     * true aunque el campo ya no exista. Si no llegó, el botón de pegar sigue visible.
+     * Inserts the encrypted text and only discards it if it is known to have arrived: commitText may return
+     * true even if the field no longer exists. If it did not arrive, the paste button stays visible.
      */
     private fun insert(pending: PendingInsertion.Pending) {
         if (insertionJob?.isActive == true) return
         val connection = currentInputConnection ?: return
         insertionJob = serviceScope.launch {
             val tail = pending.text.takeLast(INSERTION_CHECK_CHARS)
-            val textInField = withContext(Dispatchers.IO) { // lectura síncrona contra la otra app
-                // LatinIME escribe la palabra en curso como provisional: sin esto, la reemplazaría.
+            val textInField = withContext(Dispatchers.IO) { // synchronous read against the other app
+                // LatinIME writes the current word as provisional: without this, it would be replaced.
                 connection.finishComposingText()
                 if (!connection.commitText(pending.text, 1)) return@withContext ""
                 connection.getTextBeforeCursor(tail.length, 0)?.toString()
@@ -134,9 +134,9 @@ class SecureInputMethodService : LatinIME() {
             ?.let(::insert)
     }
 
-    /** La app puede recuperar el campo sin mostrar el teclado: basta con que haya conexión. */
+    /** The app may get the field back without showing the keyboard: having a connection is enough. */
     override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
-        // Texto que ya había en el campo: LatinIME no lo usa, y lo conservaría con el teclado dibujado.
+        // Text already in the field: LatinIME does not use it, and would keep it while the keyboard is drawn.
         editorInfo?.setInitialSurroundingText("")
         super.onStartInput(editorInfo, restarting)
         tryAutoInsert(editorInfo)
@@ -149,11 +149,11 @@ class SecureInputMethodService : LatinIME() {
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         editorPackage = editorInfo?.packageName
         passwordField = CapturePolicy.isPasswordField(editorInfo?.inputType ?: InputType.TYPE_NULL)
-        updateCaptureBlock() // antes de mostrar nada
+        updateCaptureBlock() // before showing anything
         super.onStartInputView(editorInfo, restarting)
 
-        // Las pantallas propias no son un host: si lo fueran, escribir en el panel invalidaría la
-        // sesión abierta para la app de mensajería.
+        // Our own screens are not a host: if they were, typing in the panel would invalidate the
+        // session opened for the messaging app.
         val host = editorPackage
         if (host != null && !inOwnUi) session.onKeyboardShownIn(host)
         updateStripKeys()
@@ -162,7 +162,7 @@ class SecureInputMethodService : LatinIME() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        // Con el panel o la Main App en pantalla, el timer lo gobiernan ellos.
+        // With the panel or the Main App on screen, they govern the timer.
         if (!inOwnUi && !CryptoPanel.isOpen) session.onKeyboardHiddenIn(editorPackage)
     }
 

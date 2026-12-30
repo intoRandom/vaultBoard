@@ -28,13 +28,13 @@ import kotlinx.coroutines.delay
 internal const val MAX_ZOOM = 5f
 internal const val DOUBLE_TAP_ZOOM = 2.5f
 
-/** Sin gestos durante este tiempo, la vista se considera quieta. */
+/** With no gestures during this time, the view is considered still. */
 private const val SETTLED_MS = 200L
 
-/** Ampliación actual. [offset]: distancia del centro del contenido al centro de la vista. */
+/** Current zoom. [offset]: distance from the center of the content to the center of the view. */
 internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero) {
 
-    /** Dónde queda el contenido, que a escala 1 cabe entero en [view]. */
+    /** Where the content ends up; at scale 1 it fits entirely in [view]. */
     fun contentRect(view: Size, ratio: Float): Rect {
         val fitted = if (view.width / view.height > ratio) Size(view.height * ratio, view.height)
         else Size(view.width, view.width / ratio)
@@ -42,7 +42,7 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
         return Rect(Offset(view.width - size.width, view.height - size.height) / 2f + offset, size)
     }
 
-    /** Dentro de los límites: ni más pequeño que la vista, ni con huecos a un lado y contenido oculto al otro. */
+    /** Within limits: neither smaller than the view, nor with gaps on one side and hidden content on the other. */
     fun within(view: Size, ratio: Float): Zoom {
         val limited = copy(scale = scale.coerceIn(1f, MAX_ZOOM))
         val size = limited.contentRect(view, ratio).size
@@ -51,7 +51,7 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
         return limited.copy(offset = Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY)))
     }
 
-    /** Amplía por [factor] sin mover lo que hay bajo [point] (en la vista) y desplaza [pan]. */
+    /** Zooms by [factor] without moving what is under [point] (in the view) and shifts by [pan]. */
     fun transformed(factor: Float, point: Offset, pan: Offset, view: Size, ratio: Float): Zoom {
         val newScale = (scale * factor).coerceIn(1f, MAX_ZOOM)
         val fromCenter = point - Offset(view.width, view.height) / 2f
@@ -64,10 +64,11 @@ internal data class Zoom(val scale: Float = 1f, val offset: Offset = Offset.Zero
 }
 
 /**
- * Amplía y desplaza lo que dibuja [draw], con dos dedos, doble toque o arrastrando. No sabe qué es: [draw]
- * recibe el sitio que ocupa todo el contenido, de proporción [ratio]. Con otra [contentKey] vuelve a escala 1.
+ * Zooms and moves what [draw] draws, with two fingers, a double tap or by dragging. It does not know what it
+ * is: [draw] receives the place taken by the whole content, of proportion [ratio]. With another [contentKey] it
+ * returns to scale 1.
  *
- * [onSettled] se llama al parar, con ese mismo sitio y el tamaño de la vista; se cancela si se vuelve a mover.
+ * [onSettled] is called when it stops, with that same place and the view size; it is cancelled if it moves again.
  */
 @Composable
 fun ZoomableBox(
@@ -102,7 +103,7 @@ fun ZoomableBox(
                 }
             }
     ) {
-        // Al girar el teléfono cambian los límites.
+        // Rotating the phone changes the limits.
         if (!size.isEmpty()) draw(zoom.within(size, ratio).contentRect(size, ratio))
     }
 }

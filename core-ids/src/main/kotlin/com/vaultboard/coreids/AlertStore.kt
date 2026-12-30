@@ -22,8 +22,8 @@ private val Context.alertsDataStore by preferencesDataStore(
 private val ALERTS = stringSetPreferencesKey("alerts")
 
 /**
- * Historial de alertas. Fuera de la DB cifrada porque se lee antes de desbloquear. Un fallo de disco
- * no impide entrar: nada se considera silenciado y la alerta se muestra.
+ * Alert history. Outside the encrypted DB because it is read before unlocking. A disk failure does not
+ * prevent entry: nothing is considered muted and the alert is shown.
  */
 internal class AlertStore(private val context: Context) {
 

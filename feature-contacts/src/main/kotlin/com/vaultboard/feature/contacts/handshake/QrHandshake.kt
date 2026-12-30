@@ -22,23 +22,23 @@ import com.vaultboard.coreformat.QrPayload
 
 sealed interface HandshakeResult {
     /**
-     * [response] es el QR que el contacto debe escanear; null si el escaneado ya era una respuesta. [renewing]: se
-     * conserva la sesión anterior hasta que llegue un mensaje con la nueva.
+     * [response] is the QR the contact must scan; null if the scanned one was already a response. [renewing]:
+     * the previous session is kept until a message arrives with the new one.
      */
     class Completed(val response: QrPayload.Response?, val renewing: Boolean) : HandshakeResult
 
-    /** Otro contacto distinto ya usa ese nombre. */
+    /** A different contact already uses that name. */
     data object NameTaken : HandshakeResult
 
-    /** No se ha guardado nada. */
+    /** Nothing was saved. */
     class Rejected(val reason: CodeRejection) : HandshakeResult
 }
 
-/** Qué es un código leído, antes de pedir más datos. */
+/** What a scanned code is, before asking for more data. */
 sealed interface ScannedCode {
     /**
-     * [existingName]: nombre actual si ya es un contacto con este tipo; continuar renueva su sesión.
-     * [otherContact]: la misma persona con otro tipo; continuar crea un contacto adicional.
+     * [existingName]: current name if it is already a contact with this type; continuing renews its session.
+     * [otherContact]: the same person with another type; continuing creates an additional contact.
      */
     class Usable(
         val mode: RatchetMode,
@@ -53,31 +53,31 @@ enum class CodeRejection {
     OWN_CODE,
     EXPIRED,
 
-    /** La fecha está en el futuro: el reloj de uno de los dos teléfonos está mal. */
+    /** The date is in the future: the clock of one of the two phones is wrong. */
     CLOCK_MISMATCH,
 
-    /** Respuesta a una invitación ya usada, cancelada, caducada y borrada, o de otra persona. */
+    /** Response to an invitation already used, cancelled, or expired and deleted, or from another person. */
     NOT_PENDING,
 
-    /** Alguien cambió la invitación o la respuesta por el camino, o el código está dañado. */
+    /** Someone changed the invitation or the response on the way, or the code is damaged. */
     ALTERED
 }
 
-/** Clave privada de la identidad, en claro solo durante el bloque. */
+/** The identity's private key, in the clear only during the block. */
 internal interface IdentityKeyAccess {
     suspend fun <T> withPrivateKey(stored: StoredIdentity, passphrase: String, block: (ByteArray) -> T): T
 }
 
 /**
- * Reglas del intercambio de QR (definitions.md §8) sobre una transacción ya abierta. Sin Android ni
- * Keystore, para poder probar a las dos personas en un mismo test.
+ * Rules of the QR exchange (definitions.md §8) over an already open transaction. No Android and no
+ * Keystore, so that both people can be tested in the same test.
  */
 internal class QrHandshake(
     private val identityKey: IdentityKeyAccess,
     private val now: () -> Long = System::currentTimeMillis
 ) {
 
-    /** Invitación nueva para una sola persona. */
+    /** New invitation for a single person. */
     suspend fun invite(
         transaction: SecureTransaction, mode: RatchetMode, validity: InvitationValidity
     ): QrPayload.Init = with(transaction) {
@@ -123,14 +123,14 @@ internal class QrHandshake(
     }
 
     /**
-     * Completa el contacto. Si ya existía (misma clave pública y mismo tipo), renueva su sesión en vez de
-     * duplicarlo; con otro tipo es un contacto aparte. Una invitación propia se borra con la primera
-     * respuesta válida; una alterada no la consume, para que un código falso no anule el verdadero.
+     * Completes the contact. If it already existed (same public key and same type), it renews its session
+     * instead of duplicating it; with another type it is a separate contact. An own invitation is deleted with
+     * the first valid response; an altered one does not consume it, so that a fake code cannot void the real one.
      */
     suspend fun complete(
         transaction: SecureTransaction, contactName: String, scanned: QrPayload, passphrase: String
     ): HandshakeResult = with(transaction) {
-        rejection(scanned)?.let { return HandshakeResult.Rejected(it) } // pudo caducar mientras se escribía el nombre
+        rejection(scanned)?.let { return HandshakeResult.Rejected(it) } // it may have expired while the name was being typed
 
         val (existing, others) = contacts.getAll().partition {
             it.publicKey.contentEquals(scanned.publicKey) && it.ratchetMode == scanned.mode()
@@ -141,7 +141,7 @@ internal class QrHandshake(
         when (scanned) {
             is QrPayload.Init -> {
                 val code = QrKeyExchange.invitationId(QrPayload.encode(scanned))
-                // La misma invitación, entera, devuelve la misma respuesta: por si se perdió antes de enviarla.
+                // The same invitation, in full, returns the same response: in case it was lost before being sent.
                 val previous = current?.let { ratchetStates.getByContactId(it.id) }?.responseTo(code)
                 if (previous != null) {
                     return completed(
@@ -169,11 +169,11 @@ internal class QrHandshake(
     private suspend fun SecureTransaction.completed(contactId: Long, response: QrPayload.Response?) =
         HandshakeResult.Completed(response, checkNotNull(ratchetStates.getByContactId(contactId)).renewing)
 
-    /** Lo que se puede saber sin usar la clave privada. null: se puede continuar. */
+    /** What can be known without using the private key. null: it is possible to continue. */
     private suspend fun SecureTransaction.rejection(scanned: QrPayload): CodeRejection? {
         if (scanned.publicKey.contentEquals(localIdentity().publicKey)) return CodeRejection.OWN_CODE
         val status = when (scanned) {
-            // Aviso temprano: quien decide es quien invitó, con la fecha que guardó.
+            // Early warning: the inviter is the one who decides, with the date they stored.
             is QrPayload.Init -> scanned.period().statusAt(now(), InvitationPeriod.CLOCK_TOLERANCE)
             is QrPayload.Response -> {
                 val invitation = invitations.getByCode(scanned.invitationId) ?: return CodeRejection.NOT_PENDING
@@ -190,7 +190,7 @@ internal class QrHandshake(
 
     private class Answer(val keys: RatchetInit.SessionKeys, val response: QrPayload.Response)
 
-    /** null si la invitación lleva claves que no sirven. */
+    /** null if the invitation carries unusable keys. */
     private suspend fun SecureTransaction.answer(
         invitation: QrPayload.Init, code: ByteArray, passphrase: String
     ): Answer? {
@@ -218,7 +218,7 @@ internal class QrHandshake(
         }
     }
 
-    /** null si el sello no corresponde a la invitación guardada y a esta respuesta. */
+    /** null if the seal does not correspond to the stored invitation and this response. */
     private suspend fun SecureTransaction.finish(
         invitation: PendingInvitation, response: QrPayload.Response, passphrase: String
     ): RatchetInit.SessionKeys? {
@@ -244,7 +244,7 @@ internal class QrHandshake(
         }
     }
 
-    /** Una clave pública inválida en un código ajeno no es un fallo de la app. */
+    /** An invalid public key in someone else's code is not a failure of the app. */
     private inline fun <T> orNullIfUnusable(block: () -> T): T? = try {
         block()
     } catch (e: IllegalStateException) {
@@ -258,7 +258,7 @@ internal class QrHandshake(
 
     private suspend fun SecureTransaction.saveContact(existing: Contact?, name: String, scanned: QrPayload): Long {
         if (existing != null) {
-            contacts.rename(existing.id, name) // misma clave pública: lo verificado sigue siendo válido
+            contacts.rename(existing.id, name) // same public key: the verification is still valid
             return existing.id
         }
         return contacts.insert(
@@ -285,7 +285,7 @@ internal class QrHandshake(
     )
 
     private fun QrPayload.mode(): RatchetMode =
-        RatchetMode.fromCode(ratchetMode.toInt()) ?: error("Tipo de encriptación desconocido: $ratchetMode")
+        RatchetMode.fromCode(ratchetMode.toInt()) ?: error("Unknown encryption type: $ratchetMode")
 }
 
 private const val SECOND = 1_000L

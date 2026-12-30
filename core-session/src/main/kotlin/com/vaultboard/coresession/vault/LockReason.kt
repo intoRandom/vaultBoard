@@ -5,9 +5,9 @@ package com.vaultboard.coresession.vault
 import androidx.annotation.StringRes
 import com.vaultboard.corei18n.R
 
-/** Por qué se bloqueó. [message] se muestra al volver a pedir el desbloqueo ([SecurityAuthBlock][com.vaultboard.coresession.ui.SecurityAuthBlock]). */
+/** Why it was locked. [message] is shown when asking for the unlock again ([SecurityAuthBlock][com.vaultboard.coresession.ui.SecurityAuthBlock]). */
 enum class LockReason(@param:StringRes val message: Int) {
-    /** Inicio, Recientes, otra app o pantalla apagada: Android no asegura cuál avisa primero. */
+    /** Home, Recents, another app or screen off: Android does not guarantee which one reports first. */
     LEFT_APP(R.string.lock_reason_left_app),
     INACTIVITY(R.string.lock_reason_inactivity),
     PICKER_TIMEOUT(R.string.lock_reason_picker_timeout),

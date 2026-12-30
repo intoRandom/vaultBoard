@@ -2,18 +2,18 @@
 
 package com.vaultboard.coresession.vault
 
-/** Avisa al llegar la hora límite, en el reloj de elapsedRealtime. Solo hay una vigente. */
+/** Notifies when the deadline arrives, on the elapsedRealtime clock. Only one is active. */
 internal interface TimeoutAlarm {
     fun schedule(deadline: Long, onTime: () -> Unit)
     fun cancel()
 }
 
 /**
- * Tiempo de inactividad de la sesión, uno solo por proceso (definitions.md §5.7). Lógica pura; la espera la
- * hace [TimeoutAlarm]. La hora límite se guarda y se compara con el reloj antes de renovarla: aunque el
- * aviso llegue tarde, una sesión vencida nunca se renueva.
+ * The session's inactivity time, one per process (definitions.md §5.7). Pure logic; the waiting is done by
+ * [TimeoutAlarm]. The deadline is stored and compared with the clock before renewing it: even if the notice
+ * arrives late, an expired session is never renewed.
  *
- * El modo dice qué tiempo se aplica; lo cambia quien está en pantalla. Usar solo en el hilo principal.
+ * The mode says which time applies; it is changed by whoever is on screen. Use on the main thread only.
  */
 class SessionGuard internal constructor(
     private val timeOf: (LockTime) -> Long,
@@ -29,7 +29,7 @@ class SessionGuard internal constructor(
     private var paused = false
     private var deadline: Long? = null
 
-    /** Lo pone [SessionVault]: bloquea. */
+    /** Set by [SessionVault]: locks. */
     internal var onExpired: () -> Unit = {}
 
     fun enterForegroundContext() = enter(Mode.FOREGROUND)
@@ -42,12 +42,12 @@ class SessionGuard internal constructor(
         arm()
     }
 
-    /** Hubo actividad: el plazo vuelve a empezar, salvo que ya hubiera vencido. */
+    /** There was activity: the period starts over, unless it had already expired. */
     fun resetTimer() {
         if (!expireIfDue()) arm()
     }
 
-    /** Bloquea si ya pasó la hora límite. */
+    /** Locks if the deadline has passed. */
     fun expireIfDue(): Boolean {
         if (now() < (deadline ?: return false)) return false
         deadline = null
@@ -55,7 +55,7 @@ class SessionGuard internal constructor(
         return true
     }
 
-    /** Mientras dura una LockException cuenta el límite de esta; al terminar, el plazo empieza de cero. */
+    /** While a LockException lasts, its limit counts; when it ends, the period starts from zero. */
     internal fun pause() {
         expireIfDue()
         paused = true

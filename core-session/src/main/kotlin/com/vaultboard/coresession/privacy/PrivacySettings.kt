@@ -15,16 +15,16 @@ private val Context.privacyDataStore by preferencesDataStore(name = "privacy")
 private val STRICT_KEYBOARD_CAPTURE = booleanPreferencesKey("strict_keyboard_capture")
 
 /**
- * Preferencias de privacidad. Fuera de la DB cifrada porque el teclado las necesita sin desbloquear;
- * no guardar aquí nada sensible.
+ * Privacy preferences. Outside the encrypted DB because the keyboard needs them without unlocking;
+ * do not store anything sensitive here.
  */
 class PrivacySettings(private val context: Context) {
 
-    /** true: el teclado bloquea capturas siempre, no solo en momentos sensibles. */
+    /** true: the keyboard always blocks screenshots, not only at sensitive moments. */
     val strictKeyboardCapture: Flow<Boolean> =
         context.privacyDataStore.data
             .map { it[STRICT_KEYBOARD_CAPTURE] ?: false }
-            .catch { emit(true) } // si no se puede leer, se bloquea por precaución
+            .catch { emit(true) } // if it cannot be read, block as a precaution
 
     suspend fun setStrictKeyboardCapture(enabled: Boolean) {
         context.privacyDataStore.edit { it[STRICT_KEYBOARD_CAPTURE] = enabled }

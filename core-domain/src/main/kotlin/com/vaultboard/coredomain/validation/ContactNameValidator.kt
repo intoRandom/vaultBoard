@@ -7,7 +7,7 @@ enum class ContactNameError { REQUIRED, TOO_SHORT, DUPLICATE }
 object ContactNameValidator {
     const val MIN_LENGTH = 5
 
-    /** null si el nombre es válido. Ignora espacios en los extremos y mayúsculas. */
+    /** null if the name is valid. Ignores leading and trailing spaces, and case. */
     fun validate(name: String, existingNames: List<String>): ContactNameError? {
         val trimmed = name.trim()
         return when {

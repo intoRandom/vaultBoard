@@ -1,4 +1,4 @@
-// core-ids/build.gradle.kts — detección local de riesgos del dispositivo (definitions.md §11). Sin UI ni red.
+// core-ids/build.gradle.kts — local detection of device risks (definitions.md §11). No UI, no network.
 
 plugins {
     id("vaultboard.android.library")

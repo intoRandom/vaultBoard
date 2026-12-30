@@ -45,7 +45,7 @@ private sealed interface PendingInvitationStep {
     data object Cancelling : PendingInvitationStep
 }
 
-/** Una invitación sin responder: volver a mostrar su QR o cancelarla. */
+/** An unanswered invitation: show its QR again or cancel it. */
 @Composable
 internal fun PendingInvitationScreen(
     invitation: InvitationSummary,
@@ -81,7 +81,7 @@ internal fun PendingInvitationScreen(
         scope.launchCatching(onError = { step = PendingInvitationStep.Details(it.userMessage()) }) {
             val payload = handshakeController.pendingInvitation(invitation.id, highKey.value)
             val bitmap = payload?.let { QrCodeGenerator.generateBitmap(it) }
-            highKey.clear() // el código puede quedar visible un buen rato
+            highKey.clear() // the code may stay visible for quite a while
             step = if (bitmap == null) PendingInvitationStep.Details(R.string.invitation_gone)
             else PendingInvitationStep.ShowingQr(bitmap, payload.period().expiresAt)
         }
