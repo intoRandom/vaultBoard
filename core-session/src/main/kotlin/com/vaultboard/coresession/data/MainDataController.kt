@@ -25,6 +25,14 @@ class MainDataController(private val dataAccess: SecureDataAccess) {
             contacts = transaction.contacts.getAllSummaries(),
             invitations = transaction.invitations.getAllSummaries()
         )
+        // La operación termina aunque se bloquee la sesión. Se mira después de escribir: si el bloqueo
+        // llega más tarde, ya borra él.
+        if (dataAccess.lockedMeanwhile) clear()
+    }
+
+    /** Al cerrar la sesión: los nombres no deben seguir en memoria. */
+    fun clear() {
+        _data.value = MainAppData()
     }
 
     suspend fun renameContact(contactId: Long, name: String, freshDbKeyForHigh: ByteArray? = null) {

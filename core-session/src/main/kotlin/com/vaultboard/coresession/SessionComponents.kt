@@ -38,6 +38,10 @@ class SessionComponents(context: Context, storeOpener: SecureStoreOpener, val ri
     val mainDataController = MainDataController(secureDataAccess)
     val privacySettings = PrivacySettings(appContext)
 
+    init {
+        sessionVault.onLocked = mainDataController::clear
+    }
+
     fun newEntryController() = EntryController(appContext, sessionVault, secureDataAccess)
 
     fun newSecurityController() =

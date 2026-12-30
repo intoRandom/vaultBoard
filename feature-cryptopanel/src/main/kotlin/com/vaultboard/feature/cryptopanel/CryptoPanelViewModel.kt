@@ -150,6 +150,7 @@ class CryptoPanelViewModel(
 
     private fun forgetContent() {
         highKey.clear()
+        uiState = CryptoPanelUiState.Loading // puede contener el mensaje leído
         message = ""
         removeAttachment()
     }
@@ -292,6 +293,10 @@ class CryptoPanelViewModel(
         // Low/Medium: la sesión sigue viva con el plazo del teclado en segundo plano.
         if (session.sessionVault.isSessionActive.value) session.sessionGuard.enterImeBackgroundContext()
         else session.sessionGuard.cancel()
+        // High: nada se bloquea al cerrar el panel. Si ya se usa otra app, los datos son de su sesión.
+        if (!session.sessionVault.isSessionActive.value && session.sessionVault.isHost(hostPackage)) {
+            session.mainDataController.clear()
+        }
     }
 
     companion object {

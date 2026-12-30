@@ -10,6 +10,7 @@ import com.vaultboard.coredomain.model.StoredFile
 import com.vaultboard.coredomain.model.VaultFile
 import com.vaultboard.coredomain.model.VaultItem
 import com.vaultboard.coredomain.model.VaultItemSummary
+import com.vaultboard.coredomain.model.saveReceived
 import com.vaultboard.corei18n.R
 import com.vaultboard.coreformat.Sk1Header
 import com.vaultboard.coreformat.Sk1Message
@@ -105,6 +106,7 @@ internal class VaultController(
             // A partir de aquí no se interrumpe: mover el archivo y guardar su clave van juntos.
             return withContext(NonCancellable) {
                 filesMutex.withLock { store(file, message, envelope, size, keyForHigh) }
+                    .also { IncomingFile.finish(file) } // aunque la pantalla se cierre: ya no está ahí
             }
         } catch (e: AEADBadTagException) {
             return ImportResult.Rejected(R.string.vault_error_damaged)
@@ -123,7 +125,7 @@ internal class VaultController(
                     is Located.Result -> found.result
                     is Located.New -> {
                         val content = found.decrypted.content as MessageContent.File
-                        ratchetStates.save(found.decrypted.nextState)
+                        ratchetStates.saveReceived(found.decrypted.nextState)
                         val id = vault.saveFile(
                             found.match.contact,
                             StoredFile(safeFileName(content.name), content.mimeType, size, stored.name, content.key),
@@ -153,11 +155,11 @@ internal class VaultController(
         vault.findFile(message.routingTag)?.let { return Located.Result(ImportResult.Stored(vault.getById(it)!!)) }
 
         fun rejected(@StringRes reason: Int, name: String? = null) = Located.Result(ImportResult.Rejected(reason, name))
-        val states = ratchetStates.getAll().associateBy { it.contactId }
-        val match = engine.identify(envelope, contacts.getAll(), Sk1Header.FILE_VERSION, states::get)
+        val sessions = ratchetStates.getAll()
+        val match = engine.identify(envelope, contacts.getAll(), Sk1Header.FILE_VERSION, sessions::get)
         return when (match) {
             is IncomingMatch.Readable -> try {
-                Located.New(match, engine.decrypt(match, states.getValue(match.contact.id)))
+                Located.New(match, engine.decrypt(match))
             } catch (e: IOException) { // auténtico, pero mal formado: reintentar no serviría
                 rejected(R.string.vault_error_damaged)
             }

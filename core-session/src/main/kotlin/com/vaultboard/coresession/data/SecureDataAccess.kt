@@ -27,6 +27,12 @@ class SecureDataAccess(
 ) {
     private val mutex = Mutex()
 
+    @Volatile
+    private var startedAt = 0
+
+    /** Dentro de una operación: la sesión se bloqueó desde que se pidió, y lo leído ya no debe conservarse. */
+    internal val lockedMeanwhile: Boolean get() = vault.lockCount != startedAt
+
     /**
      * Operación con la DB_KEY de la sesión. Low/Medium: [freshKeyForHigh] = null, usa la key
      * cacheada. High: el caller pasa la key derivada para este flujo y la zeroiza al terminarlo.
@@ -40,10 +46,13 @@ class SecureDataAccess(
      * Para los flujos que manejan una DB_KEY propia fuera de la sesión (wizard, cambio de
      * seguridad). El caller es dueño de la key y la zeroiza.
      */
-    suspend fun <T> withRawKey(dbKey: ByteArray, block: suspend SecureTransaction.() -> T): T =
-        mutex.withLock {
+    suspend fun <T> withRawKey(dbKey: ByteArray, block: suspend SecureTransaction.() -> T): T {
+        val requestedAt = vault.lockCount // antes de esperar turno
+        return mutex.withLock {
+            startedAt = requestedAt
             withContext(NonCancellable + Dispatchers.IO) {
                 opener.open(dbKey).use { session -> session.atomically(block) }
             }
         }
+    }
 }

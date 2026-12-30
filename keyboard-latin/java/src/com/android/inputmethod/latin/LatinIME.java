@@ -1081,6 +1081,12 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         mHandler.cancelUpdateSuggestionStrip();
         // Should do the following in onFinishInputInternal but until JB MR2 it's not called :(
         mInputLogic.finishInput();
+        forgetTypedText();
+    }
+
+    /** vaultBoard: the typed text must not stay in memory once the field is left. */
+    protected void forgetTypedText() {
+        mInputLogic.forgetText();
     }
 
     protected void deallocateMemory() {

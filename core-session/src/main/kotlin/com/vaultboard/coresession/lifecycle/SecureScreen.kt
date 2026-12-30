@@ -2,16 +2,20 @@
 
 package com.vaultboard.coresession.lifecycle
 
+import android.graphics.RenderNode
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -19,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.vaultboard.coresession.sessionComponents
 import com.vaultboard.coresession.vault.LockReason
 import com.vaultboard.coreui.components.restrictToAccessibilityTools
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -26,6 +31,9 @@ import kotlinx.coroutines.launch
 
 /** Margen para volver a primer plano tras terminar una [LockException]. */
 private const val RETURN_MS = 1_000L
+
+/** Tiempo de sobra para que Compose sustituya la pantalla bloqueada. */
+private const val REDRAW_MS = 500L
 
 /** Qué hacer cuando una pantalla protegida deja de verse. */
 internal enum class LeaveAction {
@@ -104,6 +112,8 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
                 sessionComponents.sessionVault.invalidations.collect {
                     LockException.end()
                     closePicker()
+                    // Main, no inmediato: después de que onStop haya pausado Compose.
+                    launch(Dispatchers.Main) { redrawInBackground() }
                 }
             }
         }
@@ -130,6 +140,27 @@ internal fun ComponentActivity.installSecureScreen(closePicker: () -> Unit, onLo
             }
         }
     })
+}
+
+/**
+ * En segundo plano Compose no redibuja, y la pantalla anterior conservaría en memoria lo descifrado hasta que
+ * el usuario volviera. Tras un bloqueo se le deja hacerlo un momento: así descarta esa pantalla, sea cual sea.
+ */
+private suspend fun ComponentActivity.redrawInBackground() {
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return // ya redibuja, o lo hará onStop
+    val content = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+    val recomposer = content?.findViewTreeCompositionContext() as? Recomposer ?: return
+    recomposer.resumeCompositionFrameClock()
+    delay(REDRAW_MS)
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+    recomposer.pauseCompositionFrameClock()
+    if (!content.isLaidOut) return // nunca llegó a dibujarse
+    // Hasta que se dibuja otra vez, Compose conserva lo último dibujado. No se muestra en ningún sitio.
+    RenderNode("locked").run {
+        content.draw(beginRecording(content.width, content.height))
+        endRecording()
+        discardDisplayList()
+    }
 }
 
 /**

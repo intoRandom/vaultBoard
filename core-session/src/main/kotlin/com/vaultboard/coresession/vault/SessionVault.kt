@@ -46,8 +46,12 @@ class SessionVault(private val guard: SessionGuard) {
      * Cuántas veces se ha bloqueado. Quien pide la huella lo anota antes: si al terminar es otro, hubo un
      * bloqueo entretanto y lo obtenido no vale.
      */
+    @Volatile
     var lockCount = 0
         private set
+
+    /** Borra los datos que comparte todo el proceso. Va dentro de [invalidate]: no espera a ninguna pantalla. */
+    var onLocked: () -> Unit = {}
 
     init {
         guard.onExpired = { invalidate(LockReason.INACTIVITY) }
@@ -128,6 +132,7 @@ class SessionVault(private val guard: SessionGuard) {
         // sobreviviría al siguiente cambio de app.
         guard.cancel()
         _isSessionActive.value = false
+        onLocked()
         _invalidations.tryEmit(reason)
     }
 

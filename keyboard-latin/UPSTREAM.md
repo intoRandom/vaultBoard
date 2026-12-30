@@ -22,6 +22,7 @@ Los cambios de código llevan un comentario `vaultBoard`.
 - `SuggestionStripView`, `LatinIME`, `suggestions_strip.xml`: botones de la app anfitriona en la franja, en el lugar del micrófono (`addHostKey`).
 - `key_styles_common.xml`, `key_space_5kw.xml`, `row_pcqwerty5.xml`, `LatinIME`: la tecla del globo (`languageSwitchKeyStyle`) abre los ajustes del teclado y convive con la de emojis. No aparece en las pantallas de la app. Los ajustes ya no salen al mantener pulsada la coma.
 - `LatinIME`, `RichInputMethodManager`, `FloatingKeyboardController`: mantener pulsado el espacio cambia de idioma; ninguna acción del teclado abre el selector de Android ni pasa a otro teclado.
+- `RichInputConnection`, `InputLogic`, `LatinIME`: al dejar un campo se sobrescribe el texto que el teclado recordaba de él (`forgetTypedText`).
 - `SettingsActivity`: `FLAG_SECURE`, tarea propia y fuera de Recientes.
 - Diccionario personal: aviso de que otros teclados pueden leerlo.
 

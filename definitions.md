@@ -272,6 +272,14 @@ No se suman: durante una `LockException` cuenta solo su límite, y la inactivida
 
 **Regla única** (`core-session/lifecycle/SecureScreen.kt`): toda actividad con datos sensibles hereda de `SecureActivity`, que aplica `installSecureScreen`, y declara `configChanges` y `launchMode="singleTask"`: nunca hay dos copias, que tendrían cada una su login (lo comprueba `ArchitectureTest`). La Main App invalida la sesión y vuelve al login; el panel se cierra (en Low/Medium, al cerrarse el panel la sesión del teclado conserva su propio plazo, 5.7). Las pantallas reaccionan con `OnSessionInvalidated`, que funciona en los tres niveles, porque en High `isSessionActive` nunca cambia.
 
+**Limpieza de memoria al cerrar la sesión [implementado]**:
+
+- **Claves**: se sobrescriben con ceros (`SessionVault`, `HighKey`).
+- **Nombres de contactos e invitaciones** (`MainDataController`): se borran dentro de `SessionVault.invalidate` y, en High, al cerrar el panel. Una operación que termine tras el bloqueo no los vuelve a cargar.
+- **Lo que hay en pantalla** (Vault, PDF, passphrase a medio escribir): en segundo plano Compose no redibuja y lo conservaría. `installSecureScreen` se lo permite un momento tras cada bloqueo y la dibuja una vez sin mostrarla, así que la pantalla se descarta entera, también las que se añadan. Una exportación en curso se cancela sin dejar copia.
+- **Teclado**: al ocultarse, al cambiar de campo o al bloquearse vaultBoard, sobrescribe el texto que recordaba (`LatinIME.forgetTypedText`). El que ya había en un campo de otra app se descarta al recibirlo.
+- **Límites**: los `String` y las imágenes no se pueden sobrescribir; se sueltan y Android libera esa memoria cuando le toca. No se reinicia el proceso, porque también es el del teclado. El texto cifrado pendiente de insertar se conserva. Con una herramienta de accesibilidad activa, Compose puede retener alguna copia hasta que se vuelve a abrir la app.
+
 **Excepciones: solo `LockException`** (`core-session/lifecycle`). Toda pantalla protegida se bloquea al salir; esta es la única forma de evitarlo, con dos motivos y siempre con límite. No se añade otra sin acordarlo.
 
 - **Compilador**: es `internal`. Las features solo pueden usar `PickFileButton` y `SecurityAuthBlock`.

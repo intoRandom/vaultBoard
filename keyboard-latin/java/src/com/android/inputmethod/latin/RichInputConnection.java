@@ -272,6 +272,24 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return true;
     }
 
+    /**
+     * vaultBoard: overwrites and drops the cached text. It may be a passphrase or a private message,
+     * and this process outlives the text field. The cache is reloaded when input starts again.
+     */
+    public void forgetText() {
+        erase(mCommittedTextBeforeComposingText);
+        erase(mComposingText);
+        mTempObjectForCommitText = new SpannableStringBuilder();
+    }
+
+    /** Growing a StringBuilder fills it with '\0', so its whole buffer is overwritten. */
+    private static void erase(final StringBuilder text) {
+        final int capacity = text.capacity();
+        text.setLength(0);
+        text.setLength(capacity);
+        text.setLength(0);
+    }
+
     private void checkBatchEdit() {
         if (mNestLevel != 1) {
             // TODO: exception instead

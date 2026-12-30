@@ -222,6 +222,14 @@ public final class InputLogic {
         mInputLogicHandler.reset();
     }
 
+    /** vaultBoard: drops every copy of the text typed so far. Only once input is finished. */
+    public void forgetText() {
+        mEnteredText = null;
+        mWordBeingCorrectedByCursor = null;
+        mSuggestedWords = SuggestedWords.getEmptyInstance();
+        mConnection.forgetText();
+    }
+
     // Normally this class just gets out of scope after the process ends, but in unit tests, we
     // create several instances of LatinIME in the same process, which results in several
     // instances of InputLogic. This cleans up the associated handler so that tests don't leak

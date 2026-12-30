@@ -70,6 +70,8 @@ class SecureInputMethodService : LatinIME() {
             }
         }
         serviceScope.launch { CryptoPanel.pendingInsertion.pending.collect { updateStripKeys() } }
+        // Al ocultarse ya lo olvida. En otra app sigue haciendo falta: se está escribiendo ahí.
+        serviceScope.launch { session.sessionVault.invalidations.collect { if (inOwnUi) forgetTypedText() } }
     }
 
     /** LatinIME recrea la vista al cambiar de tema: los botones se añaden cada vez. */
@@ -134,6 +136,8 @@ class SecureInputMethodService : LatinIME() {
 
     /** La app puede recuperar el campo sin mostrar el teclado: basta con que haya conexión. */
     override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
+        // Texto que ya había en el campo: LatinIME no lo usa, y lo conservaría con el teclado dibujado.
+        editorInfo?.setInitialSurroundingText("")
         super.onStartInput(editorInfo, restarting)
         tryAutoInsert(editorInfo)
     }
