@@ -87,8 +87,8 @@ El código 1 ("sin ratchet") se descartó: era la única opción más débil y n
 
 `MessageEngine` concentra identificar remitente, cifrar y descifrar; es Kotlin puro (sin DB ni UI): recibe `Contact` + `RatchetState` ya cargados y devuelve el resultado junto con el **estado siguiente**, que el caller persiste en la misma operación de DB.
 
-- `identify(text, contacts, stateOf)` → `NoMessage | UnsupportedVersion | UnknownSender | Own(contact) | AlreadyRead(contact) | OutOfSync(contact) | Readable(contact, message, position)`. Busca mensajes en cualquier parte del texto; si hay varios, prefiere el primero legible.
-- `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(Readable, state)` → `Decrypted(content, nextState)`.
+- `identify(text, contacts, sessionsOf)` → `NoMessage | UnsupportedVersion | UnknownSender | Own(contact) | AlreadyRead(contact) | OutOfSync(contact) | Readable(contact, message, position, state)`. Busca mensajes en cualquier parte del texto; si hay varios, prefiere el primero legible.
+- `encrypt(contact, state, MessageContent)` → `Encrypted(wireText, nextState)`; `decrypt(Readable)` → `Decrypted(content, nextState)`.
 - `canSend(contact, state)`: false si se respondió a una invitación Post-quantum y aún no ha llegado nada (sección 8). `encrypt` lo exige, para textos y archivos.
 - Cada `ratchetMode` es una `RatchetStrategy` registrada. Los dos tipos actuales usan `SymmetricRatchetStrategy`.
 - `MessageContent` (hoy solo `Text`) + `MessageContentCodec` (v1 = UTF-8 sin marco). Los tipos nuevos van dentro del plaintext cifrado, señalizados con una nueva `Sk1Header.version`.
@@ -102,6 +102,14 @@ Identificar un mensaje es independiente de la cadena; solo descifrarlo la avanza
 - **Mensaje ya leído**: posición anterior a la esperada y sin clave guardada. No se guarda el texto descifrado.
 - **Mensaje propio**: se reconoce con el tag de envío y se muestra a quién se escribió. No se puede releer: exigiría guardar sus claves.
 - El estado solo se persiste si el descifrado autentica. `SecureDataAccess.transaction` es una transacción real de DB: se guarda todo o nada.
+
+#### Renovar sin cortar la conversación (`ContactSessions`)
+
+Al repetir el intercambio con un contacto se conserva la sesión anterior hasta que llega un mensaje con la nueva; entonces se borra. Mientras, se lee con las dos. Así una invitación falsa, o una respuesta que nadie escaneó, no cambia nada.
+
+- **Escribe con la más nueva confirmada**: quien invitó, con la nueva (el sello ya la demuestra); quien respondió, con la anterior hasta recibir el primer mensaje.
+- **Como mucho dos**: al renovar otra vez se conserva la confirmada y se descarta la que no llegó a usarse.
+- **Límites**: las claves anteriores viven un poco más. Si se renueva porque la anterior estaba fuera de sincronía, quien invitó debe escribir primero; las pantallas lo explican. Antes del primer mensaje de un contacto nuevo no hay nada confirmado que conservar.
 
 ### Routing tag (identificación de contacto)
 
@@ -274,7 +282,7 @@ No se suman: durante una `LockException` cuenta solo su límite, y la inactivida
 
 ### 5.9 Esquema de la DB y migraciones **[implementado]**
 
-- El esquema actual es **v9** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`; v6, la tabla `vault_items`; v7 quita de `identity` la copia de las claves privadas sin capa de passphrase; v8, la tabla `invitations` y la respuesta completa en `ratchet_states`, y quita la clave ML-KEM fija y `contacts.kemKeyHash`; v9 quita de `app_settings` la duración general de las invitaciones, que solo existió en v8). Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
+- El esquema actual es **v10** (v3 fue el primero congelado; v4 agrega `contacts.verified`; v5, `contacts.kemKeyHash` y `ratchet_states.answeredKemCiphertext`; v6, la tabla `vault_items`; v7 quita de `identity` la copia de las claves privadas sin capa de passphrase; v8, la tabla `invitations` y la respuesta completa en `ratchet_states`, y quita la clave ML-KEM fija y `contacts.kemKeyHash`; v9 quita de `app_settings` la duración general de las invitaciones, que solo existió en v8; v10 permite dos sesiones por contacto: `ratchet_states` tiene su propio `id` y `skipped_keys` depende de él). Los esquemas viven en `core-storage/schemas/` y uno publicado no se modifica: `SchemaFreezeTest` falla si cambia.
 - Todo cambio de tablas sube `SecureDatabase.VERSION`, agrega su migración a `ALL_MIGRATIONS` y registra el esquema nuevo. Las migraciones conservan los datos del usuario; no se usa borrado automático.
 - `MigrationTest` (en dispositivo, con SQLCipher) lleva cada versión anterior a la actual y comprueba el esquema, la identidad y el nivel. Cada migración nueva agrega su propio caso.
 - Excepción anterior a la publicación: 1→2 elimina los contactos.
@@ -368,7 +376,7 @@ Dos pantallas genéricas (`CreateQrScreen` / `ScanQrScreen`); el rol está codif
 - **Caducidad**: 15 minutos, 1 hora, 24 horas (por defecto) o 7 días. Se elige al crear cada invitación, junto al tipo; no hay un ajuste general. La fecha y la duración van en el QR, pero **decide la copia de quien invitó**. Quien responde las comprueba solo como aviso temprano, con 5 minutos de tolerancia entre relojes. Las caducadas se borran al desbloquear y al crear otra.
 - **Claves temporales**: cada lado aporta un par X25519 nuevo, además del fijo. La sesión sale de los cuatro acuerdos entre las claves de ambos (`QrKeyExchange`). Al borrarse las temporales, robar después una clave privada no abre lo ya enviado, aunque se tengan los QR y los mensajes.
 - **Sello**: la respuesta lleva 16 bytes de HMAC con una clave que solo tienen los dos, sobre la invitación tal como se recibió y la propia respuesta. Si alguien cambió algo (fecha, tipo, claves o cifrado ML-KEM), se rechaza. Un sello incorrecto **no gasta** la invitación.
-- **Primer mensaje (solo Post-quantum)**: el sello avisa a quien invitó, no a quien responde, que no puede saber si le cambiaron la clave ML-KEM. Por eso quien responde **no puede escribir** hasta abrir el primer mensaje (texto o archivo) de quien invitó: demuestra que aceptó la respuesta y que la invitación llegó intacta. No sustituye al código de seguridad (sección 4): un impostor que cambie los dos códigos también puede enviar ese mensaje. La app lo explica a los dos: a quien invita, al mostrar la invitación y al terminar; a quien responde, junto a su código y en el panel.
+- **Primer mensaje (solo Post-quantum)**: el sello avisa a quien invitó, no a quien responde, que no puede saber si le cambiaron la clave ML-KEM. Por eso quien responde **no puede escribir** hasta abrir el primer mensaje (texto o archivo) de quien invitó: demuestra que aceptó la respuesta y que la invitación llegó intacta. Al renovar no hay espera: sigue escribiendo con la sesión anterior (4.1). No sustituye al código de seguridad (sección 4): un impostor que cambie los dos códigos también puede enviar ese mensaje. La app lo explica a los dos: a quien invita, al mostrar la invitación y al terminar; a quien responde, junto a su código y en el panel.
 - **Pendientes**: Contacts muestra las invitaciones sin responder; cada una se puede volver a mostrar o cancelar.
 
 | Código | Standard | Post-quantum |
@@ -381,10 +389,10 @@ Recorrido:
 - Funciona entero a distancia: invitación y respuesta se muestran igual (`ShareableQr`: QR, Share y Download). Share bloquea la app. La invitación continúa con Scan QR (también más tarde, desde Contacts) y la respuesta termina con Done.
 - `ScanQrScreen` lee el código antes de autenticar (es público, y así no hay claves en memoria durante el selector), detecta si es invitación o respuesta y después pide el nombre, ya rellenado si el contacto existe. Solo hay una lectura activa a la vez.
 - Escanear de nuevo la misma invitación, sin cambios y antes de que caduque, devuelve **la misma respuesta** (`AnsweredInvitation`, guardada con la sesión actual), por si se perdió al bloquear.
-- Escanear a un contacto que ya existe (misma clave pública y mismo tipo) renueva su sesión y su nombre, sin duplicarlo, y conserva la verificación.
+- Escanear a un contacto que ya existe (misma clave pública y mismo tipo) renueva su sesión y su nombre, sin duplicarlo, y conserva la verificación. La sesión anterior sigue hasta que la nueva funciona (4.1).
 - Se rechazan con su propio aviso: el QR propio y los códigos caducados, con fecha futura, no pendientes, alterados o de otra versión.
 
-**Qué no cubre**: que sustituyan los dos códigos desde el principio (solo lo detecta el código de seguridad, sección 4), ni una invitación falsa con la clave pública real de un contacto: quien la acepte renueva su sesión y corta la conversación, aunque quien la hizo no puede leerla. Se arregla repitiendo el intercambio.
+**Qué no cubre**: que sustituyan los dos códigos desde el principio (solo lo detecta el código de seguridad, sección 4), ni una invitación falsa con la clave pública real de un contacto con quien aún no se ha recibido ningún mensaje: quien la hizo no puede leer nada, pero hay que repetir el intercambio. Con una conversación ya en marcha no la corta (4.1).
 
 Las reglas están en `QrHandshake`, sin Android ni Keystore: `QrHandshakeTest` prueba a las dos personas y altera cada parte de los códigos.
 

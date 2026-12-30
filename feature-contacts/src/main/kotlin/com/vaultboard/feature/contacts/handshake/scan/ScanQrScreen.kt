@@ -297,6 +297,7 @@ fun ScanQrScreen(
 /** Qué falta para usar las claves nuevas; null si no hay nada que explicar. */
 @StringRes
 private fun HandshakeResult.Completed.firstMessageNote(mode: RatchetMode): Int? = when {
+    renewing -> if (response != null) R.string.qr_response_renewed else R.string.qr_completed_renewed
     !mode.responderWaitsForFirstMessage -> null
     response != null -> R.string.qr_response_wait_first_message
     else -> R.string.qr_completed_write_first

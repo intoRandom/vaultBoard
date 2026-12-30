@@ -51,12 +51,13 @@ internal fun RatchetStateEntity.toDomain(skippedKeys: List<SkippedKeyEntity>) =
     RatchetState(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
         skippedKeys.map { SkippedKey(it.position, it.messageKey) },
-        answered = answeredCode?.let { code -> answeredResponse?.let { AnsweredInvitation(code, it) } }
+        answered = answeredCode?.let { code -> answeredResponse?.let { AnsweredInvitation(code, it) } },
+        id = id
     )
 
 internal fun RatchetState.toEntity() =
     RatchetStateEntity(
-        contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
+        id, contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
         answered?.code, answered?.response
     )
 

@@ -8,6 +8,8 @@ import com.vaultboard.coredomain.data.SecureStoreSession
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.VaultText
+import com.vaultboard.coredomain.model.RatchetState
+import com.vaultboard.coredomain.model.renew
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
@@ -100,7 +102,7 @@ class MigrationTest {
         )
         openMigrated {
             assertEquals("Ana", contacts.getAll().single().name)
-            val state = ratchetStates.getByContactId(1)!!
+            val state = ratchetStates.getByContactId(1)!!.all.single()
             assertEquals(5L, state.counterSend)
             assertEquals(9L, state.counterReceive)
             assertEquals(7L, state.skippedKeys.single().position)
@@ -119,7 +121,7 @@ class MigrationTest {
             val contact = contacts.getAll().single()
             assertEquals("Ana", contact.name)
             assertFalse(contact.verified)
-            val state = ratchetStates.getByContactId(1)!!
+            val state = ratchetStates.getByContactId(1)!!.all.single()
             assertEquals(5L, state.counterSend)
             assertNull(state.answered) // del formato de QR anterior
         }
@@ -136,7 +138,7 @@ class MigrationTest {
             val contact = contacts.getAll().single()
             assertTrue(contact.verified)
             assertEquals(RatchetMode.SYMMETRIC, contact.ratchetMode)
-            val state = ratchetStates.getByContactId(1)!!
+            val state = ratchetStates.getByContactId(1)!!.all.single()
             assertEquals(5L, state.counterSend)
         }
     }
@@ -152,7 +154,7 @@ class MigrationTest {
             val contact = contacts.getAll().single()
             assertTrue(contact.verified)
             assertEquals(RatchetMode.POST_QUANTUM, contact.ratchetMode)
-            assertEquals(5L, ratchetStates.getByContactId(1)!!.counterSend)
+            assertEquals(5L, ratchetStates.getByContactId(1)!!.all.single().counterSend)
             assertTrue(vault.getAllSummaries().isEmpty())
             val id = vault.saveText(contact, "hola", savedAt = 1)
             assertEquals("hola", (vault.getById(id) as VaultText).text)
@@ -194,7 +196,7 @@ class MigrationTest {
             val contact = contacts.getAll().single()
             assertTrue(contact.verified)
             assertEquals(RatchetMode.POST_QUANTUM, contact.ratchetMode)
-            val state = ratchetStates.getByContactId(1)!!
+            val state = ratchetStates.getByContactId(1)!!.all.single()
             assertEquals(5L to 9L, state.counterSend to state.counterReceive)
             assertEquals(listOf(1, 2, 3, 4), with(state) {
                 listOf(chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive).map { it.single().toInt() }
@@ -225,6 +227,35 @@ class MigrationTest {
             assertEquals(5, invitation.kemPrivateKey!!.single().toInt())
         }
         inspectDatabase { db -> assertEquals(listOf("id", "securityLevel"), db.columns("app_settings")) }
+    }
+
+    @Test
+    fun from9_keepsSessionsAndTheirSkippedKeys_andAllowsASecondSession() {
+        createDatabase(
+            9,
+            "INSERT INTO contacts VALUES (1, 'Ana', x'01', 'f', 3, 1)",
+            "INSERT INTO contacts VALUES (2, 'Luis', x'02', 'g', 0, 0)",
+            "INSERT INTO ratchet_states VALUES (2, x'11', x'12', x'13', x'14', 6, 8, NULL, NULL)",
+            "INSERT INTO ratchet_states VALUES (1, x'01', x'02', x'03', x'04', 5, 0, x'0A', x'0B')",
+            "INSERT INTO skipped_keys VALUES (2, 7, x'07')",
+            "PRAGMA application_id = $CLEANED_ID"
+        )
+        openMigrated {
+            val ana = ratchetStates.getByContactId(1)!!.all.single()
+            assertEquals(listOf(1, 2, 3, 4), with(ana) {
+                listOf(chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive).map { it.single().toInt() }
+            })
+            assertEquals(5L, ana.counterSend)
+            assertEquals(0x0B, ana.answered!!.response.single().toInt())
+            assertTrue(ana.skippedKeys.isEmpty())
+            val luis = ratchetStates.getByContactId(2)!!.all.single()
+            assertEquals(8L, luis.counterReceive)
+            assertEquals(7L, luis.skippedKeys.single().position)
+
+            ratchetStates.renew(RatchetState(2, luis.chainKeySend, luis.chainKeyReceive, luis.tagKeySend, luis.tagKeyReceive))
+            assertEquals(listOf(8L, 0L), ratchetStates.getByContactId(2)!!.all.map { it.counterReceive })
+        }
+        inspectDatabase { db -> db.assertFreeSpaceIsClean() }
     }
 
     private fun inspectDatabase(block: (SupportSQLiteDatabase) -> Unit) {

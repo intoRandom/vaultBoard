@@ -17,11 +17,15 @@ import com.vaultboard.coredomain.model.PendingInvitation
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coredomain.model.renew
 import com.vaultboard.coreformat.QrPayload
 
 sealed interface HandshakeResult {
-    /** [response] es el QR que el contacto debe escanear; null si el escaneado ya era una respuesta. */
-    class Completed(val response: QrPayload.Response?) : HandshakeResult
+    /**
+     * [response] es el QR que el contacto debe escanear; null si el escaneado ya era una respuesta. [renewing]: se
+     * conserva la sesión anterior hasta que llegue un mensaje con la nueva.
+     */
+    class Completed(val response: QrPayload.Response?, val renewing: Boolean) : HandshakeResult
 
     /** Otro contacto distinto ya usa ese nombre. */
     data object NameTaken : HandshakeResult
@@ -138,27 +142,32 @@ internal class QrHandshake(
             is QrPayload.Init -> {
                 val code = QrKeyExchange.invitationId(QrPayload.encode(scanned))
                 // La misma invitación, entera, devuelve la misma respuesta: por si se perdió antes de enviarla.
-                val previous = current?.let { ratchetStates.getByContactId(it.id) }?.answered?.responseTo(code)
+                val previous = current?.let { ratchetStates.getByContactId(it.id) }?.responseTo(code)
                 if (previous != null) {
-                    saveContact(current, contactName, scanned)
-                    return HandshakeResult.Completed(QrPayload.decode(previous) as QrPayload.Response)
+                    return completed(
+                        saveContact(current, contactName, scanned), QrPayload.decode(previous) as QrPayload.Response
+                    )
                 }
                 val answer = answer(scanned, code, passphrase) ?: return HandshakeResult.Rejected(CodeRejection.ALTERED)
                 val contactId = saveContact(current, contactName, scanned)
                 saveSession(contactId, answer.keys, AnsweredInvitation(code, QrPayload.encode(answer.response)))
-                HandshakeResult.Completed(answer.response)
+                completed(contactId, answer.response)
             }
 
             is QrPayload.Response -> {
                 val invitation = checkNotNull(invitations.getByCode(scanned.invitationId))
                 val keys = finish(invitation, scanned, passphrase)
                     ?: return HandshakeResult.Rejected(CodeRejection.ALTERED)
-                saveSession(saveContact(current, contactName, scanned), keys, answered = null)
+                val contactId = saveContact(current, contactName, scanned)
+                saveSession(contactId, keys, answered = null)
                 invitations.deleteById(invitation.id)
-                HandshakeResult.Completed(response = null)
+                completed(contactId, response = null)
             }
         }
     }
+
+    private suspend fun SecureTransaction.completed(contactId: Long, response: QrPayload.Response?) =
+        HandshakeResult.Completed(response, checkNotNull(ratchetStates.getByContactId(contactId)).renewing)
 
     /** Lo que se puede saber sin usar la clave privada. null: se puede continuar. */
     private suspend fun SecureTransaction.rejection(scanned: QrPayload): CodeRejection? {
@@ -264,7 +273,7 @@ internal class QrHandshake(
 
     private suspend fun SecureTransaction.saveSession(
         contactId: Long, keys: RatchetInit.SessionKeys, answered: AnsweredInvitation?
-    ) = ratchetStates.save(
+    ) = ratchetStates.renew(
         RatchetState(
             contactId = contactId,
             chainKeySend = keys.sendChainKey,

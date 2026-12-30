@@ -15,6 +15,8 @@ import com.vaultboard.coredomain.model.StoredFile
 import com.vaultboard.coredomain.model.VaultFile
 import com.vaultboard.coredomain.model.VaultSender
 import com.vaultboard.coredomain.model.VaultText
+import com.vaultboard.coredomain.model.renew
+import com.vaultboard.coredomain.model.saveReceived
 import java.security.SecureRandom
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
@@ -75,11 +77,12 @@ class RoomSecureStoreOpenerTest {
         val id = opener.open(dbKey).use { session ->
             val id = session.contacts.insert(contact)
             session.ratchetStates.save(state(id, listOf(3, 4, 8)))
-            session.ratchetStates.save(state(id, listOf(3, 8)))
+            val saved = session.ratchetStates.getByContactId(id)!!.sending
+            session.ratchetStates.save(saved.copy(skippedKeys = saved.skippedKeys.filter { it.position != 4L }))
             id
         }
         opener.open(dbKey).use { session ->
-            val loaded = session.ratchetStates.getAll().single()
+            val loaded = session.ratchetStates.getAll().values.single().all.single()
             assertEquals(listOf(3L, 8L), loaded.skippedKeys.map { it.position })
             assertEquals(4, loaded.tagKeyReceive[0].toInt())
 
@@ -87,7 +90,25 @@ class RoomSecureStoreOpenerTest {
             assertTrue(session.ratchetStates.getAll().isEmpty())
             session.contacts.insert(Contact(id, "Same id", ByteArray(32), "x"))
             session.ratchetStates.save(state(id, emptyList()))
-            assertTrue(session.ratchetStates.getByContactId(id)!!.skippedKeys.isEmpty())
+            assertTrue(session.ratchetStates.getByContactId(id)!!.sending.skippedKeys.isEmpty())
+        }
+    }
+
+    @Test
+    fun renewing_keepsThePreviousSession_untilTheNewOneReceives() = runBlocking<Unit> {
+        opener.open(dbKey).use { session ->
+            val id = session.contacts.insert(contact)
+            with(session.ratchetStates) {
+                save(state(id, listOf(3)))
+                renew(state(id, listOf(4)))
+                val (previous, new) = getByContactId(id)!!.all
+                assertEquals(listOf(3L, 4L), listOf(previous, new).map { it.skippedKeys.single().position })
+                saveReceived(previous)
+                assertEquals(2, getByContactId(id)!!.all.size)
+                saveReceived(new)
+                assertEquals(new.id, getByContactId(id)!!.all.single().id)
+                assertEquals(4L, getAll().getValue(id).sending.skippedKeys.single().position)
+            }
         }
     }
 
@@ -110,7 +131,7 @@ class RoomSecureStoreOpenerTest {
             session.ratchetStates.save(
                 RatchetState(id, keys, keys, keys, keys, answered = AnsweredInvitation(byteArrayOf(1), byteArrayOf(2)))
             )
-            val answered = session.ratchetStates.getByContactId(id)!!.answered!!
+            val answered = session.ratchetStates.getByContactId(id)!!
             assertEquals(2, answered.responseTo(byteArrayOf(1))!!.single().toInt())
         }
     }

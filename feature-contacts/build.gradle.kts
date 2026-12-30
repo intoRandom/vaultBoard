@@ -29,4 +29,5 @@ dependencies {
     implementation(libs.camerax.view)
 
     testImplementation(libs.junit4)
+    testImplementation(project(":core-messaging"))
 }

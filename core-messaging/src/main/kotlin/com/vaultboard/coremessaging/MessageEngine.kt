@@ -4,6 +4,7 @@ package com.vaultboard.coremessaging
 
 import com.vaultboard.corecrypto.AeadCipher
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSessions
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coreformat.Sk1Header
@@ -36,10 +37,10 @@ class MessageEngine(
         text: String,
         contacts: List<Contact>,
         version: Byte = Sk1Header.CURRENT_VERSION,
-        stateOf: (contactId: Long) -> RatchetState?
+        sessionsOf: (contactId: Long) -> ContactSessions?
     ): List<IncomingMatch> = Sk1Message.findAll(text)
         .filter { it.payload.size > AeadCipher.NONCE_SIZE_BYTES }
-        .map { identify(it, contacts, version, stateOf) }
+        .map { identify(it, contacts, version, sessionsOf) }
         .sortedByDescending { it is IncomingMatch.Readable } // conserva el orden dentro de cada grupo
 
     /** El primero de [identifyAll]. */
@@ -47,18 +48,17 @@ class MessageEngine(
         text: String,
         contacts: List<Contact>,
         version: Byte = Sk1Header.CURRENT_VERSION,
-        stateOf: (contactId: Long) -> RatchetState?
-    ): IncomingMatch = identifyAll(text, contacts, version, stateOf).firstOrNull() ?: IncomingMatch.NoMessage
+        sessionsOf: (contactId: Long) -> ContactSessions?
+    ): IncomingMatch = identifyAll(text, contacts, version, sessionsOf).firstOrNull() ?: IncomingMatch.NoMessage
 
     /**
      * Descifra el primero de [matches] que no esté alterado; null si no hay ninguno. Quien controla el chat
      * puede alterar un mensaje sin que deje de reconocerse, y no debe impedir leer los demás.
      */
-    fun decryptFirst(matches: List<IncomingMatch>, stateOf: (contactId: Long) -> RatchetState?): Opened? {
+    fun decryptFirst(matches: List<IncomingMatch>): Opened? {
         for (match in matches.filterIsInstance<IncomingMatch.Readable>()) {
-            val state = stateOf(match.contact.id) ?: continue
             try {
-                return Opened(match.contact, decrypt(match, state))
+                return Opened(match.contact, decrypt(match))
             } catch (e: AEADBadTagException) {
                 // Sigue con el siguiente.
             }
@@ -70,28 +70,29 @@ class MessageEngine(
         message: Sk1Message,
         contacts: List<Contact>,
         version: Byte,
-        stateOf: (contactId: Long) -> RatchetState?
+        sessionsOf: (contactId: Long) -> ContactSessions?
     ): IncomingMatch {
         if (message.header.version != version) return IncomingMatch.UnsupportedVersion
 
         for (contact in contacts) {
-            val state = stateOf(contact.id) ?: continue
-            val located = strategyByMode[contact.ratchetMode]
-                ?.locate(state, message.routingTag, message.nonce(), message.header.counter)
-                ?: continue
-            return when (located) {
-                is Located.Readable -> IncomingMatch.Readable(contact, message, located.position)
-                is Located.Own -> IncomingMatch.Own(contact)
-                is Located.AlreadyRead -> IncomingMatch.AlreadyRead(contact)
-                is Located.OutOfSync -> IncomingMatch.OutOfSync(contact)
+            val strategy = strategyByMode[contact.ratchetMode] ?: continue
+            for (state in sessionsOf(contact.id)?.all.orEmpty()) {
+                val located = strategy.locate(state, message.routingTag, message.nonce(), message.header.counter)
+                    ?: continue
+                return when (located) {
+                    is Located.Readable -> IncomingMatch.Readable(contact, message, located.position, state)
+                    is Located.Own -> IncomingMatch.Own(contact)
+                    is Located.AlreadyRead -> IncomingMatch.AlreadyRead(contact)
+                    is Located.OutOfSync -> IncomingMatch.OutOfSync(contact)
+                }
             }
         }
         return IncomingMatch.UnknownSender
     }
 
     /** Lanza si la autenticación AEAD falla (contenido o cabecera alterados), sin resultado parcial. */
-    fun decrypt(match: IncomingMatch.Readable, state: RatchetState): Decrypted {
-        val step = strategyFor(match.contact).receiveStep(state, match.position)
+    fun decrypt(match: IncomingMatch.Readable): Decrypted {
+        val step = strategyFor(match.contact).receiveStep(match.state, match.position)
         val message = match.message
         val codec = requireNotNull(MessageContentCodec.forVersion(message.header.version))
         val ciphertext = message.payload.copyOfRange(AeadCipher.NONCE_SIZE_BYTES, message.payload.size)
@@ -161,7 +162,10 @@ sealed interface IncomingMatch {
 
     data class OutOfSync(val contact: Contact) : IncomingMatch
 
-    data class Readable(val contact: Contact, val message: Sk1Message, val position: Long) : IncomingMatch
+    /** [state]: la sesión con la que se cifró. */
+    data class Readable(
+        val contact: Contact, val message: Sk1Message, val position: Long, val state: RatchetState
+    ) : IncomingMatch
 }
 
 class Opened(val contact: Contact, val decrypted: Decrypted)

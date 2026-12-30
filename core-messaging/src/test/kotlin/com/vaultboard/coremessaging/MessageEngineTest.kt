@@ -5,6 +5,7 @@ package com.vaultboard.coremessaging
 import com.vaultboard.corecrypto.RatchetInit
 import com.vaultboard.coredomain.model.AnsweredInvitation
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSessions
 import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coreformat.Sk1Header
@@ -34,14 +35,16 @@ class MessageEngineTest {
             return encrypted.wireText
         }
 
-        fun identify(text: String): IncomingMatch = engine.identify(text, listOf(contact)) { state }
+        fun identify(text: String): IncomingMatch = engine.identify(text, listOf(contact)) { state.alone() }
 
         fun read(text: String): String {
-            val decrypted = engine.decrypt(identify(text) as IncomingMatch.Readable, state)
+            val decrypted = engine.decrypt(identify(text) as IncomingMatch.Readable)
             state = decrypted.nextState
             return (decrypted.content as MessageContent.Text).value
         }
     }
+
+    private fun RatchetState.alone() = ContactSessions(listOf(this))
 
     private fun conversation(mode: RatchetMode = RatchetMode.SYMMETRIC): Pair<Side, Side> {
         val secret = Random.nextBytes(32)
@@ -168,9 +171,9 @@ class MessageEngineTest {
         val payload = original.payload.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
         val altered = Sk1Message.build(original.routingTag, original.header, payload)
         val genuine = alice.send("auténtico")
-        fun open(text: String) = engine.decryptFirst(engine.identifyAll(text, listOf(bob.contact)) { bob.state }) { bob.state }
+        fun open(text: String) = engine.decryptFirst(engine.identifyAll(text, listOf(bob.contact)) { bob.state.alone() })
 
-        assertTrue(engine.identify(altered, listOf(bob.contact)) { bob.state } is IncomingMatch.Readable)
+        assertTrue(engine.identify(altered, listOf(bob.contact)) { bob.state.alone() } is IncomingMatch.Readable)
         assertEquals(null, open(altered))
         val opened = open("$altered\n$genuine")!!
         assertEquals(MessageContent.Text("auténtico"), opened.decrypted.content)
@@ -214,7 +217,7 @@ class MessageEngineTest {
         val standard = Contact(1, "alice", bob.contact.publicKey, "fp")
         val postQuantum = Contact(2, "alice pq", bob.contact.publicKey, "fp", RatchetMode.POST_QUANTUM)
         fun ownerOf(text: String) = engine.identify(text, listOf(standard, postQuantum)) {
-            if (it == 1L) bob.state else bobPq.state
+            if (it == 1L) bob.state.alone() else bobPq.state.alone()
         }
         assertEquals("alice", (ownerOf(alice.send("a")) as IncomingMatch.Readable).contact.name)
         val pqMessage = alicePq.send("b")
@@ -232,8 +235,8 @@ class MessageEngineTest {
             alice.state = sent.nextState
             val text = alice.send("después")
 
-            val match = engine.identify(sent.wireText, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
-            val received = engine.decrypt(match as IncomingMatch.Readable, bob.state)
+            val match = engine.identify(sent.wireText, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state.alone() }
+            val received = engine.decrypt(match as IncomingMatch.Readable)
             val file = received.content as MessageContent.File
             assertTrue(key.contentEquals(file.key))
             assertEquals(200, file.name.length)
@@ -254,7 +257,7 @@ class MessageEngineTest {
         assertEquals(IncomingMatch.UnsupportedVersion, bob.identify(envelope))
         assertEquals(
             IncomingMatch.UnsupportedVersion,
-            engine.identify(alice.send("hola"), listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
+            engine.identify(alice.send("hola"), listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state.alone() }
         )
     }
 
@@ -289,8 +292,8 @@ class MessageEngineTest {
         val envelope = engine.encrypt(
             alice.contact, alice.state, MessageContent.File(Random.nextBytes(32), "a.txt", "text/plain")
         ).wireText
-        val match = engine.identify(envelope, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state }
-        bob.state = engine.decrypt(match as IncomingMatch.Readable, bob.state).nextState
+        val match = engine.identify(envelope, listOf(bob.contact), Sk1Header.FILE_VERSION) { bob.state.alone() }
+        bob.state = engine.decrypt(match as IncomingMatch.Readable).nextState
         assertTrue(engine.canSend(bob.contact, bob.state))
     }
 

@@ -3,6 +3,7 @@
 package com.vaultboard.feature.cryptopanel
 
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.saveReceived
 import com.vaultboard.coremessaging.IncomingMatch
 import com.vaultboard.coremessaging.MessageEngine
 import com.vaultboard.coremessaging.content.MessageContent
@@ -27,13 +28,13 @@ class CryptoPanelController(
     suspend fun inspectClipboard(freshDbKeyForHigh: ByteArray? = null): CryptoPanelState {
             val clipboardText = clipboard.read() ?: ""
             return dataAccess.transaction(freshDbKeyForHigh) {
-                val stateByContact = ratchetStates.getAll().associateBy { it.contactId }
+                val sessions = ratchetStates.getAll()
 
                 val people = contacts.getAll()
-                val matches = engine.identifyAll(clipboardText, people, stateOf = stateByContact::get)
+                val matches = engine.identifyAll(clipboardText, people, sessionsOf = sessions::get)
 
-                engine.decryptFirst(matches, stateByContact::get)?.let { opened ->
-                    ratchetStates.save(opened.decrypted.nextState)
+                engine.decryptFirst(matches)?.let { opened ->
+                    ratchetStates.saveReceived(opened.decrypted.nextState)
                     return@transaction CryptoPanelState.Reply(opened.contact, opened.decrypted.content.asText())
                 }
                 val notice = when (val match = matches.firstOrNull() ?: IncomingMatch.NoMessage) {
@@ -46,7 +47,7 @@ class CryptoPanelController(
                     is IncomingMatch.UnknownSender -> Notice.UnknownSender
                 }
                 val waiting = people.filter { person ->
-                    stateByContact[person.id]?.let { !engine.canSend(person, it) } ?: false
+                    sessions[person.id]?.let { !engine.canSend(person, it.sending) } ?: false
                 }
                 CryptoPanelState.Init(notice, waiting.map { it.id }.toSet())
             }
@@ -72,7 +73,7 @@ class CryptoPanelController(
     private suspend fun encrypt(contactId: Long, content: MessageContent, freshDbKeyForHigh: ByteArray?): String =
         dataAccess.transaction(freshDbKeyForHigh) {
             val contact = contacts.getById(contactId) ?: error("Contacto no encontrado: $contactId")
-            val state = ratchetStates.getByContactId(contactId)
+            val state = ratchetStates.getByContactId(contactId)?.sending
                     ?: error("Sin estado de ratchet para contacto: $contactId")
 
             val encrypted = engine.encrypt(contact, state, content)

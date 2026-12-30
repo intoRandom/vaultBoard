@@ -8,7 +8,7 @@ package com.vaultboard.coredomain.model
  *
  * counterSend / counterReceive son la próxima posición de cada cadena. tagKey* identifican mensajes y
  * no cambian durante la sesión. [skippedKeys] son las claves de mensajes que aún no han llegado. [answered] solo existe si la sesión
- * nació al responder una invitación.
+ * nació al responder una invitación. [id] = 0 significa "todavía no persistida"; una sesión más nueva tiene un id mayor.
  */
 class RatchetState(
     val contactId: Long,
@@ -19,7 +19,8 @@ class RatchetState(
     val counterSend: Long = 0,
     val counterReceive: Long = 0,
     val skippedKeys: List<SkippedKey> = emptyList(),
-    val answered: AnsweredInvitation? = null
+    val answered: AnsweredInvitation? = null,
+    val id: Long = 0
 ) {
     /**
      * Nació al responder una invitación y aún no ha llegado nada. El primer mensaje demuestra que quien invitó
@@ -35,7 +36,7 @@ class RatchetState(
         skippedKeys: List<SkippedKey> = this.skippedKeys
     ) = RatchetState(
         contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive, skippedKeys,
-        answered
+        answered, id
     )
 
     override fun toString(): String =

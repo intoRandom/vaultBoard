@@ -3,6 +3,7 @@
 package com.vaultboard.coredomain.repository
 
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSessions
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.InvitationSummary
 import com.vaultboard.coredomain.model.PendingInvitation
@@ -50,10 +51,12 @@ interface VaultRepository {
 }
 
 interface RatchetStateRepository {
-    /** Inserta o reemplaza, incluidas las claves saltadas. */
+    /** Inserta (id = 0) o reemplaza esa sesión, incluidas las claves saltadas. */
     suspend fun save(state: RatchetState)
-    suspend fun getByContactId(contactId: Long): RatchetState?
-    suspend fun getAll(): List<RatchetState>
+    suspend fun getByContactId(contactId: Long): ContactSessions?
+    /** Por id de contacto. */
+    suspend fun getAll(): Map<Long, ContactSessions>
+    suspend fun delete(sessionId: Long)
 }
 
 interface IdentityRepository {

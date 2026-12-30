@@ -21,7 +21,8 @@ class SchemaFreezeTest {
         6 to "6654a2e7f50ba2e8475ea12054409302",
         7 to "b8ebd74727496565bd51bafa21e7b3d1",
         8 to "8d328fd5ec39d7108d5335685ef1a02a",
-        9 to "d5746df8615a8a182d5a0920ca7783fb"
+        9 to "d5746df8615a8a182d5a0920ca7783fb",
+        10 to "0a0ff8ee3322ea100290fb74aaaa0c97"
     )
 
     @Test

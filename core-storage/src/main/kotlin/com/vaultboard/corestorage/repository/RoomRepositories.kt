@@ -3,6 +3,7 @@
 package com.vaultboard.corestorage.repository
 
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSessions
 import com.vaultboard.coredomain.model.ContactSummary
 import com.vaultboard.coredomain.model.InvitationSummary
 import com.vaultboard.coredomain.model.PendingInvitation
@@ -48,18 +49,22 @@ internal class RoomContactRepository(
 
 internal class RoomRatchetStateRepository(private val dao: RatchetStateDao) : RatchetStateRepository {
     override suspend fun save(state: RatchetState) {
-        dao.insert(state.toEntity())
-        dao.deleteSkippedKeys(state.contactId)
-        dao.insertSkippedKeys(state.skippedKeys.map { SkippedKeyEntity(state.contactId, it.position, it.messageKey) })
+        val id = dao.insert(state.toEntity())
+        dao.deleteSkippedKeys(id)
+        dao.insertSkippedKeys(state.skippedKeys.map { SkippedKeyEntity(id, it.position, it.messageKey) })
     }
 
-    override suspend fun getByContactId(contactId: Long): RatchetState? =
-        dao.getByContactId(contactId)?.toDomain(dao.getSkippedKeys(contactId))
+    override suspend fun getByContactId(contactId: Long): ContactSessions? =
+        dao.getByContactId(contactId).map { it.toDomain(dao.getSkippedKeys(it.id)) }
+            .takeIf { it.isNotEmpty() }?.let(::ContactSessions)
 
-    override suspend fun getAll(): List<RatchetState> {
-        val skipped = dao.getAllSkippedKeys().groupBy { it.contactId }
-        return dao.getAll().map { it.toDomain(skipped[it.contactId].orEmpty()) }
+    override suspend fun getAll(): Map<Long, ContactSessions> {
+        val skipped = dao.getAllSkippedKeys().groupBy { it.sessionId }
+        return dao.getAll().map { it.toDomain(skipped[it.id].orEmpty()) }
+            .groupBy { it.contactId }.mapValues { (_, sessions) -> ContactSessions(sessions) }
     }
+
+    override suspend fun delete(sessionId: Long) = dao.delete(sessionId)
 }
 
 internal class RoomIdentityRepository(private val dao: IdentityDao) : IdentityRepository {

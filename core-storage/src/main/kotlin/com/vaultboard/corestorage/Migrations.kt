@@ -114,10 +114,45 @@ internal val MIGRATION_8_9 = object : Migration(8, 9) {
 }
 
 /**
+ * Hasta dos sesiones por contacto, para conservar la anterior al renovar (definitions.md §4.1). Cada una pasa a
+ * tener su propio id, y las claves saltadas dependen de ella. Pide limpiar el espacio libre: las tablas antiguas
+ * tenían claves.
+ */
+internal val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val columns = "`contactId`, `chainKeySend`, `chainKeyReceive`, `tagKeySend`, `tagKeyReceive`, " +
+            "`counterSend`, `counterReceive`, `answeredCode`, `answeredResponse`"
+        db.execSQL("ALTER TABLE `skipped_keys` RENAME TO `old_skipped_keys`")
+        db.execSQL("ALTER TABLE `ratchet_states` RENAME TO `old_ratchet_states`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `ratchet_states` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`contactId` INTEGER NOT NULL, `chainKeySend` BLOB NOT NULL, `chainKeyReceive` BLOB NOT NULL, " +
+                "`tagKeySend` BLOB NOT NULL, `tagKeyReceive` BLOB NOT NULL, `counterSend` INTEGER NOT NULL, " +
+                "`counterReceive` INTEGER NOT NULL, `answeredCode` BLOB, `answeredResponse` BLOB, " +
+                "FOREIGN KEY(`contactId`) REFERENCES `contacts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_ratchet_states_contactId` ON `ratchet_states` (`contactId`)")
+        db.execSQL("INSERT INTO `ratchet_states` ($columns) SELECT $columns FROM `old_ratchet_states`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `skipped_keys` (`sessionId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                "`messageKey` BLOB NOT NULL, PRIMARY KEY(`sessionId`, `position`), " +
+                "FOREIGN KEY(`sessionId`) REFERENCES `ratchet_states`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "INSERT INTO `skipped_keys` SELECT s.`id`, k.`position`, k.`messageKey` FROM `old_skipped_keys` k " +
+                "JOIN `ratchet_states` s ON s.`contactId` = k.`contactId`"
+        )
+        db.execSQL("DROP TABLE `old_skipped_keys`")
+        db.execSQL("DROP TABLE `old_ratchet_states`")
+        db.execSQL("PRAGMA application_id = 0")
+    }
+}
+
+/**
  * Todas, en orden. Al cambiar una tabla: subir [SecureDatabase.VERSION], agregar aquí la migración y
  * registrar el esquema nuevo en SchemaFreezeTest. Nunca borrar datos del usuario para simplificarla.
  */
 internal val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-    MIGRATION_7_8, MIGRATION_8_9
+    MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
 )

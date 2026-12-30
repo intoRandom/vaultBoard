@@ -8,14 +8,14 @@ import androidx.room.ForeignKey
 /** Clave de un mensaje que todavía no llegó (definitions.md §4.1). Se borra al usarse. */
 @Entity(
     tableName = "skipped_keys",
-    primaryKeys = ["contactId", "position"],
+    primaryKeys = ["sessionId", "position"],
     foreignKeys =
             [
                     ForeignKey(
-                            entity = ContactEntity::class,
+                            entity = RatchetStateEntity::class,
                             parentColumns = ["id"],
-                            childColumns = ["contactId"],
+                            childColumns = ["sessionId"],
                             onDelete = ForeignKey.CASCADE
                     )]
 )
-internal class SkippedKeyEntity(val contactId: Long, val position: Long, val messageKey: ByteArray)
+internal class SkippedKeyEntity(val sessionId: Long, val position: Long, val messageKey: ByteArray)

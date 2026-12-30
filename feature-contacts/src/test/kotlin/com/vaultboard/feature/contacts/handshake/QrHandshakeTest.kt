@@ -1,8 +1,10 @@
 package com.vaultboard.feature.contacts.handshake
 
 import com.vaultboard.corecrypto.IdentityGenerator
+import com.vaultboard.corecrypto.KeyEncapsulation
 import com.vaultboard.coredomain.data.SecureTransaction
 import com.vaultboard.coredomain.model.Contact
+import com.vaultboard.coredomain.model.ContactSessions
 import com.vaultboard.coredomain.model.InvitationPeriod
 import com.vaultboard.coredomain.model.InvitationSummary
 import com.vaultboard.coredomain.model.InvitationValidity
@@ -11,6 +13,7 @@ import com.vaultboard.coredomain.model.RatchetMode
 import com.vaultboard.coredomain.model.RatchetState
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.coredomain.model.StoredIdentity
+import com.vaultboard.coredomain.model.saveReceived
 import com.vaultboard.coredomain.repository.ContactRepository
 import com.vaultboard.coredomain.repository.IdentityRepository
 import com.vaultboard.coredomain.repository.InvitationRepository
@@ -19,6 +22,8 @@ import com.vaultboard.coredomain.repository.SettingsRepository
 import com.vaultboard.coredomain.repository.VaultRepository
 import com.vaultboard.coreformat.QrDecodeException
 import com.vaultboard.coreformat.QrPayload
+import com.vaultboard.coremessaging.MessageEngine
+import com.vaultboard.coremessaging.content.MessageContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -56,9 +61,31 @@ class QrHandshakeTest {
         suspend fun reply(code: ByteArray): ByteArray =
             QrPayload.encode((scan(code) as HandshakeResult.Completed).response!!)
 
-        fun session(): RatchetState = db.sessions.values.single()
+        /** La más nueva. */
+        fun session(): RatchetState = db.sessions.values.last()
+
+        fun renewing() = db.sessions.size > 1
+
+        suspend fun canWrite() = with(db) { engine.canSend(people.values.single(), sessionsOf().sending) }
+
+        suspend fun write(text: String): String = with(db) {
+            val sent = engine.encrypt(people.values.single(), sessionsOf().sending, MessageContent.Text(text))
+            ratchetStates.save(sent.nextState)
+            sent.wireText
+        }
+
+        /** null si no se puede leer. */
+        suspend fun read(wire: String): String? = with(db) {
+            val matches = engine.identifyAll(wire, contacts.getAll(), sessionsOf = ratchetStates.getAll()::get)
+            val opened = engine.decryptFirst(matches) ?: return null
+            ratchetStates.saveReceived(opened.decrypted.nextState)
+            (opened.decrypted.content as MessageContent.Text).value
+        }
+
+        private suspend fun sessionsOf() = db.ratchetStates.getByContactId(db.people.keys.single())!!
     }
 
+    private val engine = MessageEngine()
     private val ana = Phone()
     private val luis = Phone()
     private val modes = listOf(RatchetMode.SYMMETRIC, RatchetMode.POST_QUANTUM)
@@ -202,6 +229,28 @@ class QrHandshakeTest {
         assertEquals(1, ana.db.pending.size)
     }
 
+    /** Quien responde no puede notarlo: su sesión queda sin confirmar, y quien invitó rechaza la respuesta. */
+    @Test
+    fun swappedKemKey_leavesTheResponderUnconfirmed() = runBlocking<Unit> {
+        val invitation = QrPayload.decode(ana.invite(RatchetMode.POST_QUANTUM)) as QrPayload.Init
+        val swapped = with(invitation) {
+            QrPayload.Init(
+                publicKey, ephemeralKey, createdAt, validitySeconds, KeyEncapsulation.generateKeyPair().publicKey
+            )
+        }
+        val reply = luis.reply(QrPayload.encode(swapped))
+        assertTrue(luis.session().unconfirmed)
+        assertEquals(CodeRejection.NOT_PENDING, rejected(ana.scan(reply)))
+        assertTrue(ana.db.sessions.isEmpty())
+    }
+
+    @Test
+    fun onlyTheResponder_startsUnconfirmed() = forEachMode { mode, ana, luis ->
+        ana.scan(luis.reply(ana.invite(mode)))
+        assertTrue(luis.session().unconfirmed)
+        assertFalse(ana.session().unconfirmed)
+    }
+
     @Test
     fun downgradeToStandard_isRejected() = runBlocking<Unit> {
         val invitation = QrPayload.decode(ana.invite(RatchetMode.POST_QUANTUM)) as QrPayload.Init
@@ -264,6 +313,73 @@ class QrHandshakeTest {
         assertSameSession(ana.session(), luis.session())
     }
 
+    /** Ana y Luis ya se escriben. */
+    private suspend fun connect(mode: RatchetMode, ana: Phone, luis: Phone) {
+        ana.scan(luis.reply(ana.invite(mode)))
+        assertEquals("1", luis.read(ana.write("1")))
+        assertEquals("2", ana.read(luis.write("2")))
+        assertFalse(ana.renewing() || luis.renewing())
+    }
+
+    /** F1: cualquiera que tenga la clave pública de Ana puede hacer una invitación en su nombre. */
+    @Test
+    fun forgedInvitation_doesNotCutTheConversation() = forEachMode { mode, ana, luis ->
+        connect(mode, ana, luis)
+        val real = QrPayload.decode(ana.invite(mode)) as QrPayload.Init
+        repeat(3) {
+            val forged = QrPayload.Init(
+                real.publicKey, IdentityGenerator.generateIdentity().publicKey, real.createdAt, real.validitySeconds,
+                real.kemPublicKey?.let { KeyEncapsulation.generateKeyPair().publicKey }
+            )
+            assertTrue((luis.scan(QrPayload.encode(forged)) as HandshakeResult.Completed).renewing)
+            assertEquals(2, luis.db.sessions.size)
+            assertEquals("a Luis", luis.read(ana.write("a Luis")))
+            assertEquals("a Ana", ana.read(luis.write("a Ana")))
+        }
+    }
+
+    @Test
+    fun replyNeverScanned_keepsTheConversation() = forEachMode { mode, ana, luis ->
+        connect(mode, ana, luis)
+        luis.reply(ana.invite(mode))
+        assertTrue(luis.canWrite())
+        assertEquals("a Ana", ana.read(luis.write("a Ana")))
+        assertEquals("a Luis", luis.read(ana.write("a Luis")))
+    }
+
+    @Test
+    fun renewal_neverLosesMessages_andEndsWithOneSession() = forEachMode { mode, ana, luis ->
+        connect(mode, ana, luis)
+        val inFlight = ana.write("en camino")
+        val reply = luis.reply(ana.invite(mode))
+        ana.scan(reply)
+        assertTrue(ana.renewing() && luis.renewing())
+
+        // Cruzados: Luis aún escribe con la anterior y Ana ya con la nueva.
+        val fromLuis = luis.write("con la anterior")
+        val fromAna = ana.write("con la nueva")
+        assertEquals("con la anterior", ana.read(fromLuis))
+        assertEquals("en camino", luis.read(inFlight))
+        assertTrue(ana.renewing() && luis.renewing())
+
+        assertEquals("con la nueva", luis.read(fromAna))
+        assertFalse(luis.renewing())
+        assertEquals("ya con la nueva", ana.read(luis.write("ya con la nueva")))
+        assertFalse(ana.renewing())
+        assertSameSession(ana.session(), luis.session())
+    }
+
+    /** Sin nada confirmado que conservar, la última respuesta sustituye a la anterior. */
+    @Test
+    fun answeringAgain_beforeTheFirstMessage_usesTheLastAnswer() = forEachMode { mode, ana, luis ->
+        luis.reply(ana.invite(mode))
+        ana.scan(luis.reply(ana.invite(mode)))
+        assertFalse(luis.renewing())
+        assertEquals(mode == RatchetMode.SYMMETRIC, luis.canWrite())
+        assertEquals("1", luis.read(ana.write("1")))
+        assertEquals("2", ana.read(luis.write("2")))
+    }
+
     @Test
     fun anotherType_isAnAdditionalContact_withItsOwnName() = runBlocking<Unit> {
         ana.scan(luis.reply(ana.invite(RatchetMode.SYMMETRIC)), "Luis")
@@ -292,7 +408,7 @@ class QrHandshakeTest {
 /** DB en memoria. Copia lo que se guarda y lo que se lee, como la real: el código zeroiza sus claves. */
 private class FakeDb(own: StoredIdentity) : SecureTransaction {
     val people = linkedMapOf<Long, Contact>()
-    val sessions = mutableMapOf<Long, RatchetState>()
+    val sessions = sortedMapOf<Long, RatchetState>()
     val pending = linkedMapOf<Long, PendingInvitation>()
     private var nextId = 1L
 
@@ -328,9 +444,19 @@ private class FakeDb(own: StoredIdentity) : SecureTransaction {
     }
 
     override val ratchetStates = object : RatchetStateRepository {
-        override suspend fun save(state: RatchetState) { sessions[state.contactId] = state }
-        override suspend fun getByContactId(contactId: Long) = sessions[contactId]
-        override suspend fun getAll() = sessions.values.toList()
+        override suspend fun save(state: RatchetState) {
+            val id = if (state.id == 0L) nextId++ else state.id
+            sessions[id] = with(state) {
+                RatchetState(
+                    contactId, chainKeySend, chainKeyReceive, tagKeySend, tagKeyReceive, counterSend, counterReceive,
+                    skippedKeys, answered, id
+                )
+            }
+        }
+        override suspend fun getByContactId(contactId: Long) = getAll()[contactId]
+        override suspend fun getAll() =
+            sessions.values.groupBy { it.contactId }.mapValues { (_, all) -> ContactSessions(all.sortedBy { it.id }) }
+        override suspend fun delete(sessionId: Long) { sessions.remove(sessionId) }
     }
 
     override val invitations = object : InvitationRepository {

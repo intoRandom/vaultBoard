@@ -12,22 +12,25 @@ import com.vaultboard.corestorage.entities.SkippedKeyEntity
 @Dao
 internal interface RatchetStateDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(state: RatchetStateEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(state: RatchetStateEntity): Long
 
-    @Query("SELECT * FROM ratchet_states WHERE contactId = :contactId")
-    suspend fun getByContactId(contactId: Long): RatchetStateEntity?
+    @Query("SELECT * FROM ratchet_states WHERE contactId = :contactId ORDER BY id")
+    suspend fun getByContactId(contactId: Long): List<RatchetStateEntity>
 
-	@Query("SELECT * FROM ratchet_states")
+    @Query("SELECT * FROM ratchet_states ORDER BY id")
     suspend fun getAll(): List<RatchetStateEntity>
+
+    @Query("DELETE FROM ratchet_states WHERE id = :sessionId")
+    suspend fun delete(sessionId: Long)
 
     @Insert suspend fun insertSkippedKeys(keys: List<SkippedKeyEntity>)
 
-    @Query("DELETE FROM skipped_keys WHERE contactId = :contactId")
-    suspend fun deleteSkippedKeys(contactId: Long)
+    @Query("DELETE FROM skipped_keys WHERE sessionId = :sessionId")
+    suspend fun deleteSkippedKeys(sessionId: Long)
 
-    @Query("SELECT * FROM skipped_keys WHERE contactId = :contactId ORDER BY position")
-    suspend fun getSkippedKeys(contactId: Long): List<SkippedKeyEntity>
+    @Query("SELECT * FROM skipped_keys WHERE sessionId = :sessionId ORDER BY position")
+    suspend fun getSkippedKeys(sessionId: Long): List<SkippedKeyEntity>
 
-    @Query("SELECT * FROM skipped_keys ORDER BY contactId, position")
+    @Query("SELECT * FROM skipped_keys ORDER BY sessionId, position")
     suspend fun getAllSkippedKeys(): List<SkippedKeyEntity>
 }

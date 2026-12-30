@@ -169,6 +169,7 @@
     <string name="qr_saved">Saved to Downloads</string>
     <string name="qr_save_failed">Couldn\'t save image</string>
     <string name="qr_invitation_write_first">After you scan their reply, send them the first message. A new contact can\'t write to you until they open it.</string>
+    <string name="qr_completed_renewed">Contact renewed. Now send them a message, so that both of you start using the new keys.</string>
     <string name="qr_completed_write_first">Contact saved. Now send them a message: they can\'t write to you until they open it.</string>
     <string name="qr_have_reply">Already have their reply? Scan it to finish adding them. You can also do it later from Contacts, with Scan QR.</string>
     <string name="qr_scan_description">Scan the code your contact showed or sent you. It can be an invitation or a reply.</string>
@@ -182,6 +183,7 @@
     <string name="qr_response_image">Response QR code</string>
     <string name="qr_response_share_chooser">Share reply</string>
     <string name="qr_response_wait_first_message">Your contact has to write first. You can write to them once you open their first message.</string>
+    <string name="qr_response_renewed">Until you open a message sent with the new keys, vaultBoard keeps using the previous ones. If your messages weren\'t working, ask your contact to write first.</string>
     <string name="qr_response_description">Contact saved. Now show this reply to your contact, or send it to them. Messages won\'t work until they scan it. If you lose it, scan their invitation again before it expires to get the same code.</string>
     <string name="qr_error_identity">Couldn\'t unlock your identity key</string>
     <string name="qr_error_camera">Couldn\'t start the camera</string>

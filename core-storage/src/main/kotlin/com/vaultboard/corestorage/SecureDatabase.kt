@@ -48,7 +48,7 @@ internal abstract class SecureDatabase : RoomDatabase() {
     abstract fun vaultItemDao(): VaultItemDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         const val DB_NAME = "vaultboard.db"
 
         /** [rawKey] viene de [SqlCipherRawKey]; debe seguir intacta hasta cerrar la DB. */
