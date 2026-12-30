@@ -2,29 +2,20 @@
 
 package com.vaultboard.coresession.auth
 
-import android.content.Context
-import android.os.SystemClock
-import android.provider.Settings
+/**
+ * Passphrases incorrectas desde la última correcta, y cuándo se probó la última, en milisegundos desde que se
+ * encendió el teléfono (SystemClock.elapsedRealtime): la hora y los ajustes del sistema se pueden cambiar.
+ */
+data class PassphraseAttempts internal constructor(val failed: Int, internal val lastElapsed: Long) {
 
-/** Reloj que no depende de la hora del teléfono, que cualquiera puede cambiar. */
-internal data class BootClock(val boot: Int, val elapsed: Long) {
-    companion object {
-        fun now(context: Context) = BootClock(
-            boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0),
-            elapsed = SystemClock.elapsedRealtime()
-        )
-    }
-}
-
-/** Passphrases incorrectas desde la última correcta, y cuándo se probó la última. */
-data class PassphraseAttempts internal constructor(val failed: Int, internal val last: BootClock) {
-
-    /** Cuánto falta para poder probar otra. Tras reiniciar el teléfono, la espera empieza de nuevo. */
-    internal fun waitMs(now: BootClock): Long {
+    /**
+     * Cuánto falta para poder probar otra. Si el reloj retrocedió, el teléfono se reinició y la espera empieza de
+     * nuevo. Un reinicio que no se note porque el reloj ya superó [lastElapsed] solo puede alargarla.
+     */
+    internal fun waitMs(elapsed: Long): Long {
         if (failed < FREE) return 0
         val wait = WAITS_MS[(failed - FREE).coerceAtMost(WAITS_MS.lastIndex)]
-        val rebooted = now.boot != last.boot || now.elapsed < last.elapsed
-        val waited = if (rebooted) now.elapsed else now.elapsed - last.elapsed
+        val waited = if (elapsed < lastElapsed) elapsed else elapsed - lastElapsed
         return (wait - waited).coerceAtLeast(0)
     }
 

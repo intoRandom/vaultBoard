@@ -45,7 +45,6 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
 
     private val levelKey = intPreferencesKey("level_app")
     private val failedKey = intPreferencesKey("failed_passphrases")
-    private val failedBootKey = intPreferencesKey("failed_passphrase_boot")
     private val failedElapsedKey = longPreferencesKey("failed_passphrase_elapsed")
     private val dbEnvelope = EnvelopeKeys("db_envelope")
     private val pendingIdentityKeys = EnvelopeKeys("pending_identity_envelope")
@@ -64,33 +63,31 @@ class SecurityLevelStore internal constructor(private val store: DataStore<Prefe
     }
 
     internal suspend fun readPassphraseAttempts(): PassphraseAttempts =
-        store.data.firstOrNull()?.let(::attempts) ?: PassphraseAttempts(0, BootClock(0, 0))
+        store.data.firstOrNull()?.let(::attempts) ?: PassphraseAttempts(0, 0)
 
     /**
      * Cuenta el intento antes de comprobarlo, para que cerrar la app a mitad no lo oculte; si acierta, se
      * borra con [clearPassphraseAttempts]. Si aún toca esperar, lanza [TooManyAttemptsException].
      */
-    internal suspend fun beginPassphraseAttempt(now: BootClock) {
+    internal suspend fun beginPassphraseAttempt(elapsed: Long) {
         store.edit {
             val previous = attempts(it)
-            val wait = previous.waitMs(now)
+            val wait = previous.waitMs(elapsed)
             if (wait > 0) throw TooManyAttemptsException(wait)
             it[failedKey] = previous.failed + 1
-            it[failedBootKey] = now.boot
-            it[failedElapsedKey] = now.elapsed
+            it[failedElapsedKey] = elapsed
         }
     }
 
     internal suspend fun clearPassphraseAttempts() {
         store.edit {
             it.remove(failedKey)
-            it.remove(failedBootKey)
             it.remove(failedElapsedKey)
         }
     }
 
     private fun attempts(prefs: Preferences) =
-        PassphraseAttempts(prefs[failedKey] ?: 0, BootClock(prefs[failedBootKey] ?: 0, prefs[failedElapsedKey] ?: 0))
+        PassphraseAttempts(prefs[failedKey] ?: 0, prefs[failedElapsedKey] ?: 0)
 
     /** Todo en una sola escritura: o queda completo o no queda nada. */
     internal suspend fun writeSecurity(level: SecurityLevel, envelope: PassphraseEnvelope, pendingIdentity: PassphraseEnvelope?) {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,9 +31,9 @@ class PassphraseAttemptsTest {
     @After
     fun close() = scope.cancel()
 
-    private fun at(seconds: Long, boot: Int = 1) = BootClock(boot, seconds * 1_000)
+    private fun at(seconds: Long) = seconds * 1_000
 
-    private fun waitAfter(failed: Int, now: BootClock = at(0)) = PassphraseAttempts(failed, at(0)).waitMs(now) / 1_000
+    private fun waitAfter(failed: Int, now: Long = at(0)) = PassphraseAttempts(failed, at(0)).waitMs(now) / 1_000
 
     @Test
     fun waits_startAfterThreeAttempts_andGrowUpToFifteenMinutes() {
@@ -46,10 +47,19 @@ class PassphraseAttemptsTest {
 
     @Test
     fun rebooting_startsTheWaitAgain() {
-        val last = PassphraseAttempts(failed = 8, last = at(10_000, boot = 1))
-        assertEquals(890_000L, last.waitMs(at(10, boot = 2)))
-        assertEquals(890_000L, last.waitMs(at(10, boot = 1))) // sin contador de arranques
-        assertEquals(0L, last.waitMs(at(900, boot = 2)))
+        val last = PassphraseAttempts(failed = 8, lastElapsed = at(10_000))
+        assertEquals(890_000L, last.waitMs(at(10)))
+        assertEquals(0L, last.waitMs(at(900)))
+    }
+
+    /** Recién encendido, el reloj puede superar el del último intento sin que se note el reinicio. */
+    @Test
+    fun anUnnoticedReboot_neverShortensTheWait() {
+        val last = PassphraseAttempts(failed = 8, lastElapsed = at(600))
+        for (sinceBoot in 0L..1_500L) {
+            assertTrue(last.waitMs(at(sinceBoot)) >= at((900 - sinceBoot).coerceAtLeast(0)))
+        }
+        assertEquals(0L, last.waitMs(at(1_500))) // como mucho, el doble de la espera más larga
     }
 
     @Test

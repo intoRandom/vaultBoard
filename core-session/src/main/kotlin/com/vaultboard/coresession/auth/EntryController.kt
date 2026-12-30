@@ -3,6 +3,7 @@
 package com.vaultboard.coresession.auth
 
 import android.content.Context
+import android.os.SystemClock
 import com.vaultboard.coredomain.model.SecurityLevel
 import com.vaultboard.corekeystore.WrappedKeyMaterial
 import com.vaultboard.coresession.data.MainDataController
@@ -55,7 +56,7 @@ class EntryController(
         val stored: PassphraseEnvelope =
                 levelStore.readDbEnvelope() ?: error("No DB envelope persisted")
         if (passphrase.isNotEmpty()) {
-            levelStore.beginPassphraseAttempt(BootClock.now(context))
+            levelStore.beginPassphraseAttempt(SystemClock.elapsedRealtime())
             return envelopeCipher.unwrap(stored, passphrase).also { levelStore.clearPassphraseAttempts() }
         }
         if (stored.emptyPassphraseKey != null) return envelopeCipher.unwrap(stored, passphrase)
@@ -66,7 +67,7 @@ class EntryController(
 
     /** Passphrases incorrectas seguidas y milisegundos hasta poder probar otra. */
     internal suspend fun passphraseAttempts(): Pair<Int, Long> =
-            levelStore.readPassphraseAttempts().let { it.failed to it.waitMs(BootClock.now(context)) }
+            levelStore.readPassphraseAttempts().let { it.failed to it.waitMs(SystemClock.elapsedRealtime()) }
 
     /** Step 2: build the decrypt Cipher for BiometricGateActivity using the IV just recovered. */
     suspend fun buildDecryptCipher(iv: ByteArray): Cipher =
