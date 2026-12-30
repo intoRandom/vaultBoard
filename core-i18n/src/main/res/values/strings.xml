@@ -247,8 +247,13 @@
 
     <!-- About -->
     <string name="about_title">About</string>
-    <string name="about_description">vaultBoard is a privacy-focused Android keyboard that encrypts your messages before they reach any messaging app. Your keys never leave your device.</string>
-    <string name="about_source">Source code: %1$s</string>
+    <string name="about_description">vaultBoard is a privacy-focused Android keyboard that encrypts your messages and files before they reach any messaging app. It has no internet access, and your private keys never leave your phone.</string>
+    <string name="about_files">Files</string>
+    <string name="about_files_description">You can send any type of file, up to %1$s. Vault opens images (JPEG, PNG, GIF, WebP, HEIC and AVIF), PDF and text. Export other files to open them in another app.</string>
+    <string name="about_source">Open source</string>
+    <string name="about_source_description">Anyone can review the code, report problems and suggest improvements.</string>
+    <string name="about_source_action">View source code</string>
+    <string name="about_licenses">Licenses</string>
     <string name="about_support">Support</string>
     <string name="about_support_description">If you find this app useful, consider supporting its development.</string>
     <string name="about_support_action">Buy me a coffee</string>

@@ -27,6 +27,9 @@ object VltbFile {
     /** Tamaño máximo del original. */
     const val MAX_CONTENT_BYTES = 100L * 1024 * 1024
 
+    /** Para mostrarlo: 100 MiB se verían como "105 MB". */
+    const val MAX_CONTENT_LABEL = "${MAX_CONTENT_BYTES / (1024 * 1024)} MB"
+
     /** Tamaño máximo del `.vltb`: el original más lo que añaden el cifrado y la cabecera. */
     const val MAX_FILE_BYTES = MAX_CONTENT_BYTES + 1024 * 1024
     private val MAGIC = "VLTB".toByteArray(Charsets.US_ASCII)

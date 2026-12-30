@@ -175,11 +175,7 @@ private fun AttachedFile(attachment: Attachment, error: AttachmentError?, onSend
 private fun AttachmentErrorText(error: AttachmentError) {
     ErrorText(
         when (error) {
-            AttachmentError.TOO_LARGE -> stringResource(
-                R.string.panel_file_too_large,
-                // 100 MiB se mostrarían como "105 MB".
-                "${VltbFile.MAX_CONTENT_BYTES / (1024 * 1024)} MB"
-            )
+            AttachmentError.TOO_LARGE -> stringResource(R.string.panel_file_too_large, VltbFile.MAX_CONTENT_LABEL)
             AttachmentError.FAILED -> stringResource(R.string.panel_file_failed)
         }
     )

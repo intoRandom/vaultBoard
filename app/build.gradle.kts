@@ -10,8 +10,8 @@ android {
 
     defaultConfig {
         applicationId = "com.vaultboard.app"
-        versionCode = 1
-        versionName = "0.3-CP3"
+        versionCode = 2
+        versionName = "0.4.0-beta"
     }
 
     buildTypes {
